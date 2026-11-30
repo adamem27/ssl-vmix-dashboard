@@ -9,7 +9,7 @@ import { AssetCtx } from './assets.js';
 import { badRequest, notFound } from './errors.js';
 import { getSetDetail, isExtraGroup, listSets } from './fleets.js';
 import { listPeople, personName } from './general.js';
-import { MATCHBOARD_REL } from './matchboard/matchboard.js';
+import { MATCHBOARD_FINAL_REL, MATCHBOARD_REL } from './matchboard/matchboard.js';
 import { imagePath, isOften, listGraphicSets, repeatLoop, tickerMessages, tickerText } from './graphicSets.js';
 import { tickerAuto } from './groups.js';
 import { BOARD_BOW_TO_STERN, BOW_TO_STERN, loadLineup, slotDefs } from './lineups.js';
@@ -65,6 +65,7 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'welcome', label: 'Welcome', kind: 'board', overlay: 1, inputs: ['ssl_welcome'] },
   { id: 'schedule', label: 'Day schedule', kind: 'board', overlay: 1, inputs: ['ssl_schedule'] },
   { id: 'matchboard', label: 'Matchboard', kind: 'board', overlay: 1, inputs: ['ssl_matchboard'] },
+  { id: 'matchboard-final', label: 'Matchboard (Final Series)', kind: 'board', overlay: 1, inputs: ['ssl_matchboard_final'] },
   { id: 'results', label: 'Group results', kind: 'board', overlay: 1, inputs: ['ssl_results_group_{n}', 'ssl_results_group'] },
   { id: 'compare', label: 'Team comparison', kind: 'board', overlay: 1, inputs: ['ssl_compare_{n}', 'ssl_compare'] },
   { id: 'lineup', label: 'Team lineup', kind: 'board', overlay: 1, inputs: ['ssl_lineup_{crew}', 'ssl_lineup'] },
@@ -300,7 +301,8 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
       // before the race: boards and the studio lower thirds (each graphic once; OUT, UNDO… on the bottom row of every page)
       deck: 1, name: 'A BEFORE', page: p1, keys: [
         row8(k('show:welcome', 'WELCOME', 'board'), k('show:matchboard', 'MATCH-\\nBOARD', 'board'), k('show:schedule', 'DAY\\nSCHEDULE', 'board'), k('show:course', 'RACE\\nCOURSE', 'board'),
-          k('show:officials', 'OFFICIALS', 'board'), k('show:weather', 'WEATHER', 'board'), k('show:socials', 'SOCIALS', 'bug')),
+          k('show:officials', 'OFFICIALS', 'board'), k('show:weather', 'WEATHER', 'board'), k('show:socials', 'SOCIALS', 'bug'),
+          k('show:matchboard-final', 'FINAL\\nSERIES', 'board')),
         row8(k('show:cbvela', 'CB VELA', 'scene')),
         // REFRESH PNG: every picture from the dashboard into vMix again (a PNG remade in the PNG generator)
         row8(k('refreshpng', 'REFRESH\\nPNG', 'mode')),
@@ -2085,23 +2087,27 @@ export class Show {
     return { sent };
   }
   /**
-   * After the Matchboard PNG is written (PNG generator → Matchboard): every vMix title showing it loads it again, so a
-   * change shows at once: the image fields that hold matchboard.png, and in the Matchboard title (ssl_matchboard) its
-   * image field (one named Matchboard, else its only one). Again a moment later, for the copy mirrored to the vMix PC.
+   * After the Matchboard PNGs are written (PNG generator → Matchboard): every vMix title showing one loads it again, so a
+   * change shows at once: the image fields that hold matchboard.png or matchboard_final.png, and in the Matchboard titles
+   * (ssl_matchboard, ssl_matchboard_final) their image field (one named Matchboard, else their only one). Again a moment
+   * later, for the copy mirrored to the vMix PC.
    */
   async reloadMatchboard(again = true): Promise<number> {
     this.invalidate();
     const { inputs } = await this.snapshot();
-    const file = imagePath(this.ctx.db, this.ctx.assetsDir, MATCHBOARD_REL);
-    const isBoard = (v: string) => /(^|[\\/])matchboard\.png$/i.test(v.trim());
-    const own = this.resolve(this.graphic('matchboard'), inputs);
+    const boards = [
+      { file: imagePath(this.ctx.db, this.ctx.assetsDir, MATCHBOARD_REL), re: /(^|[\\/])matchboard\.png$/i, own: this.resolve(this.graphic('matchboard'), inputs) },
+      { file: imagePath(this.ctx.db, this.ctx.assetsDir, MATCHBOARD_FINAL_REL), re: /(^|[\\/])matchboard_final\.png$/i, own: this.resolve(this.graphic('matchboard-final'), inputs) },
+    ];
     let n = 0;
     for (const input of inputs) {
       const src = input.fields.filter((f) => f.endsWith('.Source'));
-      const hits = src.filter((f) => isBoard(input.values?.[f] ?? ''));
-      if (!hits.length && input === own) { const pick = src.find((f) => /matchboard/i.test(f)) ?? (src.length === 1 ? src[0] : undefined); if (pick) hits.push(pick); }
       const id = encodeURIComponent(input.key || input.number);
-      for (const f of hits) { await this.vmix(`?Function=SetImage&Input=${id}&SelectedName=${encodeURIComponent(f)}&Value=${encodeURIComponent(file)}`); n++; }
+      for (const b of boards) {
+        const hits = src.filter((f) => b.re.test((input.values?.[f] ?? '').trim()));
+        if (!hits.length && input === b.own) { const pick = src.find((f) => /matchboard/i.test(f)) ?? (src.length === 1 ? src[0] : undefined); if (pick) hits.push(pick); }
+        for (const f of hits) { await this.vmix(`?Function=SetImage&Input=${id}&SelectedName=${encodeURIComponent(f)}&Value=${encodeURIComponent(b.file)}`); n++; }
+      }
     }
     if (again && n) setTimeout(() => { void this.reloadMatchboard(false).catch(() => {}); }, 3000).unref?.();
     return n;

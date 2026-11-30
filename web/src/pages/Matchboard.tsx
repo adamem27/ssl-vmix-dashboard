@@ -8,9 +8,10 @@ import { Gradient, Raster } from '../../../server/src/services/generator/render'
 import { roundOf, Starred, starredBefore, starredTeams, starredWhere } from '../../../server/src/services/matchboard/rounds';
 import { useStageTeams } from '../components/StagePicker';
 
-interface MbStatus { file: string; vmixPath: string | null; exists: boolean; lastWriteAt: string | null; error: string | null }
+interface MbStatus { file: string; vmixPath: string | null; finalFile: string; finalVmixPath: string | null; exists: boolean; lastWriteAt: string | null; error: string | null }
+type View = 'full' | 'final';
 interface FontInfo { sans: { source: 'uploaded' | 'system' | 'missing'; weights: number[] }; grotesk: boolean }
-interface MbData { layout: MbLayout; state: MbState; status: MbStatus; fonts: FontInfo }
+interface MbData { layout: MbLayout; finalLayout: MbLayout; state: MbState; status: MbStatus; fonts: FontInfo }
 interface GenTemplate { id: string; name: string; fileName: string; variant: number; width: number; height: number; [k: string]: unknown }
 interface GenData { templates: GenTemplate[]; teams: { teamId: string; gradients: Record<number, Gradient | null> }[]; strokeGradient: Gradient }
 
@@ -58,6 +59,9 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
   const [status, setStatus] = useState<MbStatus>(data.status);
   const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem('matchboard.tab') as Tab) || 'qualifying'; } catch { return 'qualifying'; } });
   const [focus, setFocus] = useState<string | null>(null);
+  /** Which board the preview shows: the whole board or the Final Series only (both are exported, from the same rows). */
+  const [view, setView] = useState<View>(() => { try { return localStorage.getItem('matchboard.view') === 'final' ? 'final' : 'full'; } catch { return 'full'; } });
+  useEffect(() => { try { localStorage.setItem('matchboard.view', view); } catch { /* ignore */ } }, [view]);
   const [busy, setBusy] = useState('');
   useEffect(() => setState(data.state), [data.state]);
   useEffect(() => setStatus(data.status), [data.status]);
@@ -167,6 +171,7 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
           </label>
           <Button size="sm" variant="ghost" onClick={reset}>Reset</Button>
           <a href="/api/matchboard/png" className="inline-flex items-center rounded-md border border-ink-700 bg-ink-800 px-2.5 py-1 text-xs font-medium text-ink-100 hover:bg-ink-700">Download PNG</a>
+          <a href="/api/matchboard/png?variant=final" className="inline-flex items-center rounded-md border border-ink-700 bg-ink-800 px-2.5 py-1 text-xs font-medium text-ink-100 hover:bg-ink-700" title="The Final Series only (matchboard_final.png)">Download Final Series PNG</a>
           <Button size="sm" variant="primary" busy={busy === 'export'} onClick={exportNow}>Export now</Button>
         </div>
       </section>
@@ -181,7 +186,18 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
         <input ref={fontInput} type="file" accept=".zip,.otf,.ttf,.woff,.woff2,.eot" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadFont(f); }} />
       </section>
 
-      <Preview layout={L} state={state} teamById={teamById} gen={gen} fonts={data.fonts} onPick={pick} />
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex overflow-hidden rounded-md border border-ink-700 text-xs">
+          {([['full', 'Whole board'], ['final', 'Final Series only']] as [View, string][]).map(([k, label]) => (
+            <button key={k} onClick={() => setView(k)} aria-pressed={view === k} className={cx('px-3 py-1', view === k ? 'bg-ink-700 text-ink-50' : 'text-ink-400 hover:text-ink-100')}>{label}</button>
+          ))}
+        </div>
+        <span className="min-w-0 truncate font-mono text-xs text-ink-500" title={view === 'final' ? status.finalFile : status.file}>
+          {view === 'final' ? status.finalVmixPath ?? status.finalFile : status.vmixPath ?? status.file}
+        </span>
+        <span className="text-xs text-ink-500">Both boards are exported together from the same rows; the Final Series one has bigger boxes (vMix input ssl_matchboard_final).</span>
+      </div>
+      <Preview key={view} variant={view} layout={view === 'final' ? data.finalLayout : L} state={state} teamById={teamById} gen={gen} fonts={data.fonts} onPick={pick} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex overflow-hidden rounded-md border border-ink-700 text-sm">
@@ -295,14 +311,14 @@ function SlotRow({ slot, value, teams, through, teamById, focus, canHighlight, o
   );
 }
 
-function Preview({ layout, state, teamById, gen, fonts, onPick }: {
-  layout: MbLayout; state: MbState; teamById: Map<string, Team>; gen: GenData | null; fonts: FontInfo; onPick: (id: string) => void;
+function Preview({ variant, layout, state, teamById, gen, fonts, onPick }: {
+  variant: View; layout: MbLayout; state: MbState; teamById: Map<string, Team>; gen: GenData | null; fonts: FontInfo; onPick: (id: string) => void;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [width, setWidth] = useState(0);
   const fontsReady = useBoardFonts(fonts);
-  const background = useImage('/api/matchboard/background.png');
+  const background = useImage(variant === 'final' ? '/api/matchboard/background.png?variant=final' : '/api/matchboard/background.png');
   const cache = useRef(new Map<string, unknown>());
   const [flags, setFlags] = useState(new Map<string, HTMLImageElement>());
 

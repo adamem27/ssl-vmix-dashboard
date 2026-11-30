@@ -205,6 +205,8 @@ Jeśli vMix działa na innym komputerze, uruchom dashboard z `HOST=0.0.0.0` (pat
 
 **Settings → Matchboard → Load SSL Gold Cup 2026 matchboard** (albo `npm run seed:goldcup`) tworzy 61 drużyn z kodami z matchboardu i po jednym zestawie flot na etap: Qualifying Series, 1/32, 1/16, 1/8, ćwierćfinały, półfinały i finał. Miejsca jeszcze nierozstrzygnięte (losowanie, wyniki wcześniejszych rund) zostają puste z etykietą, np. „R1 C1” albo „DRAW 3”. Ponowne uruchomienie niczego nie dubluje: drużyny z istniejącym kodem i zestawy o istniejącej nazwie są pomijane.
 
+Obok `Matchboard/matchboard.png` dashboard eksportuje też `Matchboard/matchboard_final.png`: ten sam matchboard tylko z Final Series i większymi boksami (wiersz ok. 34 px zamiast 26), czytelniejszy jako overlay. Oba pliki powstają z tych samych wierszy, gwiazdek i podświetleń, więc nic nie wpisuje się dwa razy. W zakładce Matchboard przełącznik **Whole board / Final Series only** zmienia podgląd, a **Download Final Series PNG** pobiera plik. W vMix pokaż go inputem `ssl_matchboard_final` (klawisz **FINAL SERIES** na stronie A BEFORE); po każdym eksporcie dashboard odświeża go w vMix tak jak zwykły matchboard.
+
 ## Generator PNG (gradienty krajów)
 
 Ekran **PNG generator** zastępuje ręczne eksporty z Illustratora. Każda drużyna ma do trzech wersji gradientu (V1, V2, V3), a każdy **element PNG** (prostokąt) mówi, której wersji używa.

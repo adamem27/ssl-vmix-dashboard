@@ -526,7 +526,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   // ---------- matchboard ----------
-  const mbState = async () => ({ layout: mb.loadLayout(), state: mb.getState(db), status: matchboard.status(), fonts: await matchboard.fonts() });
+  const mbState = async () => ({ layout: mb.loadLayout(), finalLayout: mb.loadLayout('final'), state: mb.getState(db), status: matchboard.status(), fonts: await matchboard.fonts() });
   app.get('/api/matchboard', mbState);
   app.put('/api/matchboard', async (req) => {
     const state = mb.saveState(db, mb.statePatchSchema.parse(req.body));
@@ -535,9 +535,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   app.post('/api/matchboard/reset', async () => { mb.resetState(db); matchboard.schedule(0); return mbState(); });
   app.post('/api/matchboard/export', async () => matchboard.render());
-  app.get('/api/matchboard/png', async (_req, reply) =>
-    reply.type('image/png').header('Content-Disposition', 'attachment; filename="matchboard.png"').send(await matchboard.renderBuffer()));
-  app.get('/api/matchboard/background.png', async (_req, reply) => reply.type('image/png').header('Cache-Control', 'max-age=3600').send(fs.createReadStream(mb.backgroundPath())));
+  // ?variant=final: the Final Series only board
+  app.get<{ Querystring: { variant?: string } }>('/api/matchboard/png', async (req, reply) => {
+    const variant = mb.variantOf(req.query.variant);
+    return reply.type('image/png').header('Content-Disposition', `attachment; filename="${variant === 'final' ? 'matchboard_final' : 'matchboard'}.png"`)
+      .send(await matchboard.renderBuffer(undefined, variant));
+  });
+  app.get<{ Querystring: { variant?: string } }>('/api/matchboard/background.png', async (req, reply) =>
+    reply.type('image/png').header('Cache-Control', 'max-age=3600').send(fs.createReadStream(mb.backgroundPath(mb.variantOf(req.query.variant)))));
   app.get<{ Params: { name: string } }>('/api/matchboard/fonts/:name', async (req, reply) => {
     const w = /^general-sans-(\d{3})$/.exec(req.params.name);
     const f = req.params.name === 'space-grotesk' ? mb.groteskPath() : w ? mb.uploadedSansFiles(deps.assetsDir).find((x) => x.weight === Number(w[1]))?.file : null;
