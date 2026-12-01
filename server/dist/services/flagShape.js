@@ -8,8 +8,8 @@ export const FLAG_SLOTS = ['flag_small', 'flag_big'];
 export const FLAG_RADIUS = 0.18;
 const alphaAt = (d, w, x, y) => d[(y * w + x) * 4 + 3];
 /** True when the corners are already cut (transparent corner, opaque middle of the edges). */
-export function isRounded(buf) {
-    const { width: w, height: h, data } = decode(buf);
+export function isRounded(buf) { return rounded(decode(buf)); }
+function rounded({ width: w, height: h, data }) {
     if (w < 4 || h < 4)
         return false;
     const corners = [alphaAt(data, w, 0, 0), alphaAt(data, w, w - 1, 0), alphaAt(data, w, 0, h - 1), alphaAt(data, w, w - 1, h - 1)];
@@ -22,8 +22,8 @@ export function isRounded(buf) {
 export const FLAG_RING = { colour: [0xd8, 0xe1, 0xef], ratio: 0.025 };
 const ringWidth = (h) => Math.max(1, FLAG_RING.ratio * h);
 /** True when the flag already has the ring (the middle of its top edge is the ring's colour). */
-export function hasRing(buf) {
-    const { width: w, height: h, data } = decode(buf);
+export function hasRing(buf) { return ringed(decode(buf)); }
+function ringed({ width: w, height: h, data }) {
     if (w < 4 || h < 4)
         return false;
     const o = (0 * w + (w >> 1)) * 4;
@@ -70,7 +70,9 @@ export function ringFlag(buf, ratio = FLAG_RADIUS) {
     return PNG.sync.write(out, { colorType: 6 });
 }
 /** A flag as it goes on air: rounded corners, then the thin light ring. */
-export function shapeFlag(buf) { return ringFlag(roundFlag(buf)); }
+export function shapeFlag(buf) { return isShaped(buf) ? buf : ringFlag(roundFlag(buf)); }
+/** Rounded and ringed already (one decode). */
+export function isShaped(buf) { const d = decode(buf); return rounded(d) && ringed(d); }
 /** PNG of the flag with rounded, anti-aliased corners. A flag that is already rounded comes back unchanged. */
 export function roundFlag(buf, ratio = FLAG_RADIUS) {
     if (isRounded(buf))

@@ -1,8 +1,14 @@
 {
-  "version": "1.0.288",
-  "commit": "4d220d9",
-  "date": "2026-12-01T13:19:12Z",
+  "version": "1.0.289",
+  "commit": "4ac5563",
+  "date": "2026-12-01T13:23:39Z",
   "changes": [
+    {
+      "version": "1.0.289",
+      "commit": "4ac5563",
+      "date": "2026-12-01T13:23:39Z",
+      "text": "Bundled flags shipped with the light ring, so a fresh start does not redraw every flag (the online sync test waits 6 s); one decode to tell a flag is shaped"
+    },
     {
       "version": "1.0.288",
       "commit": "4d220d9",
@@ -476,12 +482,6 @@
       "commit": "df5beed",
       "date": "2026-11-16T19:13:14Z",
       "text": "DRAW: all groups only on the operator's key, also after the last team"
-    },
-    {
-      "version": "1.0.209",
-      "commit": "7677a12",
-      "date": "2026-11-16T19:11:16Z",
-      "text": "DRAW: all groups leave the centre with a fade, then the strips come back"
     }
   ]
 }

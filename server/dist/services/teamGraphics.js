@@ -37,7 +37,7 @@ export function applyTeamGraphics(ctx, dir = graphicsDir()) {
         for (const [slot, file] of Object.entries(filesFor(dir, code))) {
             if (!fs.existsSync(file))
                 continue;
-            // the bundled flags are stored with rounded corners already
+            // the bundled flags are stored with rounded corners and the light ring already
             saveUpload(ctx, 'team', t.id, slot, fs.readFileSync(file), `${code}_${slot}.png`, { flagRounded: true });
             res.files++;
             any = true;
