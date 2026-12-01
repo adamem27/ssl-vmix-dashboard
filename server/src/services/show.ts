@@ -26,6 +26,7 @@ import { currentStage } from './workbookSheets.js';
 import { getOverrides, inputKey, isTitleInput, withOverrides } from './fieldOverrides.js';
 import { TickerLangs } from './tickerLangs.js';
 import { findInput, parseVmixXml, pushResults, resultFieldsFor, titleFieldMatcher, VmixInput, vmixUrl } from './vmixResults.js';
+import { lineupFlag } from './compareImages.js';
 
 /**
  * Show control: every graphic of the broadcast as one entry of a registry (vMix input names, overlay channel),
@@ -1152,7 +1153,7 @@ export class Show {
     const team = listTeams(this.ctx).find((t) => t.id === b.id)!;
     const a = team.assets as Record<string, Asset>;
     const crew = new Map(crewOf(this.ctx, b.id).map((s) => [s.slot, s]));
-    const f = new Map<string, string>([['Flag.Source', img(a.flag_big)], ['Emblem.Source', img(a.emblem_light)],
+    const f = new Map<string, string>([['Flag.Source', lineupFlag(this.ctx, team.code, img(a.flag_big))], ['Emblem.Source', img(a.emblem_light)],
       ['TeamName.Text', (lu.teamName || team.name).toUpperCase()], ['LineupText.Text', lu.title]]);
     // titles that number the trimmers 1 and 2 (Trimmer1NAME = Trimmer 1, Trimmer2NAME = Trimmer 2, TrimmerPHOTO1/2)
     const twoTrimmers = input.fields.some((x) => /^Trimmer2/i.test(x));

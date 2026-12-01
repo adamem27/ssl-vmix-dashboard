@@ -4,6 +4,7 @@ import { assertDate } from './declarations.js';
 import { notFound } from './errors.js';
 import { overview } from './overview.js';
 import { getTeam, listTeams } from './teams.js';
+import { lineupFlag } from './compareImages.js';
 
 /**
  * Team line-up graphic (Team_line-up_9 .gtzip): nine places on the boat, each with name, surname, number,
@@ -210,7 +211,7 @@ export function lineupSheetRows(ctx: AssetCtx, eventId: string): Record<string, 
     const { data } = loadLineup(ctx.db, eventId, t.id);
     const row: Record<string, string> = {
       code: t.code, TeamName: (data.teamName || t.name).toUpperCase(), LineupText: data.title,
-      Flag: img(t.assets.flag_big), Emblem: img(t.assets.emblem_light), CaptainSlot: data.rows.find((r) => r.captain)?.slot ?? '',
+      Flag: lineupFlag(ctx, t.code, img(t.assets.flag_big)), Emblem: img(t.assets.emblem_light), CaptainSlot: data.rows.find((r) => r.captain)?.slot ?? '',
     };
     for (const d of slotDefs(data.extra)) {
       const r = data.rows.find((x) => x.slot === d.key)!;

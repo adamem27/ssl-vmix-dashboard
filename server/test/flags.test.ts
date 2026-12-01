@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
 import { seedTeam, setup } from './helpers.js';
 import { listAssets, saveUpload } from '../src/services/assets.js';
-import { hasRing, isRounded, ringFlag, roundFlag, shapeFlag } from '../src/services/flagShape.js';
+import { hasRing, isRounded, ringFlag, roundFlag, shapeFlag, thinRingFlag } from '../src/services/flagShape.js';
 import { roundStoredFlagsOnStart } from '../src/services/flags.js';
 import { setSetting } from '../src/db/db.js';
 
@@ -65,5 +65,20 @@ describe('rounded flags', () => {
     expect(ringFlag(f)).toBe(f);
     // a small flag: at least 1 px
     expect(px(shapeFlag(red(48, 32)), 24, 0)).toEqual([0xd8, 0xe1, 0xef, 255]);
+  });
+
+  it('a thinner ring for the big flags: the stored ring painted over with the flag colours, a thin one drawn', () => {
+    const red = (w: number, h: number) => { const p = new PNG({ width: w, height: h }); for (let i = 0; i < w * h; i++) p.data.set([200, 0, 0, 255], i * 4); return PNG.sync.write(p); };
+    const px = (b: Buffer, x: number, y: number) => { const p = PNG.sync.read(b); const o = (y * p.width + x) * 4; return [...p.data.subarray(o, o + 4)]; };
+    const f = shapeFlag(red(900, 600)); // stored ring: 15 px
+    expect(px(f, 450, 10)).toEqual([0xd8, 0xe1, 0xef, 255]);
+    const t = thinRingFlag(f, 1.5 / 133); // about 7 px at 600 high
+    expect(px(t, 450, 2)).toEqual([0xd8, 0xe1, 0xef, 255]);
+    expect(px(t, 450, 10)).toEqual([200, 0, 0, 255]);
+    expect(px(t, 2, 300)).toEqual([0xd8, 0xe1, 0xef, 255]);
+    expect(px(t, 12, 300)).toEqual([200, 0, 0, 255]);
+    // on the corner too: the old ring gone, the shape kept
+    expect(px(t, 0, 0)[3]).toBe(0);
+    expect(px(t, 60, 60)).toEqual([200, 0, 0, 255]);
   });
 });

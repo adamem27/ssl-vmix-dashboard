@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { PNG } from 'pngjs';
+import { thinRingFlag } from './flagShape.js';
 import { getSetting } from '../db/db.js';
 import { AssetCtx } from './assets.js';
 import { decode, resample, trimBox } from './logo.js';
@@ -54,7 +55,7 @@ function made(ctx: AssetCtx, src: string, rel: string, make: (buf: Buffer) => Bu
 
 /** The flag trimmed and centred on the 401×401 square, at most FLAG_W × FLAG_H. */
 export function comparisonFlagPng(buf: Buffer): Buffer {
-  const img = decode(buf);
+  const img = decode(thinRingFlag(buf, COMPARE_RING));
   const box = trimBox(img);
   const s = Math.min(FLAG_W / box.w, FLAG_H / box.h);
   const ow = Math.max(1, Math.round(box.w * s)), oh = Math.max(1, Math.round(box.h * s));
@@ -73,5 +74,22 @@ export function comparisonFlagPng(buf: Buffer): Buffer {
 export function comparisonFlag(ctx: AssetCtx, code: string, flagPath: string): string {
   const src = localOf(ctx, flagPath);
   if (!src) return flagPath;
-  return made(ctx, src, `${COMPARE_DIR}/${code.replace(/[^\w.-]+/g, '_')}_flag_comparison.png`, comparisonFlagPng) ?? flagPath;
+  return made(ctx, src, `${COMPARE_DIR}/${code.replace(/[^\w.-]+/g, '_')}_flag_comparison_${RING_TAG}.png`, comparisonFlagPng) ?? flagPath;
+}
+
+/**
+ * The flags shown big get a thinner light ring than the stored one (2 px at the lower third's 80 px): about 1.5 px as
+ * they show, on Team comparison (the flag ≈ 214 px high) and the Team line-up (Flag box 133 px high).
+ */
+const COMPARE_RING = 1.5 / 214;
+const LINEUP_RING = 1.5 / 133;
+/** In the made files' names: a change of the ring makes new files (and new paths, so vMix reloads them). */
+const RING_TAG = 'r1';
+export const LINEUP_FLAG_DIR = 'team-lineup';
+
+/** The team's line-up flag: its big flag with the thin ring (vMix path); the original path when it cannot be read here. */
+export function lineupFlag(ctx: AssetCtx, code: string, flagPath: string): string {
+  const src = localOf(ctx, flagPath);
+  if (!src) return flagPath;
+  return made(ctx, src, `${LINEUP_FLAG_DIR}/${code.replace(/[^\w.-]+/g, '_')}_flag_lineup_${RING_TAG}.png`, (b) => thinRingFlag(b, LINEUP_RING)) ?? flagPath;
 }

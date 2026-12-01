@@ -33,21 +33,16 @@ function ringed({ width: w, height: h, data }: { width: number; height: number; 
   return data[o + 3] > 200 && FLAG_RING.colour.every((c, i) => Math.abs(data[o + i] - c) <= 6);
 }
 
-/** The ring drawn just inside the flag's rounded edge (anti-aliased), the flag's shape and transparency kept. */
-export function ringFlag(buf: Buffer, ratio = FLAG_RADIUS): Buffer {
-  if (hasRing(buf)) return buf;
-  const { width: w, height: h, data } = decode(buf);
-  const r = Math.max(1, ratio * h);
-  const sw = ringWidth(h);
-  const out = new PNG({ width: w, height: h });
-  out.data.set(data.subarray(0, w * h * 4));
-  const hx = w / 2, hy = h / 2;
-  // how deep a point lies inside the rounded rectangle (negative: outside)
-  const depth = (px: number, py: number) => {
-    const qx = Math.abs(px - hx) - (hx - r), qy = Math.abs(py - hy) - (hy - r);
-    const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
-    return -outside;
-  };
+type Px = { width: number; height: number; data: Uint8Array };
+/** How deep a point lies inside the w×h rectangle with corners of radius r (negative: outside). */
+const depthIn = (w: number, h: number, r: number) => (px: number, py: number) => {
+  const qx = Math.abs(px - w / 2) - (w / 2 - r), qy = Math.abs(py - h / 2) - (h / 2 - r);
+  return -(Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r);
+};
+/** The ring sw wide drawn into out (anti-aliased), just inside the rounded edge. */
+function drawRing(out: Px, r: number, sw: number) {
+  const { width: w, height: h } = out;
+  const depth = depthIn(w, h, r);
   const S = 4;
   const band = Math.ceil(sw) + 1;
   for (let y = 0; y < h; y++) {
@@ -62,6 +57,54 @@ export function ringFlag(buf: Buffer, ratio = FLAG_RADIUS): Buffer {
       for (let k = 0; k < 3; k++) out.data[o + k] = Math.round(FLAG_RING.colour[k] * c + out.data[o + k] * (1 - c));
     }
   }
+}
+
+/** The ring drawn just inside the flag's rounded edge (anti-aliased), the flag's shape and transparency kept. */
+export function ringFlag(buf: Buffer, ratio = FLAG_RADIUS): Buffer {
+  if (hasRing(buf)) return buf;
+  const { width: w, height: h, data } = decode(buf);
+  const out = new PNG({ width: w, height: h });
+  out.data.set(data.subarray(0, w * h * 4));
+  drawRing(out, Math.max(1, ratio * h), ringWidth(h));
+  return PNG.sync.write(out, { colorType: 6 });
+}
+
+/**
+ * The flag with a thinner ring, for the places that show it big (Team comparison, Team line-up): the stored ring is
+ * painted over with the flag's own colours from just inside it, then a ring `ringRatio` of the height is drawn.
+ */
+export function thinRingFlag(buf: Buffer, ringRatio: number, ratio = FLAG_RADIUS): Buffer {
+  const d = decode(buf);
+  const { width: w, height: h, data } = d;
+  if (w < 8 || h < 8) return buf;
+  const r = Math.max(1, ratio * h);
+  const out = new PNG({ width: w, height: h });
+  out.data.set(data.subarray(0, w * h * 4));
+  if (ringed(d)) {
+    const old = ringWidth(h);
+    const inset = old + 2;
+    const depth = depthIn(w, h, r);
+    const hx = w / 2, hy = h / 2;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const px = x + 0.5, py = y + 0.5;
+        if (depth(px, py) > inset) continue;
+        // the point straight inwards at the inset: towards the corner circle's centre, or across from the edge
+        const qx = Math.abs(px - hx) - (hx - r), qy = Math.abs(py - hy) - (hy - r);
+        let sx: number, sy: number;
+        if (qx > 0 && qy > 0) {
+          const cx = px < hx ? r : w - r, cy = py < hy ? r : h - r;
+          const dx = px - cx, dy = py - cy, len = Math.hypot(dx, dy) || 1, k = Math.max(0, r - inset) / len;
+          sx = cx + dx * k; sy = cy + dy * k;
+        } else {
+          sx = Math.min(Math.max(px, inset), w - inset); sy = Math.min(Math.max(py, inset), h - inset);
+        }
+        const si = (Math.min(h - 1, Math.max(0, Math.floor(sy))) * w + Math.min(w - 1, Math.max(0, Math.floor(sx)))) * 4, o = (y * w + x) * 4;
+        for (let k = 0; k < 3; k++) out.data[o + k] = data[si + k];
+      }
+    }
+  }
+  drawRing(out, r, Math.max(1, ringRatio * h));
   return PNG.sync.write(out, { colorType: 6 });
 }
 

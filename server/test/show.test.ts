@@ -88,7 +88,7 @@ describe('show control', () => {
     fs.mkdirSync(s.ctx.assetsDir, { recursive: true });
     fs.writeFileSync(src, orig);
     const out = comparisonFlag(s.ctx, 'ESP', src);
-    expect(out).toMatch(/team-comparison[\\/]ESP_flag_comparison\.png$/);
+    expect(out).toMatch(/team-comparison[\\/]ESP_flag_comparison_r1\.png$/);
     const png = PNG.sync.read(fs.readFileSync(out));
     expect([png.width, png.height]).toEqual([401, 401]);
     const a = (x: number, y: number) => png.data[(y * 401 + x) * 4 + 3];
