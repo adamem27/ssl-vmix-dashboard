@@ -4,6 +4,7 @@ import { assertDate } from './declarations.js';
 import { notFound } from './errors.js';
 import { overview } from './overview.js';
 import { getTeam, listTeams } from './teams.js';
+import { lineupFlag } from './compareImages.js';
 const slot = (key, label, position, f = {}) => ({
     key, label, position,
     fields: { name: `${key}NAME`, surname: `${key}SURNAME`, number: `${key}NUMBER`, position: `${key}POSITION`, photo: `${key}PHOTO`, captain: `${key}CAPTAIN`, ...f },
@@ -213,7 +214,7 @@ export function lineupSheetRows(ctx, eventId) {
         const { data } = loadLineup(ctx.db, eventId, t.id);
         const row = {
             code: t.code, TeamName: (data.teamName || t.name).toUpperCase(), LineupText: data.title,
-            Flag: img(t.assets.flag_big), Emblem: img(t.assets.emblem_light), CaptainSlot: data.rows.find((r) => r.captain)?.slot ?? '',
+            Flag: lineupFlag(ctx, t.code, img(t.assets.flag_big)), Emblem: img(t.assets.emblem_light), CaptainSlot: data.rows.find((r) => r.captain)?.slot ?? '',
         };
         for (const d of slotDefs(data.extra)) {
             const r = data.rows.find((x) => x.slot === d.key);

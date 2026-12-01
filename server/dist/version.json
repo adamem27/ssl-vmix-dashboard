@@ -1,8 +1,14 @@
 {
-  "version": "1.0.289",
-  "commit": "4ac5563",
-  "date": "2026-12-01T13:23:39Z",
+  "version": "1.0.290",
+  "commit": "76dda0e",
+  "date": "2026-12-01T16:33:04Z",
   "changes": [
+    {
+      "version": "1.0.290",
+      "commit": "76dda0e",
+      "date": "2026-12-01T16:33:04Z",
+      "text": "Thinner flag ring where flags show big: Team comparison and the Team line-up get their own flag files with a 1.5 px ring as shown (the stored 2 px-at-80 px ring painted over with the flag's colours); new file names so vMix reloads them"
+    },
     {
       "version": "1.0.289",
       "commit": "4ac5563",
@@ -476,12 +482,6 @@
       "commit": "508541c",
       "date": "2026-11-16T19:21:01Z",
       "text": "DRAW: the drawn team's highlight in its group shows without an animation"
-    },
-    {
-      "version": "1.0.210",
-      "commit": "df5beed",
-      "date": "2026-11-16T19:13:14Z",
-      "text": "DRAW: all groups only on the operator's key, also after the last team"
     }
   ]
 }
