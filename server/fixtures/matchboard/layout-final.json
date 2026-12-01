@@ -1,0 +1,1623 @@
+{
+ "width": 1920,
+ "height": 1080,
+ "sections": [
+  {
+   "id": "titles",
+   "kind": "titles",
+   "title": "Titles"
+  },
+  {
+   "id": "stage-1-32-finals",
+   "kind": "final",
+   "title": "1/32 Finals"
+  },
+  {
+   "id": "stage-1-16-finals",
+   "kind": "final",
+   "title": "1/16 Finals"
+  },
+  {
+   "id": "stage-1-8-finals",
+   "kind": "final",
+   "title": "1/8 Finals"
+  },
+  {
+   "id": "stage-quarterfinals",
+   "kind": "final",
+   "title": "Quarterfinals"
+  },
+  {
+   "id": "stage-semifinals",
+   "kind": "final",
+   "title": "Semifinals"
+  },
+  {
+   "id": "stage-final",
+   "kind": "final",
+   "title": "Final"
+  }
+ ],
+ "texts": [
+  {
+   "id": "final-series",
+   "label": "Final Series title",
+   "section": "titles",
+   "text": "Final Series",
+   "x": 1028.5,
+   "baseline": 137.0,
+   "size": 22.3,
+   "color": "#4e5c7c",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "r1-a-label",
+   "label": "Label",
+   "section": "stage-1-32-finals",
+   "text": "R1 A",
+   "x": 435.0,
+   "baseline": 249.2,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "r1-b-label",
+   "label": "Label",
+   "section": "stage-1-32-finals",
+   "text": "R1 B",
+   "x": 435.0,
+   "baseline": 434.1,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "r1-c-label",
+   "label": "Label",
+   "section": "stage-1-32-finals",
+   "text": "R1 C",
+   "x": 435.0,
+   "baseline": 619.0,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "r1-d-label",
+   "label": "Label",
+   "section": "stage-1-32-finals",
+   "text": "R1 D",
+   "x": 435.0,
+   "baseline": 803.9,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "r2-a-label",
+   "label": "Label",
+   "section": "stage-1-16-finals",
+   "text": "R2 A",
+   "x": 672.4,
+   "baseline": 249.2,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "r2-b-label",
+   "label": "Label",
+   "section": "stage-1-16-finals",
+   "text": "R2 B",
+   "x": 672.4,
+   "baseline": 434.1,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "r2-c-label",
+   "label": "Label",
+   "section": "stage-1-16-finals",
+   "text": "R2 C",
+   "x": 672.4,
+   "baseline": 619.0,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "r2-d-label",
+   "label": "Label",
+   "section": "stage-1-16-finals",
+   "text": "R2 D",
+   "x": 672.4,
+   "baseline": 803.9,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "ef-a-label",
+   "label": "Label",
+   "section": "stage-1-8-finals",
+   "text": "EF A",
+   "x": 909.8,
+   "baseline": 249.2,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "ef-b-label",
+   "label": "Label",
+   "section": "stage-1-8-finals",
+   "text": "EF B",
+   "x": 909.8,
+   "baseline": 434.1,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "ef-c-label",
+   "label": "Label",
+   "section": "stage-1-8-finals",
+   "text": "EF C",
+   "x": 909.8,
+   "baseline": 619.0,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "ef-d-label",
+   "label": "Label",
+   "section": "stage-1-8-finals",
+   "text": "EF D",
+   "x": 909.8,
+   "baseline": 803.9,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "qf-a-label",
+   "label": "Label",
+   "section": "stage-quarterfinals",
+   "text": "QF A",
+   "x": 1147.2,
+   "baseline": 249.2,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "qf-b-label",
+   "label": "Label",
+   "section": "stage-quarterfinals",
+   "text": "QF B",
+   "x": 1147.2,
+   "baseline": 434.1,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "qf-c-label",
+   "label": "Label",
+   "section": "stage-quarterfinals",
+   "text": "QF C",
+   "x": 1147.2,
+   "baseline": 619.0,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "qf-d-label",
+   "label": "Label",
+   "section": "stage-quarterfinals",
+   "text": "QF D",
+   "x": 1147.2,
+   "baseline": 803.9,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "sf-a-label",
+   "label": "Label",
+   "section": "stage-semifinals",
+   "text": "SF A",
+   "x": 1384.6,
+   "baseline": 434.1,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "sf-b-label",
+   "label": "Label",
+   "section": "stage-semifinals",
+   "text": "SF B",
+   "x": 1384.6,
+   "baseline": 619.0,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "final-label",
+   "label": "Label",
+   "section": "stage-final",
+   "text": "FINAL",
+   "x": 1622.0,
+   "baseline": 516.5,
+   "size": 16.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "petit-f-label",
+   "label": "Label",
+   "section": "stage-final",
+   "text": "PETIT F.",
+   "x": 1622.0,
+   "baseline": 721.2,
+   "size": 14.6,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "stage-1-32-finals-name",
+   "label": "Name",
+   "section": "stage-1-32-finals",
+   "text": "1/32 Finals",
+   "x": 435.0,
+   "baseline": 186.0,
+   "size": 17.1,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "stage-1-32-finals-date",
+   "label": "Dates",
+   "section": "stage-1-32-finals",
+   "text": "19 - 22 NOV",
+   "x": 435.0,
+   "baseline": 206.0,
+   "size": 12.9,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 500
+  },
+  {
+   "id": "stage-1-16-finals-name",
+   "label": "Name",
+   "section": "stage-1-16-finals",
+   "text": "1/16 Finals",
+   "x": 672.4,
+   "baseline": 186.0,
+   "size": 17.1,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "stage-1-16-finals-date",
+   "label": "Dates",
+   "section": "stage-1-16-finals",
+   "text": "26 - 29 NOV",
+   "x": 672.4,
+   "baseline": 206.0,
+   "size": 12.9,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 500
+  },
+  {
+   "id": "stage-1-8-finals-name",
+   "label": "Name",
+   "section": "stage-1-8-finals",
+   "text": "1/8 Finals",
+   "x": 909.8,
+   "baseline": 186.0,
+   "size": 17.1,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "stage-1-8-finals-date",
+   "label": "Dates",
+   "section": "stage-1-8-finals",
+   "text": "02 - 05 DEC",
+   "x": 909.8,
+   "baseline": 206.0,
+   "size": 12.9,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 500
+  },
+  {
+   "id": "stage-quarterfinals-name",
+   "label": "Name",
+   "section": "stage-quarterfinals",
+   "text": "Quarterfinals",
+   "x": 1147.2,
+   "baseline": 186.0,
+   "size": 17.1,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "stage-quarterfinals-date",
+   "label": "Dates",
+   "section": "stage-quarterfinals",
+   "text": "07 - 10 DEC",
+   "x": 1147.2,
+   "baseline": 206.0,
+   "size": 12.9,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 500
+  },
+  {
+   "id": "stage-semifinals-name",
+   "label": "Name",
+   "section": "stage-semifinals",
+   "text": "Semifinals",
+   "x": 1384.6,
+   "baseline": 186.0,
+   "size": 17.1,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "stage-semifinals-date",
+   "label": "Dates",
+   "section": "stage-semifinals",
+   "text": "12 DEC",
+   "x": 1384.6,
+   "baseline": 206.0,
+   "size": 12.9,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 500
+  },
+  {
+   "id": "stage-final-name",
+   "label": "Name",
+   "section": "stage-final",
+   "text": "Final",
+   "x": 1622.0,
+   "baseline": 186.0,
+   "size": 17.1,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 600
+  },
+  {
+   "id": "stage-final-date",
+   "label": "Dates",
+   "section": "stage-final",
+   "text": "13 DEC",
+   "x": 1622.0,
+   "baseline": 206.0,
+   "size": 12.9,
+   "color": "#ffffff",
+   "align": "center",
+   "weight": 500
+  }
+ ],
+ "groups": [
+  {
+   "id": "r1-a",
+   "section": "stage-1-32-finals",
+   "labelId": "r1-a-label",
+   "slots": [
+    "r1-a-1",
+    "r1-a-2",
+    "r1-a-3",
+    "r1-a-4"
+   ]
+  },
+  {
+   "id": "r1-b",
+   "section": "stage-1-32-finals",
+   "labelId": "r1-b-label",
+   "slots": [
+    "r1-b-1",
+    "r1-b-2",
+    "r1-b-3",
+    "r1-b-4"
+   ]
+  },
+  {
+   "id": "r1-c",
+   "section": "stage-1-32-finals",
+   "labelId": "r1-c-label",
+   "slots": [
+    "r1-c-1",
+    "r1-c-2",
+    "r1-c-3",
+    "r1-c-4"
+   ]
+  },
+  {
+   "id": "r1-d",
+   "section": "stage-1-32-finals",
+   "labelId": "r1-d-label",
+   "slots": [
+    "r1-d-1",
+    "r1-d-2",
+    "r1-d-3",
+    "r1-d-4"
+   ]
+  },
+  {
+   "id": "r2-a",
+   "section": "stage-1-16-finals",
+   "labelId": "r2-a-label",
+   "slots": [
+    "r2-a-1",
+    "r2-a-2",
+    "r2-a-3",
+    "r2-a-4"
+   ]
+  },
+  {
+   "id": "r2-b",
+   "section": "stage-1-16-finals",
+   "labelId": "r2-b-label",
+   "slots": [
+    "r2-b-1",
+    "r2-b-2",
+    "r2-b-3",
+    "r2-b-4"
+   ]
+  },
+  {
+   "id": "r2-c",
+   "section": "stage-1-16-finals",
+   "labelId": "r2-c-label",
+   "slots": [
+    "r2-c-1",
+    "r2-c-2",
+    "r2-c-3",
+    "r2-c-4"
+   ]
+  },
+  {
+   "id": "r2-d",
+   "section": "stage-1-16-finals",
+   "labelId": "r2-d-label",
+   "slots": [
+    "r2-d-1",
+    "r2-d-2",
+    "r2-d-3",
+    "r2-d-4"
+   ]
+  },
+  {
+   "id": "ef-a",
+   "section": "stage-1-8-finals",
+   "labelId": "ef-a-label",
+   "slots": [
+    "ef-a-1",
+    "ef-a-2",
+    "ef-a-3",
+    "ef-a-4"
+   ]
+  },
+  {
+   "id": "ef-b",
+   "section": "stage-1-8-finals",
+   "labelId": "ef-b-label",
+   "slots": [
+    "ef-b-1",
+    "ef-b-2",
+    "ef-b-3",
+    "ef-b-4"
+   ]
+  },
+  {
+   "id": "ef-c",
+   "section": "stage-1-8-finals",
+   "labelId": "ef-c-label",
+   "slots": [
+    "ef-c-1",
+    "ef-c-2",
+    "ef-c-3",
+    "ef-c-4"
+   ]
+  },
+  {
+   "id": "ef-d",
+   "section": "stage-1-8-finals",
+   "labelId": "ef-d-label",
+   "slots": [
+    "ef-d-1",
+    "ef-d-2",
+    "ef-d-3",
+    "ef-d-4"
+   ]
+  },
+  {
+   "id": "qf-a",
+   "section": "stage-quarterfinals",
+   "labelId": "qf-a-label",
+   "slots": [
+    "qf-a-1",
+    "qf-a-2",
+    "qf-a-3",
+    "qf-a-4"
+   ]
+  },
+  {
+   "id": "qf-b",
+   "section": "stage-quarterfinals",
+   "labelId": "qf-b-label",
+   "slots": [
+    "qf-b-1",
+    "qf-b-2",
+    "qf-b-3",
+    "qf-b-4"
+   ]
+  },
+  {
+   "id": "qf-c",
+   "section": "stage-quarterfinals",
+   "labelId": "qf-c-label",
+   "slots": [
+    "qf-c-1",
+    "qf-c-2",
+    "qf-c-3",
+    "qf-c-4"
+   ]
+  },
+  {
+   "id": "qf-d",
+   "section": "stage-quarterfinals",
+   "labelId": "qf-d-label",
+   "slots": [
+    "qf-d-1",
+    "qf-d-2",
+    "qf-d-3",
+    "qf-d-4"
+   ]
+  },
+  {
+   "id": "sf-a",
+   "section": "stage-semifinals",
+   "labelId": "sf-a-label",
+   "slots": [
+    "sf-a-1",
+    "sf-a-2",
+    "sf-a-3",
+    "sf-a-4"
+   ]
+  },
+  {
+   "id": "sf-b",
+   "section": "stage-semifinals",
+   "labelId": "sf-b-label",
+   "slots": [
+    "sf-b-1",
+    "sf-b-2",
+    "sf-b-3",
+    "sf-b-4"
+   ]
+  },
+  {
+   "id": "final",
+   "section": "stage-final",
+   "labelId": "final-label",
+   "slots": [
+    "final-1",
+    "final-2",
+    "final-3",
+    "final-4"
+   ]
+  },
+  {
+   "id": "petit-f",
+   "section": "stage-final",
+   "labelId": "petit-f-label",
+   "slots": [
+    "petit-f-1",
+    "petit-f-2",
+    "petit-f-3",
+    "petit-f-4"
+   ]
+  }
+ ],
+ "slots": [
+  {
+   "id": "r1-a-1",
+   "x": 383.6,
+   "y": 257.2,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 274.4,
+   "baseline": 280.9,
+   "size": 16.9,
+   "team": "COL",
+   "text": ""
+  },
+  {
+   "id": "r1-a-2",
+   "x": 383.6,
+   "y": 291.5,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 308.7,
+   "baseline": 315.2,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 1"
+  },
+  {
+   "id": "r1-a-3",
+   "x": 383.6,
+   "y": 325.7,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 342.9,
+   "baseline": 349.4,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 2"
+  },
+  {
+   "id": "r1-a-4",
+   "x": 383.6,
+   "y": 360.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 377.2,
+   "baseline": 383.7,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 3"
+  },
+  {
+   "id": "r1-b-1",
+   "x": 383.6,
+   "y": 442.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 459.3,
+   "baseline": 465.8,
+   "size": 16.9,
+   "team": "KOR",
+   "text": ""
+  },
+  {
+   "id": "r1-b-2",
+   "x": 383.6,
+   "y": 476.5,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 493.6,
+   "baseline": 500.1,
+   "size": 16.9,
+   "team": "GRE",
+   "text": ""
+  },
+  {
+   "id": "r1-b-3",
+   "x": 383.6,
+   "y": 510.6,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 527.8,
+   "baseline": 534.3,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 4"
+  },
+  {
+   "id": "r1-b-4",
+   "x": 383.6,
+   "y": 545.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 562.1,
+   "baseline": 568.6,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 5"
+  },
+  {
+   "id": "r1-c-1",
+   "x": 383.6,
+   "y": 627.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 644.2,
+   "baseline": 650.7,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 6"
+  },
+  {
+   "id": "r1-c-2",
+   "x": 383.6,
+   "y": 661.4,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 678.5,
+   "baseline": 685.0,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 7"
+  },
+  {
+   "id": "r1-c-3",
+   "x": 383.6,
+   "y": 695.7,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 712.9,
+   "baseline": 719.4,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 8"
+  },
+  {
+   "id": "r1-c-4",
+   "x": 383.6,
+   "y": 730.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 747.2,
+   "baseline": 753.7,
+   "size": 16.9,
+   "team": "MAS",
+   "text": ""
+  },
+  {
+   "id": "r1-d-1",
+   "x": 383.6,
+   "y": 812.0,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 829.1,
+   "baseline": 835.4,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 9"
+  },
+  {
+   "id": "r1-d-2",
+   "x": 383.6,
+   "y": 846.2,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 863.3,
+   "baseline": 869.7,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 10"
+  },
+  {
+   "id": "r1-d-3",
+   "x": 383.6,
+   "y": 880.5,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 897.6,
+   "baseline": 904.1,
+   "size": 16.9,
+   "team": null,
+   "text": "DRAW 11"
+  },
+  {
+   "id": "r1-d-4",
+   "x": 383.6,
+   "y": 914.8,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 931.9,
+   "baseline": 938.5,
+   "size": 16.9,
+   "team": "SGP",
+   "text": ""
+  },
+  {
+   "id": "r2-a-1",
+   "x": 621.0,
+   "y": 257.2,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 274.4,
+   "baseline": 280.9,
+   "size": 16.9,
+   "team": "HUN",
+   "text": ""
+  },
+  {
+   "id": "r2-a-2",
+   "x": 621.0,
+   "y": 291.5,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 308.7,
+   "baseline": 315.2,
+   "size": 16.9,
+   "team": "ECU",
+   "text": ""
+  },
+  {
+   "id": "r2-a-3",
+   "x": 621.0,
+   "y": 325.7,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 342.9,
+   "baseline": 349.4,
+   "size": 16.9,
+   "team": null,
+   "text": "R1 C1"
+  },
+  {
+   "id": "r2-a-4",
+   "x": 621.0,
+   "y": 360.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 377.2,
+   "baseline": 383.7,
+   "size": 16.9,
+   "team": null,
+   "text": "R1 B2"
+  },
+  {
+   "id": "r2-b-1",
+   "x": 621.0,
+   "y": 442.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 459.3,
+   "baseline": 465.8,
+   "size": 16.9,
+   "team": "CHI",
+   "text": ""
+  },
+  {
+   "id": "r2-b-2",
+   "x": 621.0,
+   "y": 476.5,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 493.6,
+   "baseline": 500.1,
+   "size": 16.9,
+   "team": "RSA",
+   "text": ""
+  },
+  {
+   "id": "r2-b-3",
+   "x": 621.0,
+   "y": 510.6,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 527.8,
+   "baseline": 534.3,
+   "size": 16.9,
+   "team": null,
+   "text": "R1 A1"
+  },
+  {
+   "id": "r2-b-4",
+   "x": 621.0,
+   "y": 545.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 562.1,
+   "baseline": 568.6,
+   "size": 16.9,
+   "team": null,
+   "text": "R1 C2"
+  },
+  {
+   "id": "r2-c-1",
+   "x": 621.0,
+   "y": 627.1,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 644.2,
+   "baseline": 650.6,
+   "size": 16.9,
+   "team": null,
+   "text": "R1 D2"
+  },
+  {
+   "id": "r2-c-2",
+   "x": 621.0,
+   "y": 661.2,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 678.3,
+   "baseline": 684.8,
+   "size": 16.9,
+   "team": null,
+   "text": "R1 B1"
+  },
+  {
+   "id": "r2-c-3",
+   "x": 621.0,
+   "y": 695.7,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 712.8,
+   "baseline": 719.2,
+   "size": 16.9,
+   "team": "THA",
+   "text": ""
+  },
+  {
+   "id": "r2-c-4",
+   "x": 621.0,
+   "y": 730.0,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 747.1,
+   "baseline": 753.5,
+   "size": 16.9,
+   "team": "JPN",
+   "text": ""
+  },
+  {
+   "id": "r2-d-1",
+   "x": 621.0,
+   "y": 812.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 829.1,
+   "baseline": 835.6,
+   "size": 16.9,
+   "team": null,
+   "text": "R1 A2"
+  },
+  {
+   "id": "r2-d-2",
+   "x": 621.0,
+   "y": 846.3,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 863.5,
+   "baseline": 870.0,
+   "size": 16.9,
+   "team": null,
+   "text": "R1 D1"
+  },
+  {
+   "id": "r2-d-3",
+   "x": 621.0,
+   "y": 880.6,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 897.8,
+   "baseline": 904.3,
+   "size": 16.9,
+   "team": "PER",
+   "text": ""
+  },
+  {
+   "id": "r2-d-4",
+   "x": 621.0,
+   "y": 914.9,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 932.1,
+   "baseline": 938.6,
+   "size": 16.9,
+   "team": "CZE",
+   "text": ""
+  },
+  {
+   "id": "ef-a-1",
+   "x": 858.4,
+   "y": 257.2,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 274.4,
+   "baseline": 280.9,
+   "size": 16.9,
+   "team": "NZL",
+   "text": ""
+  },
+  {
+   "id": "ef-a-2",
+   "x": 858.4,
+   "y": 291.5,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 308.7,
+   "baseline": 315.2,
+   "size": 16.9,
+   "team": "SUI",
+   "text": ""
+  },
+  {
+   "id": "ef-a-3",
+   "x": 858.4,
+   "y": 325.7,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 342.9,
+   "baseline": 349.4,
+   "size": 16.9,
+   "team": null,
+   "text": "R2 B1"
+  },
+  {
+   "id": "ef-a-4",
+   "x": 858.4,
+   "y": 360.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 377.2,
+   "baseline": 383.7,
+   "size": 16.9,
+   "team": null,
+   "text": "R2 A2"
+  },
+  {
+   "id": "ef-b-1",
+   "x": 858.4,
+   "y": 442.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 459.3,
+   "baseline": 465.8,
+   "size": 16.9,
+   "team": "POL",
+   "text": ""
+  },
+  {
+   "id": "ef-b-2",
+   "x": 858.4,
+   "y": 476.5,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 493.6,
+   "baseline": 500.1,
+   "size": 16.9,
+   "team": "BRA",
+   "text": ""
+  },
+  {
+   "id": "ef-b-3",
+   "x": 858.4,
+   "y": 510.6,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 527.8,
+   "baseline": 534.3,
+   "size": 16.9,
+   "team": null,
+   "text": "R2 D1"
+  },
+  {
+   "id": "ef-b-4",
+   "x": 858.4,
+   "y": 545.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 562.1,
+   "baseline": 568.6,
+   "size": 16.9,
+   "team": null,
+   "text": "R2 B2"
+  },
+  {
+   "id": "ef-c-1",
+   "x": 858.4,
+   "y": 627.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 644.2,
+   "baseline": 650.7,
+   "size": 16.9,
+   "team": null,
+   "text": "R2 C2"
+  },
+  {
+   "id": "ef-c-2",
+   "x": 858.4,
+   "y": 661.4,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 678.5,
+   "baseline": 685.0,
+   "size": 16.9,
+   "team": null,
+   "text": "R2 A1"
+  },
+  {
+   "id": "ef-c-3",
+   "x": 858.4,
+   "y": 695.8,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 713.0,
+   "baseline": 719.5,
+   "size": 16.9,
+   "team": "CAN",
+   "text": ""
+  },
+  {
+   "id": "ef-c-4",
+   "x": 858.4,
+   "y": 730.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 747.3,
+   "baseline": 753.8,
+   "size": 16.9,
+   "team": "SWE",
+   "text": ""
+  },
+  {
+   "id": "ef-d-1",
+   "x": 858.4,
+   "y": 812.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 829.1,
+   "baseline": 835.6,
+   "size": 16.9,
+   "team": null,
+   "text": "R2 D2"
+  },
+  {
+   "id": "ef-d-2",
+   "x": 858.4,
+   "y": 846.3,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 863.5,
+   "baseline": 870.0,
+   "size": 16.9,
+   "team": null,
+   "text": "R2 C1"
+  },
+  {
+   "id": "ef-d-3",
+   "x": 858.4,
+   "y": 880.7,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 897.9,
+   "baseline": 904.4,
+   "size": 16.9,
+   "team": "ARG",
+   "text": ""
+  },
+  {
+   "id": "ef-d-4",
+   "x": 858.4,
+   "y": 915.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 932.2,
+   "baseline": 938.7,
+   "size": 16.9,
+   "team": "FRA",
+   "text": ""
+  },
+  {
+   "id": "qf-a-1",
+   "x": 1095.8,
+   "y": 257.2,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 274.4,
+   "baseline": 280.9,
+   "size": 16.9,
+   "team": "GBR",
+   "text": ""
+  },
+  {
+   "id": "qf-a-2",
+   "x": 1095.8,
+   "y": 291.5,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 308.7,
+   "baseline": 315.2,
+   "size": 16.9,
+   "team": "DEN",
+   "text": ""
+  },
+  {
+   "id": "qf-a-3",
+   "x": 1095.8,
+   "y": 325.7,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 342.9,
+   "baseline": 349.4,
+   "size": 16.9,
+   "team": null,
+   "text": "EF A1"
+  },
+  {
+   "id": "qf-a-4",
+   "x": 1095.8,
+   "y": 360.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 377.2,
+   "baseline": 383.7,
+   "size": 16.9,
+   "team": null,
+   "text": "EF D2"
+  },
+  {
+   "id": "qf-b-1",
+   "x": 1095.8,
+   "y": 442.1,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 459.2,
+   "baseline": 465.5,
+   "size": 16.9,
+   "team": "AUS",
+   "text": ""
+  },
+  {
+   "id": "qf-b-2",
+   "x": 1095.8,
+   "y": 476.3,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 493.4,
+   "baseline": 499.9,
+   "size": 16.9,
+   "team": "NED",
+   "text": ""
+  },
+  {
+   "id": "qf-b-3",
+   "x": 1095.8,
+   "y": 510.5,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 527.6,
+   "baseline": 534.0,
+   "size": 16.9,
+   "team": null,
+   "text": "EF C1"
+  },
+  {
+   "id": "qf-b-4",
+   "x": 1095.8,
+   "y": 544.8,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 561.9,
+   "baseline": 568.4,
+   "size": 16.9,
+   "team": null,
+   "text": "EF A2"
+  },
+  {
+   "id": "qf-c-1",
+   "x": 1095.8,
+   "y": 627.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 644.2,
+   "baseline": 650.7,
+   "size": 16.9,
+   "team": null,
+   "text": "EF B2"
+  },
+  {
+   "id": "qf-c-2",
+   "x": 1095.8,
+   "y": 661.4,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 678.5,
+   "baseline": 685.0,
+   "size": 16.9,
+   "team": null,
+   "text": "EF D1"
+  },
+  {
+   "id": "qf-c-3",
+   "x": 1095.8,
+   "y": 695.8,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 713.0,
+   "baseline": 719.5,
+   "size": 16.9,
+   "team": "ESP",
+   "text": ""
+  },
+  {
+   "id": "qf-c-4",
+   "x": 1095.8,
+   "y": 730.1,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 747.3,
+   "baseline": 753.8,
+   "size": 16.9,
+   "team": "ITA",
+   "text": ""
+  },
+  {
+   "id": "qf-d-1",
+   "x": 1095.8,
+   "y": 812.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 829.1,
+   "baseline": 835.6,
+   "size": 16.9,
+   "team": null,
+   "text": "EF C2"
+  },
+  {
+   "id": "qf-d-2",
+   "x": 1095.8,
+   "y": 846.3,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 863.5,
+   "baseline": 870.0,
+   "size": 16.9,
+   "team": null,
+   "text": "EF B1"
+  },
+  {
+   "id": "qf-d-3",
+   "x": 1095.8,
+   "y": 880.6,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 897.8,
+   "baseline": 904.3,
+   "size": 16.9,
+   "team": "GER",
+   "text": ""
+  },
+  {
+   "id": "qf-d-4",
+   "x": 1095.8,
+   "y": 914.9,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 932.1,
+   "baseline": 938.6,
+   "size": 16.9,
+   "team": "USA",
+   "text": ""
+  },
+  {
+   "id": "sf-a-1",
+   "x": 1333.2,
+   "y": 442.1,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 459.2,
+   "baseline": 465.7,
+   "size": 16.9,
+   "team": null,
+   "text": "QF A1"
+  },
+  {
+   "id": "sf-a-2",
+   "x": 1333.2,
+   "y": 476.3,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 493.4,
+   "baseline": 499.9,
+   "size": 16.9,
+   "team": null,
+   "text": "QF C1"
+  },
+  {
+   "id": "sf-a-3",
+   "x": 1333.2,
+   "y": 510.5,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 527.6,
+   "baseline": 534.0,
+   "size": 16.9,
+   "team": null,
+   "text": "QF B2"
+  },
+  {
+   "id": "sf-a-4",
+   "x": 1333.2,
+   "y": 544.8,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 561.9,
+   "baseline": 568.4,
+   "size": 16.9,
+   "team": null,
+   "text": "QF D2"
+  },
+  {
+   "id": "sf-b-1",
+   "x": 1333.2,
+   "y": 627.1,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 644.2,
+   "baseline": 650.5,
+   "size": 16.9,
+   "team": null,
+   "text": "QF C2"
+  },
+  {
+   "id": "sf-b-2",
+   "x": 1333.2,
+   "y": 661.1,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 678.2,
+   "baseline": 684.8,
+   "size": 16.9,
+   "team": null,
+   "text": "QF A2"
+  },
+  {
+   "id": "sf-b-3",
+   "x": 1333.2,
+   "y": 695.4,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 712.5,
+   "baseline": 719.0,
+   "size": 16.9,
+   "team": null,
+   "text": "QF D1"
+  },
+  {
+   "id": "sf-b-4",
+   "x": 1333.2,
+   "y": 729.8,
+   "w": 102.8,
+   "h": 34.2,
+   "cy": 746.9,
+   "baseline": 753.3,
+   "size": 16.9,
+   "team": null,
+   "text": "QF B1"
+  },
+  {
+   "id": "final-1",
+   "x": 1563.1,
+   "y": 524.6,
+   "w": 117.8,
+   "h": 39.3,
+   "cy": 544.2,
+   "baseline": 551.6,
+   "size": 19.4,
+   "team": null,
+   "text": "SF A1"
+  },
+  {
+   "id": "final-2",
+   "x": 1563.1,
+   "y": 563.8,
+   "w": 117.8,
+   "h": 39.3,
+   "cy": 583.5,
+   "baseline": 590.9,
+   "size": 19.4,
+   "team": null,
+   "text": "SF A2"
+  },
+  {
+   "id": "final-3",
+   "x": 1563.1,
+   "y": 603.0,
+   "w": 117.8,
+   "h": 39.3,
+   "cy": 622.6,
+   "baseline": 630.0,
+   "size": 19.4,
+   "team": null,
+   "text": "SF B2"
+  },
+  {
+   "id": "final-4",
+   "x": 1563.1,
+   "y": 642.2,
+   "w": 117.8,
+   "h": 39.3,
+   "cy": 661.9,
+   "baseline": 669.3,
+   "size": 19.4,
+   "team": null,
+   "text": "SF B1"
+  },
+  {
+   "id": "petit-f-1",
+   "x": 1570.6,
+   "y": 729.3,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 746.4,
+   "baseline": 752.9,
+   "size": 16.9,
+   "team": null,
+   "text": "SF A3"
+  },
+  {
+   "id": "petit-f-2",
+   "x": 1570.6,
+   "y": 763.6,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 780.7,
+   "baseline": 787.2,
+   "size": 16.9,
+   "team": null,
+   "text": "SF A4"
+  },
+  {
+   "id": "petit-f-3",
+   "x": 1570.6,
+   "y": 797.8,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 814.9,
+   "baseline": 821.4,
+   "size": 16.9,
+   "team": null,
+   "text": "SF B4"
+  },
+  {
+   "id": "petit-f-4",
+   "x": 1570.6,
+   "y": 832.0,
+   "w": 102.8,
+   "h": 34.3,
+   "cy": 849.1,
+   "baseline": 855.6,
+   "size": 16.9,
+   "team": null,
+   "text": "SF B3"
+  }
+ ]
+}

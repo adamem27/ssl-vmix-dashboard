@@ -1,8 +1,14 @@
 {
-  "version": "1.0.286",
-  "commit": "98758af",
-  "date": "2026-11-27T13:03:46Z",
+  "version": "1.0.287",
+  "commit": "13ac610",
+  "date": "2026-12-01T13:15:31Z",
   "changes": [
+    {
+      "version": "1.0.287",
+      "commit": "13ac610",
+      "date": "2026-12-01T13:15:31Z",
+      "text": "Matchboard: Final Series only board (matchboard_final.png) (#31)"
+    },
     {
       "version": "1.0.286",
       "commit": "98758af",
@@ -476,12 +482,6 @@
       "commit": "3c9ce71",
       "date": "2026-11-16T19:03:46Z",
       "text": "DRAW: flag video loops, rounded like the flags, fades from a still frame; group keeps its colour in the centre; drawn team stays lit until its group goes back"
-    },
-    {
-      "version": "1.0.207",
-      "commit": "a56906f",
-      "date": "2026-11-16T18:43:23Z",
-      "text": "DRAW: every change on the screen animates (flag fades out, rows cross-fade, highlights fade, all-groups view fades out)"
     }
   ]
 }

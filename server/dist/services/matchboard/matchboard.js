@@ -13,6 +13,11 @@ import { defaultSlotState, drawMatchboard, resolveTeams } from './draw.js';
 export { resolveTeams, linkOf } from './draw.js';
 /** The exported board lives next to the other assets, so vmix-sync mirrors it to the vMix machine. */
 export const MATCHBOARD_REL = 'Matchboard/matchboard.png';
+/** The same board with the Final Series only, bigger (made from it by scripts/matchboard/final_series.py). */
+export const MATCHBOARD_FINAL_REL = 'Matchboard/matchboard_final.png';
+export const MB_VARIANTS = ['full', 'final'];
+export const variantOf = (v) => (v === 'final' ? 'final' : 'full');
+const FIXTURE = { full: { layout: 'layout.json', background: 'background.png' }, final: { layout: 'layout-final.json', background: 'background-final.png' } };
 /** Element added to the PNG generator for the highlight, sized like a matchboard row. */
 export const HIGHLIGHT_FILE = 'matchboard_team';
 /** Rows highlighted in MATCHBOARD-BROADCAST (teams through to the next stage). */
@@ -26,12 +31,13 @@ export function fixturesDir() {
             return p;
     return path.join(here, '..', '..', '..', 'fixtures');
 }
-let layoutCache = null;
-export function loadLayout() {
-    layoutCache ??= JSON.parse(fs.readFileSync(path.join(fixturesDir(), 'matchboard', 'layout.json'), 'utf8'));
-    return layoutCache;
+const layoutCache = {};
+/** The rows and texts of the board; every row and text of the final variant is also one of the full board. */
+export function loadLayout(variant = 'full') {
+    layoutCache[variant] ??= JSON.parse(fs.readFileSync(path.join(fixturesDir(), 'matchboard', FIXTURE[variant].layout), 'utf8'));
+    return layoutCache[variant];
 }
-export const backgroundPath = () => path.join(fixturesDir(), 'matchboard', 'background.png');
+export const backgroundPath = (variant = 'full') => path.join(fixturesDir(), 'matchboard', FIXTURE[variant].background);
 export const groteskPath = () => path.join(fixturesDir(), 'fonts', 'SpaceGrotesk-Bold.ttf');
 // ---------- state ----------
 const slotSchema = z.object({ teamId: z.string().max(64).nullable(), text: z.string().max(40), highlight: z.boolean() });
@@ -236,6 +242,7 @@ export class MatchboardExporter {
         this.log = log;
     }
     get file() { return path.join(this.ctx.assetsDir, ...MATCHBOARD_REL.split('/')); }
+    get finalFile() { return path.join(this.ctx.assetsDir, ...MATCHBOARD_FINAL_REL.split('/')); }
     /** Registers the bundled Space Grotesk and the uploaded General Sans weights (system fonts are found by the library itself). */
     async fonts() {
         const c = await canvas();
@@ -273,6 +280,7 @@ export class MatchboardExporter {
         const root = getSetting(this.ctx.db, 'paths.vmixAssetsRoot');
         return {
             file: this.file, vmixPath: root ? joinVmixPath(root, MATCHBOARD_REL) : null, exists: fs.existsSync(this.file),
+            finalFile: this.finalFile, finalVmixPath: root ? joinVmixPath(root, MATCHBOARD_FINAL_REL) : null,
             lastWriteAt: this.lastWriteAt, error: this.lastError ?? (canvasMod === null ? `Drawing library unavailable: ${canvasError}` : null),
         };
     }
@@ -286,13 +294,13 @@ export class MatchboardExporter {
     stop() { if (this.timer)
         clearTimeout(this.timer); }
     /** The board as a PNG; with a state of its own, a variant of the board (DRAW: the groups with the teams drawn). */
-    async renderBuffer(override) {
+    async renderBuffer(override, variant = 'full') {
         const c = await canvas();
         if (!c)
             throw badRequest(`The matchboard cannot be drawn on this computer: ${canvasError}`);
         await this.fonts();
         const { db } = this.ctx;
-        const layout = loadLayout();
+        const layout = loadLayout(variant);
         const state = override ?? getState(db);
         const tpl = listTemplates(db).find((t) => t.id === state.highlightTemplateId) ?? null;
         const gradients = new Map(listGradients(db).map((g) => [g.teamId, g.gradients]));
@@ -315,19 +323,23 @@ export class MatchboardExporter {
         const cv = c.createCanvas(layout.width, layout.height);
         const g = cv.getContext('2d');
         drawMatchboard(g, {
-            layout, state, teams, background: await c.loadImage(fs.readFileSync(backgroundPath())),
+            layout, state, teams, background: await c.loadImage(fs.readFileSync(backgroundPath(variant))),
             highlight: tpl, strokeGradient: getStrokeGradient(db),
             toImage: (r) => { const o = c.createCanvas(r.width, r.height); const octx = o.getContext('2d'); const id = octx.createImageData(r.width, r.height); id.data.set(r.data); octx.putImageData(id, 0, 0); return o; },
             fonts: { sans: `"${FONT_SANS}"`, grotesk: `"${FONT_GROTESK}"` },
         });
         return cv.toBuffer('image/png');
     }
+    /** Writes both boards: matchboard.png and matchboard_final.png (Final Series only). */
     async render() {
-        const buf = await this.renderBuffer();
-        fs.mkdirSync(path.dirname(this.file), { recursive: true });
-        const tmp = this.file + '.tmp';
-        fs.writeFileSync(tmp, buf);
-        fs.renameSync(tmp, this.file);
+        const state = getState(this.ctx.db);
+        for (const [variant, file] of [['full', this.file], ['final', this.finalFile]]) {
+            const buf = await this.renderBuffer(state, variant);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            const tmp = file + '.tmp';
+            fs.writeFileSync(tmp, buf);
+            fs.renameSync(tmp, file);
+        }
         this.lastWriteAt = nowIso();
         this.lastError = null;
         this.onWrite?.();
