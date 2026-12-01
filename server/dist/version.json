@@ -1,8 +1,14 @@
 {
-  "version": "1.0.291",
-  "commit": "b3b1e10",
-  "date": "2026-12-01T18:09:14Z",
+  "version": "1.0.292",
+  "commit": "bba3125",
+  "date": "2026-12-01T18:13:33Z",
   "changes": [
+    {
+      "version": "1.0.292",
+      "commit": "bba3125",
+      "date": "2026-12-01T18:13:33Z",
+      "text": "Flags with the thin ring already (bundled) are not drawn again on start, so a fresh start stays fast"
+    },
     {
       "version": "1.0.291",
       "commit": "b3b1e10",
@@ -476,12 +482,6 @@
       "commit": "79a6023",
       "date": "2026-11-16T19:31:12Z",
       "text": "DRAW tab: the draw keys next to the preview, the groups and setup under it"
-    },
-    {
-      "version": "1.0.212",
-      "commit": "71aa8fa",
-      "date": "2026-11-16T19:27:56Z",
-      "text": "DRAW: the highlight fades in step with the group going back; the pool row no longer blinks"
     }
   ]
 }
