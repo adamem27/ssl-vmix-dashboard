@@ -1,3 +1,4 @@
+import { promises as dns } from 'node:dns';
 import { z } from 'zod';
 import { getSetting, nowIso, setSetting } from '../db/db.js';
 import { badRequest } from './errors.js';
@@ -119,6 +120,64 @@ async function timed(ms, f) {
         clearTimeout(t);
     }
 }
+const DEEPL_WAIT_MS = 15_000;
+/** Why a request to DeepL did not get through, from the dashboard's computer (not the browser's). */
+function netError(e, host) {
+    const code = e?.cause?.code ?? e?.code ?? '';
+    const name = host.replace('https://', '');
+    if (e?.name === 'AbortError' || e?.name === 'TimeoutError')
+        return `DeepL (${name}) did not answer within ${DEEPL_WAIT_MS / 1000} s from the computer running the dashboard. Its internet, a firewall, or a proxy there blocks it (Test DeepL shows where).`;
+    if (code === 'ENOTFOUND' || code === 'EAI_AGAIN')
+        return `The computer running the dashboard cannot find ${name} (DNS: ${code}): no internet there, or its DNS is blocked.`;
+    if (code === 'ECONNREFUSED' || code === 'ECONNRESET' || code === 'ETIMEDOUT' || code === 'UND_ERR_CONNECT_TIMEOUT')
+        return `The computer running the dashboard cannot connect to ${name} (${code}): a firewall or proxy there blocks it.`;
+    if (/CERT|SSL|TLS/i.test(code))
+        return `A secure connection to ${name} failed (${code}): a proxy or antivirus is inspecting HTTPS on the computer running the dashboard.`;
+    return `Cannot reach DeepL (${name}): ${e?.cause?.message ?? e?.message ?? e}${code ? ` (${code})` : ''}.`;
+}
+/**
+ * Test DeepL step by step from the dashboard's computer: the name (DNS), then the key's usage (a cheap request that
+ * needs the key), each with its time and what went wrong.
+ */
+export async function testDeepl(db, fetcher = fetch, lookup = (n) => dns.lookup(n, { all: true })) {
+    const key = getSetting(db, KEY);
+    const host = key && !key.endsWith(':fx') ? 'https://api.deepl.com' : 'https://api-free.deepl.com';
+    const name = host.replace('https://', '');
+    const steps = [];
+    let t = Date.now();
+    try {
+        const ips = await Promise.race([lookup(name), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('no answer in 5 s'), { code: 'ETIMEOUT' })), 5000))]);
+        steps.push({ step: `Find ${name} (DNS)`, ok: true, detail: ips.map((x) => x.address).join(', '), ms: Date.now() - t });
+    }
+    catch (e) {
+        steps.push({ step: `Find ${name} (DNS)`, ok: false, detail: `${e?.code ?? ''} ${e?.message ?? e}`.trim(), ms: Date.now() - t });
+        return { ok: false, steps };
+    }
+    if (!key) {
+        steps.push({ step: 'DeepL key', ok: false, detail: 'No key saved.', ms: 0 });
+        return { ok: false, steps };
+    }
+    t = Date.now();
+    try {
+        const res = await timed(DEEPL_WAIT_MS, (signal) => fetcher(`${host}/v2/usage`, { method: 'GET', signal, headers: { Authorization: `DeepL-Auth-Key ${key}` } }));
+        const ms = Date.now() - t;
+        if (res.status === 403) {
+            steps.push({ step: 'Connect and check the key', ok: false, detail: 'Connected, but DeepL refused the key.', ms });
+            return { ok: false, steps };
+        }
+        if (!res.ok) {
+            steps.push({ step: 'Connect and check the key', ok: false, detail: `DeepL answered HTTP ${res.status}.`, ms });
+            return { ok: false, steps };
+        }
+        const u = JSON.parse(await res.text());
+        const left = u.character_limit !== undefined && u.character_count !== undefined ? u.character_limit - u.character_count : null;
+        steps.push({ step: 'Connect and check the key', ok: left === null || left > 0, detail: left === null ? 'OK' : `${u.character_count} of ${u.character_limit} characters used this month${left <= 0 ? ': used up' : ''}`, ms });
+    }
+    catch (e) {
+        steps.push({ step: 'Connect and check the key', ok: false, detail: netError(e, host), ms: Date.now() - t });
+    }
+    return { ok: steps.every((x) => x.ok), steps };
+}
 /** DeepL API: a free key ends with :fx and goes to api-free.deepl.com. */
 export function deepl(db, fetcher) {
     return async (texts, lang) => {
@@ -127,11 +186,11 @@ export function deepl(db, fetcher) {
             throw new Error('No DeepL key: enter it under Ticker languages.');
         const host = key.endsWith(':fx') ? 'https://api-free.deepl.com' : 'https://api.deepl.com';
         const kept = keptWords(db);
-        const res = await timed(8000, (signal) => fetcher(`${host}/v2/translate`, {
+        const res = await timed(DEEPL_WAIT_MS, (signal) => fetcher(`${host}/v2/translate`, {
             method: 'POST', signal,
             headers: { Authorization: `DeepL-Auth-Key ${key}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ text: texts.map((t) => protect(t, kept)), target_lang: lang, source_lang: 'EN', tag_handling: 'xml', ignore_tags: ['x'] }),
-        })).catch((e) => { throw new Error(e?.name === 'AbortError' ? 'DeepL did not answer (no internet?).' : `Cannot reach DeepL: ${e?.message ?? e}`); });
+        })).catch((e) => { throw new Error(netError(e, host)); });
         if (res.status === 403)
             throw new Error('DeepL refused the key.');
         if (res.status === 456)
