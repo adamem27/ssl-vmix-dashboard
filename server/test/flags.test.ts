@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PNG } from 'pngjs';
 import { seedTeam, setup } from './helpers.js';
 import { listAssets, saveUpload } from '../src/services/assets.js';
-import { isRounded, roundFlag } from '../src/services/flagShape.js';
+import { hasRing, isRounded, ringFlag, roundFlag, shapeFlag } from '../src/services/flagShape.js';
 import { roundStoredFlagsOnStart } from '../src/services/flags.js';
 import { setSetting } from '../src/db/db.js';
 
@@ -38,9 +38,31 @@ describe('rounded flags', () => {
     setSetting(db, 'flags.rounded', '');
     expect(roundStoredFlagsOnStart(ctx)).toBe(1);
     expect(isRounded(fs.readFileSync(listAssets(ctx, 'team', teamId).flag_small!.storedPath!))).toBe(true);
+    expect(hasRing(fs.readFileSync(listAssets(ctx, 'team', teamId).flag_small!.storedPath!))).toBe(true);
     expect(roundStoredFlagsOnStart(ctx)).toBe(0); // once
     // other slots stay as they are
     const e = saveUpload(ctx, 'team', teamId, 'emblem_dark', square(64, 64), 'e.png');
     expect(isRounded(fs.readFileSync(e.storedPath!))).toBe(false);
+  });
+
+  it('rings every flag with a thin light line inside its rounded edge, 2 px on an 80 px flag, once', () => {
+    const red = (w: number, h: number) => { const p = new PNG({ width: w, height: h }); for (let i = 0; i < w * h; i++) p.data.set([200, 0, 0, 255], i * 4); return PNG.sync.write(p); };
+    const f = shapeFlag(red(120, 80));
+    const px = (b: Buffer, x: number, y: number) => { const p = PNG.sync.read(b); const o = (y * p.width + x) * 4; return [...p.data.subarray(o, o + 4)]; };
+    expect(isRounded(f)).toBe(true);
+    expect(hasRing(f)).toBe(true);
+    // the ring: the two outer rows and columns, the flag inside, the corners still clear
+    expect(px(f, 60, 0)).toEqual([0xd8, 0xe1, 0xef, 255]);
+    expect(px(f, 60, 1)).toEqual([0xd8, 0xe1, 0xef, 255]);
+    expect(px(f, 0, 40)).toEqual([0xd8, 0xe1, 0xef, 255]);
+    expect(px(f, 60, 3)).toEqual([200, 0, 0, 255]);
+    expect(px(f, 60, 40)).toEqual([200, 0, 0, 255]);
+    expect(px(f, 0, 0)[3]).toBe(0);
+    // on the rounded corner too (anti-aliased), not a square ring
+    const corner = px(f, 5, 5);
+    expect(corner[2]).toBeGreaterThan(100);
+    expect(ringFlag(f)).toBe(f);
+    // a small flag: at least 1 px
+    expect(px(shapeFlag(red(48, 32)), 24, 0)).toEqual([0xd8, 0xe1, 0xef, 255]);
   });
 });
