@@ -83,6 +83,28 @@ describe('matchboard', () => {
     expect(Math.abs(flag[0] - phi[0]) + Math.abs(flag[1] - phi[1]) + Math.abs(flag[2] - phi[2])).toBeGreaterThan(60);
   });
 
+  it('also draws the Final Series only board, from the same rows, with bigger boxes', async () => {
+    const { db, ctx } = board();
+    const full = mb.loadLayout(), fin = mb.loadLayout('final');
+    const ids = new Set(full.slots.map((s) => s.id));
+    expect(fin.slots.length).toBe(full.slots.filter((s) => !s.id.startsWith('qs-')).length);
+    expect(fin.slots.every((s) => ids.has(s.id))).toBe(true);
+    expect(fin.texts.every((t) => full.texts.some((x) => x.id === t.id))).toBe(true);
+    expect(fin.texts.some((t) => t.section.startsWith('region-'))).toBe(false);
+    const row = (l: typeof full, id: string) => l.slots.find((s) => s.id === id)!;
+    expect(row(fin, 'r1-a-1').h).toBeGreaterThan(row(full, 'r1-a-1').h * 1.2);
+    // a team starred in the shared state shows on both boards
+    const hun = (db.prepare("SELECT id FROM teams WHERE code = 'HUN'").get() as { id: string }).id;
+    mb.saveState(db, { slots: { 'r2-a-1': { teamId: hun, text: '', highlight: true } } });
+    expect(mb.resolveTeams(fin, mb.getState(db)).get('r2-a-1')?.teamId).toBe(hun);
+    const ex = new mb.MatchboardExporter(ctx);
+    await ex.render();
+    const png = PNG.sync.read(fs.readFileSync(ex.finalFile));
+    expect([png.width, png.height]).toEqual([1920, 1080]);
+    expect(px(png, 10, 10)[3]).toBe(0);
+    expect(ex.status().finalFile).toBe(ex.finalFile);
+  });
+
   it('accepts General Sans as OTF or as Fontshare’s uncompressed EOT', () => {
     const otf = Buffer.concat([Buffer.from('OTTO'), Buffer.alloc(60)]);
     expect(mb.fontFromUpload(otf, 'GeneralSans-Medium.otf')).toMatchObject({ ext: 'otf', weight: 500 });
