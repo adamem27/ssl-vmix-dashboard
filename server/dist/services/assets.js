@@ -4,7 +4,7 @@ import { getSetting, newId, nowIso } from '../db/db.js';
 import { inspectImage, kindLabel } from './images.js';
 import { allowedKinds, isSponsorSlot, slotsFor } from './slots.js';
 import { AS_IS_LOGO_TEAMS, normalizeLogo } from './logo.js';
-import { FLAG_SLOTS, shapeFlag } from './flagShape.js';
+import { FLAG_SLOTS, ringRatioFor, shapeFlag } from './flagShape.js';
 import { joinVmixPath, localCandidate, readIfExists, validateEnteredPath } from './paths.js';
 import { badRequest, notFound } from './errors.js';
 export function assetDto(ctx, r) {
@@ -166,7 +166,7 @@ export function saveUpload(ctx, owner, ownerId, slot, buf, filename, opts = {}) 
     }
     // Flags always get rounded corners (never square on air).
     if (owner === 'team' && FLAG_SLOTS.includes(slot) && !opts.flagRounded)
-        buf = shapeFlag(buf);
+        buf = shapeFlag(buf, ringRatioFor(slot));
     const info = inspectImage(buf);
     const kinds = allowedKinds(owner);
     if (!info || !kinds.includes(info.kind)) {

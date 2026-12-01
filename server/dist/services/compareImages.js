@@ -76,13 +76,13 @@ export function comparisonFlag(ctx, code, flagPath) {
     return made(ctx, src, `${COMPARE_DIR}/${code.replace(/[^\w.-]+/g, '_')}_flag_comparison_${RING_TAG}.png`, comparisonFlagPng) ?? flagPath;
 }
 /**
- * The flags shown big get a thinner light ring than the stored one (2 px at the lower third's 80 px): about 1.5 px as
- * they show, on Team comparison (the flag ≈ 214 px high) and the Team line-up (Flag box 133 px high).
+ * The flags shown big get their own light ring, 1 px as they show (as the lower third's): Team comparison (the flag
+ * ≈ 214 px high) and the Team line-up (Flag box 133 px high).
  */
-const COMPARE_RING = 1.5 / 214;
-const LINEUP_RING = 1.5 / 133;
+const COMPARE_RING = 1 / 214;
+const LINEUP_RING = 1 / 133;
 /** In the made files' names: a change of the ring makes new files (and new paths, so vMix reloads them). */
-const RING_TAG = 'r1';
+const RING_TAG = 'r2';
 export const LINEUP_FLAG_DIR = 'team-lineup';
 /** The team's line-up flag: its big flag with the thin ring (vMix path); the original path when it cannot be read here. */
 export function lineupFlag(ctx, code, flagPath) {
