@@ -19,11 +19,14 @@ function rounded({ width: w, height: h, data }: { width: number; height: number;
 }
 
 /**
- * A thin light ring around every flag (#d8e1ef), so it stands off the coloured gradient behind it: 2 px on an 80 px
- * high flag (the lower third's), in proportion on other sizes, never under 1 px.
+ * A thin light ring around every flag (#d8e1ef), so it stands off the coloured gradient behind it, as a share of the
+ * flag's height: the big flag 1 px as the lower third shows it (80 px high); the small one (results, 32 px) 0.8 px.
+ * Never under 1 px in the file.
  */
-export const FLAG_RING = { colour: [0xd8, 0xe1, 0xef] as const, ratio: 0.025 };
-const ringWidth = (h: number) => Math.max(1, FLAG_RING.ratio * h);
+export const FLAG_RING = { colour: [0xd8, 0xe1, 0xef] as const, ratio: { flag_big: 1 / 80, flag_small: 0.025 } as Record<string, number> };
+/** The widest ring a stored flag may carry (the first version's), painted over when a ring is drawn again. */
+const WIDEST_RING = 0.025;
+export const ringRatioFor = (slot: string) => FLAG_RING.ratio[slot] ?? WIDEST_RING;
 
 /** True when the flag already has the ring (the middle of its top edge is the ring's colour). */
 export function hasRing(buf: Buffer): boolean { return ringed(decode(buf)); }
@@ -60,18 +63,18 @@ function drawRing(out: Px, r: number, sw: number) {
 }
 
 /** The ring drawn just inside the flag's rounded edge (anti-aliased), the flag's shape and transparency kept. */
-export function ringFlag(buf: Buffer, ratio = FLAG_RADIUS): Buffer {
+export function ringFlag(buf: Buffer, ringRatio = WIDEST_RING, ratio = FLAG_RADIUS): Buffer {
   if (hasRing(buf)) return buf;
   const { width: w, height: h, data } = decode(buf);
   const out = new PNG({ width: w, height: h });
   out.data.set(data.subarray(0, w * h * 4));
-  drawRing(out, Math.max(1, ratio * h), ringWidth(h));
+  drawRing(out, Math.max(1, ratio * h), Math.max(1, ringRatio * h));
   return PNG.sync.write(out, { colorType: 6 });
 }
 
 /**
- * The flag with a thinner ring, for the places that show it big (Team comparison, Team line-up): the stored ring is
- * painted over with the flag's own colours from just inside it, then a ring `ringRatio` of the height is drawn.
+ * The flag with its ring drawn again `ringRatio` of its height wide (the big flags' own files, Team comparison, Team
+ * line-up): the stored ring is painted over with the flag's own colours from just inside it, then the new one drawn.
  */
 export function thinRingFlag(buf: Buffer, ringRatio: number, ratio = FLAG_RADIUS): Buffer {
   const d = decode(buf);
@@ -81,7 +84,7 @@ export function thinRingFlag(buf: Buffer, ringRatio: number, ratio = FLAG_RADIUS
   const out = new PNG({ width: w, height: h });
   out.data.set(data.subarray(0, w * h * 4));
   if (ringed(d)) {
-    const old = ringWidth(h);
+    const old = Math.max(1, WIDEST_RING * h);
     const inset = old + 2;
     const depth = depthIn(w, h, r);
     const hx = w / 2, hy = h / 2;
@@ -109,7 +112,7 @@ export function thinRingFlag(buf: Buffer, ringRatio: number, ratio = FLAG_RADIUS
 }
 
 /** A flag as it goes on air: rounded corners, then the thin light ring. */
-export function shapeFlag(buf: Buffer): Buffer { return isShaped(buf) ? buf : ringFlag(roundFlag(buf)); }
+export function shapeFlag(buf: Buffer, ringRatio = WIDEST_RING): Buffer { return isShaped(buf) ? buf : ringFlag(roundFlag(buf), ringRatio); }
 /** Rounded and ringed already (one decode). */
 export function isShaped(buf: Buffer): boolean { const d = decode(buf); return rounded(d) && ringed(d); }
 

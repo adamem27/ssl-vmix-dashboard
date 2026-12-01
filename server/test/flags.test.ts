@@ -81,4 +81,24 @@ describe('rounded flags', () => {
     expect(px(t, 0, 0)[3]).toBe(0);
     expect(px(t, 60, 60)).toEqual([200, 0, 0, 255]);
   });
+
+  it('the big flag rings 1 px as the lower third shows it (80 px high), the stored ones drawn again once', () => {
+    const { db, ctx } = setup();
+    const { teamId } = seedTeam(db, 'ANU', []);
+    const red = (w: number, h: number) => { const p = new PNG({ width: w, height: h }); for (let i = 0; i < w * h; i++) p.data.set([200, 0, 0, 255], i * 4); return PNG.sync.write(p); };
+    const px = (b: Buffer, x: number, y: number) => { const p = PNG.sync.read(b); const o = (y * p.width + x) * 4; return [...p.data.subarray(o, o + 4)]; };
+    const a = saveUpload(ctx, 'team', teamId, 'flag_big', red(900, 600), 'b.png');
+    const b = fs.readFileSync(a.storedPath!);
+    expect(px(b, 450, 6)).toEqual([0xd8, 0xe1, 0xef, 255]); // 7.5 px at 600 high
+    expect(px(b, 450, 9)).toEqual([200, 0, 0, 255]);
+    // one stored with the first, wider ring: drawn again thinner on the next start
+    fs.writeFileSync(a.storedPath!, shapeFlag(red(900, 600)));
+    expect(px(fs.readFileSync(a.storedPath!), 450, 12)).toEqual([0xd8, 0xe1, 0xef, 255]);
+    setSetting(db, 'flags.rounded', 'ringed-1');
+    expect(roundStoredFlagsOnStart(ctx)).toBe(1);
+    const again = fs.readFileSync(listAssets(ctx, 'team', teamId).flag_big!.storedPath!);
+    expect(px(again, 450, 12)).toEqual([200, 0, 0, 255]);
+    expect(px(again, 450, 3)).toEqual([0xd8, 0xe1, 0xef, 255]);
+    expect(roundStoredFlagsOnStart(ctx)).toBe(0);
+  });
 });
