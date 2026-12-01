@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import { getSetting, setSetting } from '../db/db.js';
 import { listAssets, saveUpload } from './assets.js';
-import { FLAG_SLOTS, isRounded } from './flagShape.js';
-const ROUNDED_VERSION = 'rounded-1';
-/** Once per ROUNDED_VERSION: rounds the flags already uploaded (bundled or the operator's own), keeping the pictures. */
+import { FLAG_SLOTS, hasRing, isRounded } from './flagShape.js';
+const ROUNDED_VERSION = 'ringed-1';
+/** Once per ROUNDED_VERSION: rounds and rings the flags already uploaded (bundled or the operator's own), keeping the pictures. */
 export function roundStoredFlagsOnStart(ctx) {
     if (getSetting(ctx.db, 'flags.rounded') === ROUNDED_VERSION)
         return 0;
@@ -17,9 +17,9 @@ export function roundStoredFlagsOnStart(ctx) {
                 continue;
             try {
                 const buf = fs.readFileSync(a.storedPath);
-                if (isRounded(buf))
+                if (isRounded(buf) && hasRing(buf))
                     continue;
-                saveUpload(ctx, 'team', t.id, slot, buf, `${t.code}_${slot}.png`); // saveUpload rounds flag slots
+                saveUpload(ctx, 'team', t.id, slot, buf, `${t.code}_${slot}.png`); // saveUpload rounds and rings flag slots (a new file name: vMix reloads it)
                 n++;
             }
             catch { /* unreadable file: left as it is */ }

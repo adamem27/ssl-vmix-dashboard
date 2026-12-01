@@ -1,8 +1,14 @@
 {
-  "version": "1.0.287",
-  "commit": "13ac610",
-  "date": "2026-12-01T13:15:31Z",
+  "version": "1.0.288",
+  "commit": "4d220d9",
+  "date": "2026-12-01T13:19:12Z",
   "changes": [
+    {
+      "version": "1.0.288",
+      "commit": "4d220d9",
+      "date": "2026-12-01T13:19:12Z",
+      "text": "Flags with a thin light ring (#d8e1ef) inside their rounded edge, to stand off the gradient: 2 px on an 80 px flag, in proportion on others; every flag upload, and the flags stored before once on start (new file names, so vMix reloads them)"
+    },
     {
       "version": "1.0.287",
       "commit": "13ac610",
@@ -476,12 +482,6 @@
       "commit": "7677a12",
       "date": "2026-11-16T19:11:16Z",
       "text": "DRAW: all groups leave the centre with a fade, then the strips come back"
-    },
-    {
-      "version": "1.0.208",
-      "commit": "3c9ce71",
-      "date": "2026-11-16T19:03:46Z",
-      "text": "DRAW: flag video loops, rounded like the flags, fades from a still frame; group keeps its colour in the centre; drawn team stays lit until its group goes back"
     }
   ]
 }
