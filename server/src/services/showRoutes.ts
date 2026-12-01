@@ -16,7 +16,7 @@ import { getLtConfig } from './lowerthirds.js';
 import { todayIn } from './dates.js';
 
 /** Show control: one GET per Stream Deck key (/api/show/key/<page>/<row>/<col>, older presets /api/show/do?a=…), the tab's view and the Companion page files. */
-import { hasDeeplKey, setDeeplKey, setManualTranslation, setTickerLangsConfig } from './tickerLangs.js';
+import { hasDeeplKey, setDeeplKey, setManualTranslation, setTickerLangsConfig, testDeepl } from './tickerLangs.js';
 
 export function registerShowRoutes(app: FastifyInstance, ctx: AssetCtx, show: Show) {
   const { db } = ctx;
@@ -38,6 +38,7 @@ export function registerShowRoutes(app: FastifyInstance, ctx: AssetCtx, show: Sh
     show.langs.resend();
     return { ok: true };
   });
+  app.post('/api/ticker-langs/test', async () => { const r = await testDeepl(db); if (r.ok) show.langs.resend(); return r; });
   app.post('/api/ticker-langs/send', async () => { show.langs.resend(); await show.langs.tick(); return show.langs.view(); });
   app.put('/api/show/config', async (req) => {
     // only the fields sent: zod 4 fills every left-out field of a partial schema with its default, which put the rest

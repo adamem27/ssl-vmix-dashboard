@@ -24,6 +24,8 @@ export function TickerLangsPanel() {
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [key, setKey] = useState('');
   const [edits, setEdits] = useState<Record<string, string>>({});
+  const [test, setTest] = useState<{ ok: boolean; steps: { step: string; ok: boolean; detail: string; ms: number }[] } | null>(null);
+  const [testing, setTesting] = useState(false);
   useEffect(() => { if (d && !slots) setSlots(d.config.slots); }, [d, slots]);
   const refresh = () => qc.invalidateQueries({ queryKey: ['ticker-langs'] });
   const dirty = !!d && !!slots && JSON.stringify(slots) !== JSON.stringify(d.config.slots);
@@ -52,7 +54,11 @@ export function TickerLangsPanel() {
             <input type="password" autoComplete="off" className="input mt-1 w-80 py-1 text-sm" placeholder={d.hasKey ? 'Saved: type a new one to replace it' : 'From deepl.com → Account → API keys'} value={key} onChange={(e) => setKey(e.target.value)} />
           </label>
           <Button size="sm" disabled={!key.trim()} onClick={() => run(async () => { await api.put('/api/ticker-langs/key', { key }); setKey(''); }, 'Key saved')}>Save key</Button>
+          <Button size="sm" disabled={testing} title="From the computer running the dashboard (not this browser): finds DeepL, connects, checks the key and this month's characters." onClick={async () => { setTesting(true); try { setTest(await api.post('/api/ticker-langs/test')); await refresh(); } catch (e) { toast.error(e); } finally { setTesting(false); } }}>{testing ? 'Testing…' : 'Test DeepL'}</Button>
         </div>
+        {test && <div className="max-w-3xl space-y-0.5 text-xs">
+          {test.steps.map((x, i) => <div key={i} className={x.ok ? 'text-emerald-400' : 'text-red-400'}>{x.ok ? '✓' : '✗'} {x.step}: {x.detail} <span className="text-ink-500">({x.ms} ms)</span></div>)}
+        </div>}
 
         <table className="w-full max-w-5xl text-xs">
           <thead className="text-left text-ink-400"><tr><th className="py-1">Slot</th><th>On</th><th>Language</th><th>vMix address</th><th>Input (number or name)</th><th>Field (empty = by itself)</th><th>Status</th></tr></thead>

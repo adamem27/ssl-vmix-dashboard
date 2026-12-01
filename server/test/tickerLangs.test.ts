@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { setup, seedTeam } from './helpers.js';
-import { deepl, getTickerLangsConfig, protect, setDeeplKey, setManualTranslation, setTickerLangsConfig, storedTranslation, TickerLangs, unprotect } from '../src/services/tickerLangs.js';
+import { deepl, testDeepl, getTickerLangsConfig, protect, setDeeplKey, setManualTranslation, setTickerLangsConfig, storedTranslation, TickerLangs, unprotect } from '../src/services/tickerLangs.js';
 import { repeatLoop } from '../src/services/graphicSets.js';
 
 /** A streaming vMix: one ticker title, keeping what was set. */
@@ -149,5 +149,20 @@ describe('ticker languages', () => {
     expect(JSON.parse(seen[0].init.body)).toMatchObject({ text: ['<x>ESP</x> leads'], target_lang: 'PT-BR', source_lang: 'EN', tag_handling: 'xml', ignore_tags: ['x'] });
     const refused = deepl(s.db, async () => ({ ok: false, status: 403, text: async () => '' }));
     await expect(refused(['x'], 'DE')).rejects.toThrow(/refused the key/);
+  });
+
+  it('says why DeepL cannot be reached, and Test DeepL checks the name, the connection and the key step by step', async () => {
+    const s = setup();
+    setDeeplKey(s.db, 'abc:fx');
+    const slow = deepl(s.db, async () => { throw Object.assign(new Error('aborted'), { name: 'AbortError' }); });
+    await expect(slow(['x'], 'DE')).rejects.toThrow(/did not answer within 15 s from the computer running the dashboard/);
+    const dnsFail = deepl(s.db, async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); });
+    await expect(dnsFail(['x'], 'DE')).rejects.toThrow(/cannot find api-free\.deepl\.com/);
+    const ok = await testDeepl(s.db, async (url) => ({ ok: true, status: 200, text: async () => (url.endsWith('/v2/usage') ? JSON.stringify({ character_count: 1200, character_limit: 500000 }) : '') }), async () => [{ address: '1.2.3.4' }]);
+    expect(ok.ok).toBe(true);
+    expect(ok.steps.map((x) => x.detail)).toEqual(['1.2.3.4', '1200 of 500000 characters used this month']);
+    const noDns = await testDeepl(s.db, async () => ({ ok: true, status: 200, text: async () => '{}' }), async () => { throw Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }); });
+    expect(noDns.ok).toBe(false);
+    expect(noDns.steps).toHaveLength(1);
   });
 });
