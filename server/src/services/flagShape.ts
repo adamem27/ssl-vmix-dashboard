@@ -113,6 +113,15 @@ export function thinRingFlag(buf: Buffer, ringRatio: number, ratio = FLAG_RADIUS
 
 /** A flag as it goes on air: rounded corners, then the thin light ring. */
 export function shapeFlag(buf: Buffer, ringRatio = WIDEST_RING): Buffer { return isShaped(buf) ? buf : ringFlag(roundFlag(buf), ringRatio); }
+/** True when the flag's ring is wider than `ringRatio` of its height (a stored ring of the first, wider version). */
+export function ringWiderThan(buf: Buffer, ringRatio: number): boolean {
+  const d = decode(buf);
+  if (!ringed(d)) return false;
+  const y = Math.ceil(Math.max(1, ringRatio * d.height)) + 2;
+  if (y >= d.height / 2) return false;
+  const o = (y * d.width + (d.width >> 1)) * 4;
+  return FLAG_RING.colour.every((c, i) => Math.abs(d.data[o + i] - c) <= 6);
+}
 /** Rounded and ringed already (one decode). */
 export function isShaped(buf: Buffer): boolean { const d = decode(buf); return rounded(d) && ringed(d); }
 

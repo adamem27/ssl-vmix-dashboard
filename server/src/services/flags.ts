@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { getSetting, setSetting } from '../db/db.js';
 import { AssetCtx, listAssets, saveUpload } from './assets.js';
-import { FLAG_SLOTS, isShaped, ringRatioFor, thinRingFlag } from './flagShape.js';
+import { FLAG_SLOTS, isShaped, ringRatioFor, ringWiderThan, thinRingFlag } from './flagShape.js';
 
 const ROUNDED_VERSION = 'ringed-2';
 /** Slots whose ring width changed in this version: their flags get the ring drawn again. */
@@ -21,7 +21,7 @@ export function roundStoredFlagsOnStart(ctx: AssetCtx): number {
         const buf = fs.readFileSync(a.storedPath);
         // saveUpload rounds and rings flag slots (a new file name: vMix reloads it)
         if (!isShaped(buf)) saveUpload(ctx, 'team', t.id, slot, buf, `${t.code}_${slot}.png`);
-        else if (RERING.has(slot)) saveUpload(ctx, 'team', t.id, slot, thinRingFlag(buf, ringRatioFor(slot)), `${t.code}_${slot}.png`, { flagRounded: true });
+        else if (RERING.has(slot) && ringWiderThan(buf, ringRatioFor(slot))) saveUpload(ctx, 'team', t.id, slot, thinRingFlag(buf, ringRatioFor(slot)), `${t.code}_${slot}.png`, { flagRounded: true });
         else continue;
         n++;
       } catch { /* unreadable file: left as it is */ }
