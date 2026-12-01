@@ -11,11 +11,12 @@ const square = (w: number, h: number) => { const p = new PNG({ width: w, height:
 const alpha = (buf: Buffer, x: number, y: number) => { const p = PNG.sync.read(buf); return p.data[(y * p.width + x) * 4 + 3]; };
 
 describe('rounded flags', () => {
-  it('ships every bundled flag rounded', () => {
+  it('ships every bundled flag rounded and ringed', () => {
     const dir = 'fixtures/graphics/flags';
     const files = fs.readdirSync(dir).filter((f) => f.endsWith('.png'));
     expect(files.length).toBeGreaterThan(100);
     expect(files.filter((f) => !isRounded(fs.readFileSync(`${dir}/${f}`)))).toEqual([]);
+    expect(files.filter((f) => !hasRing(fs.readFileSync(`${dir}/${f}`)))).toEqual([]);
   });
 
   it('cuts the corners at 18 % of the height, smoothly, once', () => {

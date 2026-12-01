@@ -11,8 +11,8 @@ export const FLAG_RADIUS = 0.18;
 const alphaAt = (d: Uint8Array, w: number, x: number, y: number) => d[(y * w + x) * 4 + 3];
 
 /** True when the corners are already cut (transparent corner, opaque middle of the edges). */
-export function isRounded(buf: Buffer): boolean {
-  const { width: w, height: h, data } = decode(buf);
+export function isRounded(buf: Buffer): boolean { return rounded(decode(buf)); }
+function rounded({ width: w, height: h, data }: { width: number; height: number; data: Uint8Array }): boolean {
   if (w < 4 || h < 4) return false;
   const corners = [alphaAt(data, w, 0, 0), alphaAt(data, w, w - 1, 0), alphaAt(data, w, 0, h - 1), alphaAt(data, w, w - 1, h - 1)];
   return corners.every((a) => a < 16) && alphaAt(data, w, w >> 1, 0) > 200 && alphaAt(data, w, 0, h >> 1) > 200;
@@ -26,8 +26,8 @@ export const FLAG_RING = { colour: [0xd8, 0xe1, 0xef] as const, ratio: 0.025 };
 const ringWidth = (h: number) => Math.max(1, FLAG_RING.ratio * h);
 
 /** True when the flag already has the ring (the middle of its top edge is the ring's colour). */
-export function hasRing(buf: Buffer): boolean {
-  const { width: w, height: h, data } = decode(buf);
+export function hasRing(buf: Buffer): boolean { return ringed(decode(buf)); }
+function ringed({ width: w, height: h, data }: { width: number; height: number; data: Uint8Array }): boolean {
   if (w < 4 || h < 4) return false;
   const o = (0 * w + (w >> 1)) * 4;
   return data[o + 3] > 200 && FLAG_RING.colour.every((c, i) => Math.abs(data[o + i] - c) <= 6);
@@ -66,7 +66,9 @@ export function ringFlag(buf: Buffer, ratio = FLAG_RADIUS): Buffer {
 }
 
 /** A flag as it goes on air: rounded corners, then the thin light ring. */
-export function shapeFlag(buf: Buffer): Buffer { return ringFlag(roundFlag(buf)); }
+export function shapeFlag(buf: Buffer): Buffer { return isShaped(buf) ? buf : ringFlag(roundFlag(buf)); }
+/** Rounded and ringed already (one decode). */
+export function isShaped(buf: Buffer): boolean { const d = decode(buf); return rounded(d) && ringed(d); }
 
 /** PNG of the flag with rounded, anti-aliased corners. A flag that is already rounded comes back unchanged. */
 export function roundFlag(buf: Buffer, ratio = FLAG_RADIUS): Buffer {
