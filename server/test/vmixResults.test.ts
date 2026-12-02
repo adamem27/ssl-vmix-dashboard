@@ -70,14 +70,15 @@ describe('results to vMix', () => {
     expect([rs.getResults(db, g1).line, rs.getResults(db, g2).line]).toEqual([false, true]);
     const overall = { key: 'k-ov', number: '3', title: 'overall_results_animation.gtzip', fields: ['COUNTRY1.Text', 'Total1.Text'], type: 'GT' };
     const hide = lineCalls(db, g1, overall).map((q) => new URLSearchParams(q.slice(1)));
-    expect(hide.map((q) => [q.get('Function'), q.get('SelectedName'), q.get('Value')])).toEqual([['SetColor', 'Rectangle1.Fill.Color', '#00000000'], ['SetColor', 'Rectangle1.Stroke.Color', '#00000000']]);
-    expect(new URLSearchParams(lineCalls(db, g2, overall)[0].slice(1)).get('Value')).toBe('#D8E1EF');
+    expect(hide.map((q) => [q.get('Function'), q.get('SelectedName'), q.get('Value')])).toEqual([['SetImageVisibleOff', 'Rectangle1', null], ['SetTextVisibleOff', 'Rectangle1', null], ['SetColor', 'Rectangle1.Fill.Color', '#00000000'], ['SetColor', 'Rectangle1.Stroke.Color', '#00000000']]);
+    const show = lineCalls(db, g2, overall).map((q) => new URLSearchParams(q.slice(1)));
+    expect([show[0].get('Function'), show[2].get('Value')]).toEqual(['SetImageVisibleOn', '#D8E1EF']);
     expect(lineCalls(db, g1, { ...overall, fields: ['TEAM 1.Text'] })).toEqual([]); // other titles have no line
     const xml = `<vmix><inputs><input key="k-ov" number="3" type="GT" title="overall_results_animation.gtzip"><text index="0" name="COUNTRY1.Text">x</text></input>`
       + `<input key="k-ov2" number="4" type="GT" title="overall_results_animation.gtzip 2"><text index="0" name="COUNTRY1.Text">x</text></input></inputs></vmix>`;
     const calls: string[] = [];
     const n = await pushLine(ctx, g1, 'overall_results_animation', async (url: string) => { calls.push(url); return { ok: true, status: 200, text: async () => (url.endsWith('/api/') ? xml : '') }; });
-    expect(n).toBe(4); // the title and its copy, fill and stroke
-    expect(calls.filter((u) => u.includes('Input=k-ov2')).length).toBe(2);
+    expect(n).toBe(8); // the title and its copy: the layer switches and its colour
+    expect(calls.filter((u) => u.includes('Input=k-ov2')).length).toBe(4);
   });
 });

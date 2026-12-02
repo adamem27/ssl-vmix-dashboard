@@ -135,8 +135,8 @@ export function findInput(inputs: VmixInput[], wanted: string): VmixInput | unde
 
 /**
  * The line between the top two and the bottom two teams of the overall results title (its Rectangle1 layer).
- * vMix has no visibility switch for a shape, so the line is hidden by a transparent colour and shown again in its own
- * colour (SetColor on the shape's fill and stroke). Only titles laid out like overall_results (COUNTRY1…) get it.
+ * The layer is hidden and shown by name with vMix's visibility switches; a transparent colour (SetColor on the
+ * shape's fill and stroke) hides it too where those do not reach a shape. Only titles laid out like overall_results (COUNTRY1…) get it.
  */
 export const LINE_ELEMENT = 'Rectangle1';
 export const LINE_COLOR = '#D8E1EF';
@@ -144,9 +144,16 @@ export const LINE_HIDDEN = '#00000000';
 export const hasOverallLine = (input: { fields: string[] }) => input.fields.some((f) => /^COUNTRY\d+\.Text$/i.test(f));
 export function lineCalls(db: DB, fleetId: string, input: VmixInput): string[] {
   if (!hasOverallLine(input)) return [];
-  const value = encodeURIComponent(getResults(db, fleetId).line ? LINE_COLOR : LINE_HIDDEN);
+  const on = getResults(db, fleetId).line;
+  const value = encodeURIComponent(on ? LINE_COLOR : LINE_HIDDEN);
   const id = encodeURIComponent(input.key || input.number);
-  return ['Fill', 'Stroke'].map((part) => `?Function=SetColor&Input=${id}&SelectedName=${encodeURIComponent(`${LINE_ELEMENT}.${part}.Color`)}&Value=${value}`);
+  const el = encodeURIComponent(LINE_ELEMENT);
+  // the layer itself first (vMix's visibility switches, by the layer name), its colour as the fallback
+  return [
+    `?Function=SetImageVisible${on ? 'On' : 'Off'}&Input=${id}&SelectedName=${el}`,
+    `?Function=SetTextVisible${on ? 'On' : 'Off'}&Input=${id}&SelectedName=${el}`,
+    ...['Fill', 'Stroke'].map((part) => `?Function=SetColor&Input=${id}&SelectedName=${encodeURIComponent(`${LINE_ELEMENT}.${part}.Color`)}&Value=${value}`),
+  ];
 }
 
 type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; text(): Promise<string> }>;
