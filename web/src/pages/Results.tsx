@@ -84,7 +84,11 @@ function GroupCard({ g, teamById }: { g: Group; teamById: Map<string, Team> }) {
   // the line between the top two and the bottom two on the Provisional overall title (its Rectangle1)
   const setLine = async (line: boolean) => {
     await put({ line });
-    try { await api.post(`/api/results/${g.fleetId}/line`); } catch { /* vMix off: it goes with the next send */ }
+    try {
+      const r = await api.post<{ sent: number; inputs: string[]; found: string[] }>(`/api/results/${g.fleetId}/line`);
+      if (r.inputs.length) toast.ok(`Line ${line ? 'shown' : 'hidden'} in ${r.inputs.join(', ')}`);
+      else toast.error(r.found.length ? `${r.found.join(', ')} has no line layer (Rectangle1). Load overall_results_line.gtzip in vMix.` : 'No results input of this group in vMix: type it under vMix input.');
+    } catch (e) { toast.error(e); }
   };
   const setRace = (r: RRow, i: number, v: string) => { const races = [...r.races]; races[i] = v.trim(); void put({ rows: [{ teamId: r.teamId, races }] }); };
 

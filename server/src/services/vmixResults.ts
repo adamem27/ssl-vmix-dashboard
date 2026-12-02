@@ -141,17 +141,21 @@ export function findInput(inputs: VmixInput[], wanted: string): VmixInput | unde
 export const LINE_ELEMENT = 'Rectangle1';
 export const LINE_COLOR = '#D8E1EF';
 export const LINE_HIDDEN = '#00000000';
-export const hasOverallLine = (input: { fields: string[] }) => input.fields.some((f) => /^COUNTRY\d+\.Text$/i.test(f));
+/** an overall title: COUNTRY1… rows, or the line layer made a picture (Rectangle1.Source) */
+export const hasOverallLine = (input: { fields: string[] }) => input.fields.some((f) => /^COUNTRY\d+\.Text$/i.test(f) || f.toLowerCase() === `${LINE_ELEMENT.toLowerCase()}.source`);
 export function lineCalls(db: DB, fleetId: string, input: VmixInput): string[] {
   if (!hasOverallLine(input)) return [];
   const on = getResults(db, fleetId).line;
-  const value = encodeURIComponent(on ? LINE_COLOR : LINE_HIDDEN);
   const id = encodeURIComponent(input.key || input.number);
+  const vis = `SetImageVisible${on ? 'On' : 'Off'}`;
+  // the line as a picture layer (overall_results_line.gtzip): vMix shows and hides a picture by its field name
+  const pic = input.fields.find((f) => f.toLowerCase() === `${LINE_ELEMENT.toLowerCase()}.source`);
+  if (pic) return [`?Function=${vis}&Input=${id}&SelectedName=${encodeURIComponent(pic)}`];
+  // the line as a shape (the original gtzip): its layer by name, its colour as the fallback
+  const value = encodeURIComponent(on ? LINE_COLOR : LINE_HIDDEN);
   const el = encodeURIComponent(LINE_ELEMENT);
-  // the layer itself first (vMix's visibility switches, by the layer name), its colour as the fallback
   return [
-    `?Function=SetImageVisible${on ? 'On' : 'Off'}&Input=${id}&SelectedName=${el}`,
-    `?Function=SetTextVisible${on ? 'On' : 'Off'}&Input=${id}&SelectedName=${el}`,
+    `?Function=${vis}&Input=${id}&SelectedName=${el}`,
     ...['Fill', 'Stroke'].map((part) => `?Function=SetColor&Input=${id}&SelectedName=${encodeURIComponent(`${LINE_ELEMENT}.${part}.Color`)}&Value=${value}`),
   ];
 }

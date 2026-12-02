@@ -1,3 +1,4 @@
+import { getResults } from './results.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FastifyInstance } from 'fastify';
@@ -58,6 +59,12 @@ export function registerShowRoutes(app: FastifyInstance, ctx: AssetCtx, show: Sh
   app.get('/api/compare', async () => {
     const ev = activeEvent(db);
     return compareTab(ctx, ev.id, todayIn(ev.timezone), { emblemSlot: getLtConfig(db).emblemSlot });
+  });
+  // Results tab: the line between the top two and the bottom two (Rectangle1 of the overall title), now
+  app.post('/api/results/:fleetId/line', async (req: any) => {
+    const fleetId = String(req.params.fleetId);
+    const g = getResults(db, fleetId);
+    return { line: g.line, ...(await show.applyLine(fleetId, g.vmixInput)) };
   });
   app.put('/api/compare/:fleetId', async (req: any) => {
     const b = (req.body ?? {}) as { n?: number; field?: string; value?: string };
