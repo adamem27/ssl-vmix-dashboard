@@ -91,11 +91,6 @@ export function registerBroadcastRoutes(app, ctx) {
             rs.saveResults(db, req.params.fleetId, { vmixInput: b.input });
         return vx.pushResults(ctx, req.params.fleetId, rs.getResults(db, req.params.fleetId).vmixInput);
     });
-    // the line between the top two and the bottom two (Rectangle1 of the overall title): straight to the group's input
-    app.post('/api/results/:fleetId/line', async (req) => {
-        const g = rs.getResults(db, req.params.fleetId);
-        return { line: g.line, sent: g.vmixInput ? await vx.pushLine(ctx, req.params.fleetId, g.vmixInput) : 0 };
-    });
     app.get('/api/settings/vmix', async () => ({ apiUrl: vx.vmixUrl(db), default: vx.DEFAULT_VMIX_URL }));
     app.put('/api/settings/vmix', async (req) => vx.setVmixUrl(db, z.object({ apiUrl: s(200) }).parse(req.body).apiUrl));
     // ---------- current stage (decides which teams and groups go to the workbook) ----------

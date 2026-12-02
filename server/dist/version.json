@@ -1,8 +1,14 @@
 {
-  "version": "1.0.300",
-  "commit": "6c0a7a0",
-  "date": "2026-12-02T19:53:14Z",
+  "version": "1.0.301",
+  "commit": "f863512",
+  "date": "2026-12-02T20:14:39Z",
   "changes": [
+    {
+      "version": "1.0.301",
+      "commit": "f863512",
+      "date": "2026-12-02T20:14:39Z",
+      "text": "Results line: picture layer Rectangle1 shown and hidden with SetImageVisible; tick box applies at once to the group's inputs and reports where"
+    },
     {
       "version": "1.0.300",
       "commit": "6c0a7a0",
@@ -476,12 +482,6 @@
       "commit": "f4ce6cb",
       "date": "2026-11-16T20:46:13Z",
       "text": "Draw: name above the waving flag, manual steps lock all but the next key, all groups aligned"
-    },
-    {
-      "version": "1.0.221",
-      "commit": "5aeb4d5",
-      "date": "2026-11-16T20:05:56Z",
-      "text": "Draw: show country names in uppercase in overview and centre flag"
     }
   ]
 }

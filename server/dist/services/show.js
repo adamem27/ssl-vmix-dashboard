@@ -24,7 +24,7 @@ import { groupLabel, groupLetter } from './groupNames.js';
 import { currentStage } from './workbookSheets.js';
 import { getOverrides, inputKey, isTitleInput, withOverrides } from './fieldOverrides.js';
 import { TickerLangs } from './tickerLangs.js';
-import { lineCalls, parseVmixXml, resultFieldsFor, titleFieldMatcher, vmixUrl } from './vmixResults.js';
+import { findInput, hasOverallLine, lineCalls, parseVmixXml, resultFieldsFor, titleFieldMatcher, vmixUrl } from './vmixResults.js';
 import { lineupFlag } from './compareImages.js';
 /**
  * Show control: every graphic of the broadcast as one entry of a registry (vMix input names, overlay channel),
@@ -699,6 +699,25 @@ export class Show {
             }
         }
         return n;
+    }
+    /** Results tab tick box: the group's line now, in its own input, the shared one (if the group is picked) and the group's typed input. */
+    async applyLine(fleetId, typed) {
+        this.invalidate();
+        const { inputs } = await this.snapshot();
+        const targets = this.resultsTargets(inputs).filter((t) => t.fleetId === fleetId || (t.fleetId === null && this.config.fleetId === fleetId)).map((t) => t.input);
+        const own = typed.trim() ? findInput(inputs, typed) : undefined;
+        if (own && !targets.some((t) => t.number === own.number))
+            targets.push(own);
+        const withLine = targets.filter((t) => hasOverallLine(t));
+        for (const t of withLine)
+            for (const c of [t, ...copiesOf(t, this.lastInputs)])
+                for (const k of [...this.lineSent.keys()])
+                    if (k.startsWith(`${c.key}|`))
+                        this.lineSent.delete(k);
+        let sent = 0;
+        for (const t of withLine)
+            sent += await this.setLine(t, fleetId);
+        return { sent, inputs: withLine.map((t) => t.title), found: targets.map((t) => t.title) };
     }
     async set(input, fields) {
         let n = await this.setOne(input, fields, input.fields);
