@@ -1,8 +1,14 @@
 {
-  "version": "1.0.294",
-  "commit": "1871f89",
-  "date": "2026-12-02T12:31:33Z",
+  "version": "1.0.295",
+  "commit": "1055b64",
+  "date": "2026-12-02T13:14:29Z",
   "changes": [
+    {
+      "version": "1.0.295",
+      "commit": "1055b64",
+      "date": "2026-12-02T13:14:29Z",
+      "text": "FRA sponsors: the line-up only Sponsor logos 2 and 3 (white), the lower third (team and sailors) only Sponsor logo 1 (its own colours)"
+    },
     {
       "version": "1.0.294",
       "commit": "1871f89",
@@ -476,12 +482,6 @@
       "commit": "4187cbd",
       "date": "2026-11-16T19:47:21Z",
       "text": "DRAW: flags and codes centred in the left list and in the groups"
-    },
-    {
-      "version": "1.0.215",
-      "commit": "725ab87",
-      "date": "2026-11-16T19:43:50Z",
-      "text": "DRAW: the drawn team's flag and code fill its row once the waving flag has gone; the list waits for the flag too"
     }
   ]
 }

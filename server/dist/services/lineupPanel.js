@@ -66,9 +66,12 @@ export const AS_IS_SPONSORS = { RSA: { lineup: 'sponsor_1', lt: 'sponsor_2' } };
 const asIsFor = (code) => (code ? AS_IS_SPONSORS[code.trim().toUpperCase()] : undefined);
 /**
  * Teams whose sponsor logos take a set look instead of the automatic one (dark logos white on the line-up strip,
- * white logos dark on the light lower third tab). FRA: all white on the line-up, the original colours on the tab.
+ * white logos dark on the light lower third tab), and which logos each graphic takes. FRA: Sponsor logos 2 and 3 all
+ * white on the line-up; Sponsor logo 1 in its original colours on the tab (team and sailor lower thirds).
  */
-export const SPONSOR_LOOK = { FRA: { lineup: 'white', lt: 'original' } };
+export const SPONSOR_LOOK = {
+    FRA: { lineup: 'white', lt: 'original', lineupSlots: ['sponsor_2', 'sponsor_3'], ltSlot: 'sponsor_1' },
+};
 const lookFor = (code) => (code ? SPONSOR_LOOK[code.trim().toUpperCase()] : undefined) ?? {};
 /** Where the logo's ink is: faint glow, shadows and stray pixels around it do not count. */
 const inkBox = (d) => { try {
@@ -139,6 +142,9 @@ export function sponsorLogos(ctx, assets) {
 /** The logos of the line-up's strip: every sponsor logo, or the one a team's exception names. */
 export function lineupLogos(ctx, team) {
     const x = asIsFor(team.code);
+    const slots = lookFor(team.code).lineupSlots;
+    if (!x && slots)
+        return slots.map((sl) => readAsset(ctx, team.assets[sl])).filter((l) => !!l);
     if (!x)
         return sponsorLogos(ctx, team.assets);
     const l = readAsset(ctx, team.assets[x.lineup]);
@@ -379,7 +385,8 @@ export function ltSponsorFor(ctx, team) {
     const asIs = asIsFor(team?.code);
     const chosen = team?.id ? getLtSponsorSlot(ctx, team.id) : 'sponsor_1';
     // a team's exception names its logo (RSA: Sponsor logo 2); none picked stays none
-    const pick = asIs && chosen !== 'none' ? asIs.lt : chosen;
+    const ltSlot = lookFor(team?.code).ltSlot;
+    const pick = chosen === 'none' ? chosen : asIs ? asIs.lt : ltSlot ?? chosen;
     const tagMode = asIs ? 'asis' : lookFor(team?.code).lt ?? 'auto';
     // the chosen logo; when its place is empty, Sponsor logo 1, then the first one there is
     const logo = !team || pick === 'none' ? null
