@@ -1,8 +1,14 @@
 {
-  "version": "1.0.296",
-  "commit": "5bde729",
-  "date": "2026-12-02T14:01:15Z",
+  "version": "1.0.297",
+  "commit": "89073af",
+  "date": "2026-12-02T18:25:36Z",
   "changes": [
+    {
+      "version": "1.0.297",
+      "commit": "89073af",
+      "date": "2026-12-02T18:25:36Z",
+      "text": "Lower third sponsor tab: the logo centred by its own box again, not by its visual weight (a logo with a heavier side, OCEAN PACT, sat off the middle); the visual-area sizing stays"
+    },
     {
       "version": "1.0.296",
       "commit": "5bde729",
@@ -476,12 +482,6 @@
       "commit": "6a526c8",
       "date": "2026-11-16T19:53:52Z",
       "text": "DRAW: no group tags on the left list"
-    },
-    {
-      "version": "1.0.217",
-      "commit": "fdb3375",
-      "date": "2026-11-16T19:50:15Z",
-      "text": "DRAW: the row's highlight fades in with the team's flag and code after the waving flag; old row content cross-fades out"
     }
   ]
 }
