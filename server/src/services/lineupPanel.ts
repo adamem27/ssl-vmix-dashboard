@@ -70,9 +70,12 @@ export const AS_IS_SPONSORS: Record<string, { lineup: (typeof SPONSOR_SLOTS)[num
 const asIsFor = (code: string | undefined) => (code ? AS_IS_SPONSORS[code.trim().toUpperCase()] : undefined);
 /**
  * Teams whose sponsor logos take a set look instead of the automatic one (dark logos white on the line-up strip,
- * white logos dark on the light lower third tab). FRA: all white on the line-up, the original colours on the tab.
+ * white logos dark on the light lower third tab), and which logos each graphic takes. FRA: Sponsor logos 2 and 3 all
+ * white on the line-up; Sponsor logo 1 in its original colours on the tab (team and sailor lower thirds).
  */
-export const SPONSOR_LOOK: Record<string, { lineup?: 'white'; lt?: 'original' }> = { FRA: { lineup: 'white', lt: 'original' } };
+export const SPONSOR_LOOK: Record<string, { lineup?: 'white'; lt?: 'original'; lineupSlots?: string[]; ltSlot?: string }> = {
+  FRA: { lineup: 'white', lt: 'original', lineupSlots: ['sponsor_2', 'sponsor_3'], ltSlot: 'sponsor_1' },
+};
 const lookFor = (code: string | undefined) => (code ? SPONSOR_LOOK[code.trim().toUpperCase()] : undefined) ?? {};
 type LogoMode = 'auto' | 'asis' | 'white' | 'original';
 /** Where the logo's ink is: faint glow, shadows and stray pixels around it do not count. */
@@ -129,6 +132,8 @@ export function sponsorLogos(ctx: AssetCtx, assets: Record<string, Asset>) {
 /** The logos of the line-up's strip: every sponsor logo, or the one a team's exception names. */
 export function lineupLogos(ctx: AssetCtx, team: { code?: string; assets: Record<string, Asset> }) {
   const x = asIsFor(team.code);
+  const slots = lookFor(team.code).lineupSlots;
+  if (!x && slots) return slots.map((sl) => readAsset(ctx, team.assets[sl])).filter((l): l is { file: string; buf: Buffer } => !!l);
   if (!x) return sponsorLogos(ctx, team.assets);
   const l = readAsset(ctx, team.assets[x.lineup]);
   return l ? [l] : [];
@@ -344,7 +349,8 @@ export function ltSponsorFor(ctx: AssetCtx, team: { id?: string; code: string; a
   const asIs = asIsFor(team?.code);
   const chosen = team?.id ? getLtSponsorSlot(ctx, team.id) : 'sponsor_1';
   // a team's exception names its logo (RSA: Sponsor logo 2); none picked stays none
-  const pick = asIs && chosen !== 'none' ? asIs.lt : chosen;
+  const ltSlot = lookFor(team?.code).ltSlot;
+  const pick = chosen === 'none' ? chosen : asIs ? asIs.lt : ltSlot ?? chosen;
   const tagMode: LogoMode = asIs ? 'asis' : lookFor(team?.code).lt ?? 'auto';
   // the chosen logo; when its place is empty, Sponsor logo 1, then the first one there is
   const logo = !team || pick === 'none' ? null

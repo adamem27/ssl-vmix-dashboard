@@ -160,13 +160,20 @@ describe('line-up panel with team partners', () => {
     expect([ti.data[mid], ti.data[mid + 1], ti.data[mid + 2]]).toEqual([255, 255, 255]);
   });
 
-  it('FRA: the line-up logos all white, the lower third logo in its own colours (a white one not turned dark)', () => {
+  it('FRA: the line-up Sponsor logos 2 and 3 all white, the lower third Sponsor logo 1 in its own colours (a white one not turned dark)', () => {
     const { db, ctx } = setup();
     const f = createTeam(db, { name: 'France', code: 'FRA' });
     const solid = (w: number, h: number, c: number[]) => encodePng(w + 40, h + 40, (x, y) => (x >= 20 && x < w + 20 && y >= 20 && y < h + 20 ? c : [0, 0, 0, 0]));
     saveUpload(ctx, 'team', f, 'sponsor_1', solid(200, 100, [250, 250, 250, 255]), 'w.png');
     saveUpload(ctx, 'team', f, 'sponsor_2', solid(200, 100, [220, 30, 30, 255]), 'r.png');
+    saveUpload(ctx, 'team', f, 'sponsor_3', solid(120, 120, [30, 30, 220, 255]), 'b.png');
+    saveUpload(ctx, 'team', f, 'sponsor_4', solid(120, 120, [30, 220, 30, 255]), 'g.png');
     const t = listTeams(ctx)[0] as never;
+    // the line-up: Sponsor logos 2 and 3 only
+    expect(lineupLogos(ctx, t).map((l) => l.file)).toEqual([listTeams(ctx)[0].assets.sponsor_2!.storedPath, listTeams(ctx)[0].assets.sponsor_3!.storedPath]);
+    // the lower third: Sponsor logo 1 even when another one is picked
+    setLtSponsorSlot(ctx, f, 'sponsor_4');
+    expect(ltSponsorFor(ctx, t)).toMatch(/FRA_lt_sponsor\.png$/);
     const img = decode(fs.readFileSync(lineupPanelFor(ctx, t)!));
     const STRIP = stripRect(9, PANEL.height);
     let red = 0, white = 0;
