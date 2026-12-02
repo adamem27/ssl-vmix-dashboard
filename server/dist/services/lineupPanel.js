@@ -287,6 +287,37 @@ function draw(ctx, c, base, logos, kind, mode = 'auto') {
     return cv.toBuffer('image/png');
 }
 /**
+ * A made picture under a name that carries its content's hash (<base>_<hash>.png): a change always gets a new file,
+ * so vMix loads it (vMix keeps a picture whose path did not change, and holds it open on Windows so it cannot be
+ * overwritten). The older versions of the same picture are removed when vMix lets go of them. Null when nothing can be
+ * written and no earlier version exists.
+ */
+function versioned(ctx, base, hash, make) {
+    const dir = path.join(ctx.assetsDir, PANEL_DIR);
+    const name = `${base}_${hash.slice(0, 8)}.png`;
+    const file = path.join(dir, name);
+    if (!fs.existsSync(file)) {
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(`${file}.tmp`, make());
+            fs.renameSync(`${file}.tmp`, file);
+        }
+        catch {
+            return null;
+        }
+        const old = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(_[0-9a-f]{8})?\\.png$`);
+        for (const f of fs.readdirSync(dir))
+            if (f !== name && old.test(f)) {
+                try {
+                    fs.unlinkSync(path.join(dir, f));
+                }
+                catch { /* still open in vMix */ }
+            }
+    }
+    const root = getSetting(ctx.db, 'paths.vmixAssetsRoot');
+    return root ? joinVmixPath(root, `${PANEL_DIR}/${name}`) : file;
+}
+/**
  * The picture for the line-up’s BG field: <CODE>_lineup_sponsors.png for a team with sponsor logos, otherwise the plain
  * panel. Written again only when the logos or the panel change. Null when nothing can be drawn here.
  */
@@ -298,26 +329,9 @@ export function lineupPanelFor(ctx, team, kind = 9) {
     const asIs = !!asIsFor(team.code);
     const mode = asIs ? 'asis' : lookFor(team.code).lineup ?? 'auto';
     const base = generatedPanel(ctx, logos.length ? 'sponsor' : 'plain');
-    const name = logos.length ? `${team.code.replace(/[^\w.-]+/g, '_')}_lineup_sponsors${kind === 10 ? '_10' : ''}.png` : 'lineup_plain.png';
-    const rel = `${PANEL_DIR}/${name}`;
-    const file = path.join(ctx.assetsDir, PANEL_DIR, name);
-    const hash = createHash('sha1').update(JSON.stringify([VERSION, base && stamp(base), logos.map((l) => stamp(l.file)), mode])).digest('hex');
-    const key = `lineupPanel.${name}`;
-    if (getSetting(ctx.db, key) !== hash || !fs.existsSync(file)) {
-        try {
-            const buf = draw(ctx, c, base, logos.map((l) => l.buf), kind, mode);
-            fs.mkdirSync(path.dirname(file), { recursive: true });
-            fs.writeFileSync(`${file}.tmp`, buf);
-            fs.renameSync(`${file}.tmp`, file);
-            setSetting(ctx.db, key, hash);
-        }
-        catch {
-            if (!fs.existsSync(file))
-                return null;
-        } // locked by vMix: the last one stays
-    }
-    const root = getSetting(ctx.db, 'paths.vmixAssetsRoot');
-    return root ? joinVmixPath(root, rel) : file;
+    const name = logos.length ? `${team.code.replace(/[^\w.-]+/g, '_')}_lineup_sponsors${kind === 10 ? '_10' : ''}` : 'lineup_plain';
+    const hash = createHash('sha1').update(JSON.stringify([VERSION, base && stamp(base), logos.map((l) => stamp(l.file)), mode, kind])).digest('hex');
+    return versioned(ctx, name, hash, () => draw(ctx, c, base, logos.map((l) => l.buf), kind, mode));
 }
 // ---------- the sailor lower third: a tab with the team’s first sponsor above the bar ----------
 /** The tab, drawn at twice its size in the title (260×58): page 20 of finals-broadcast_ssl26_v2. */
@@ -393,22 +407,7 @@ export function ltSponsorFor(ctx, team) {
         : readAsset(ctx, team.assets[pick]) ?? readAsset(ctx, team.assets.sponsor_1) ?? SPONSOR_SLOTS.map((x) => readAsset(ctx, team.assets[x])).find(Boolean) ?? null;
     // the logo's own name in the file: vMix reloads a picture only when its path changes
     const n = logo && team ? (SPONSOR_SLOTS.find((x) => readAsset(ctx, team.assets[x])?.file === logo.file) ?? 'sponsor_1').replace('sponsor_', '') : '';
-    const name = logo && team ? `${team.code.replace(/[^\w.-]+/g, '_')}_lt_sponsor${n === '1' ? '' : `_${n}`}.png` : 'lt_sponsor_none.png';
-    const file = path.join(ctx.assetsDir, PANEL_DIR, name);
+    const name = logo && team ? `${team.code.replace(/[^\w.-]+/g, '_')}_lt_sponsor${n === '1' ? '' : `_${n}`}` : 'lt_sponsor_none';
     const hash = createHash('sha1').update(JSON.stringify([VERSION, logo && stamp(logo.file), tagMode])).digest('hex');
-    const key = `ltSponsor.${name}`;
-    if (getSetting(ctx.db, key) !== hash || !fs.existsSync(file)) {
-        try {
-            fs.mkdirSync(path.dirname(file), { recursive: true });
-            fs.writeFileSync(`${file}.tmp`, drawTag(c, logo?.buf ?? null, tagMode));
-            fs.renameSync(`${file}.tmp`, file);
-            setSetting(ctx.db, key, hash);
-        }
-        catch {
-            if (!fs.existsSync(file))
-                return null;
-        }
-    }
-    const root = getSetting(ctx.db, 'paths.vmixAssetsRoot');
-    return root ? joinVmixPath(root, `${PANEL_DIR}/${name}`) : file;
+    return versioned(ctx, name, hash, () => drawTag(c, logo?.buf ?? null, tagMode));
 }
