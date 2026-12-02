@@ -41,8 +41,8 @@ describe('line-up panel with team partners', () => {
     const [ta, tb] = listTeams(ctx);
     const pa = lineupPanelFor(ctx, ta as never)!;
     const pb = lineupPanelFor(ctx, tb as never)!;
-    expect(pa).toMatch(/Line-up panels[\\/]AAA_lineup_sponsors\.png$/);
-    expect(pb).toMatch(/Line-up panels[\\/]lineup_plain\.png$/);
+    expect(pa).toMatch(/Line-up panels[\\/]AAA_lineup_sponsors_[0-9a-f]{8}\.png$/);
+    expect(pb).toMatch(/Line-up panels[\\/]lineup_plain_[0-9a-f]{8}\.png$/);
     const img = decode(fs.readFileSync(pa));
     expect([img.width, img.height]).toEqual([PANEL.width, PANEL.height]);
     // white logo pixels inside the strip, none in the plain panel there
@@ -61,6 +61,12 @@ describe('line-up panel with team partners', () => {
     const t0 = fs.statSync(pa).mtimeMs;
     lineupPanelFor(ctx, ta as never);
     expect(fs.statSync(pa).mtimeMs).toBe(t0);
+    // changed logos: a new file (vMix keeps a path it already loaded), the old one removed
+    saveUpload(ctx, 'team', a, 'sponsor_2', logo(200, 80), 's2b.png');
+    const pa2 = lineupPanelFor(ctx, listTeams(ctx)[0] as never)!;
+    expect(pa2).not.toBe(pa);
+    expect(fs.existsSync(pa)).toBe(false);
+    expect(fs.existsSync(pa2)).toBe(true);
   });
 
   it('puts sponsor 1 on the lower third tab and an empty picture for a team without one', () => {
@@ -70,13 +76,13 @@ describe('line-up panel with team partners', () => {
     saveUpload(ctx, 'team', a, 'sponsor_1', logo(300, 60), 's1.png');
     const [ta, tb] = listTeams(ctx);
     const pa = ltSponsorFor(ctx, ta as never)!;
-    expect(pa).toMatch(/AAA_lt_sponsor\.png$/);
+    expect(pa).toMatch(/AAA_lt_sponsor_[0-9a-f]{8}\.png$/);
     if (process.env.DBG) fs.copyFileSync(pa, process.env.DBG);
     const im = decode(fs.readFileSync(pa));
     expect([im.width, im.height]).toEqual([TAG.width, TAG.height]);
     expect(im.data[((TAG.height - 2) * im.width + TAG.width / 2) * 4 + 3]).toBe(255);
     for (const p of [ltSponsorFor(ctx, tb as never)!, ltSponsorFor(ctx, null)!]) {
-      expect(p).toMatch(/lt_sponsor_none\.png$/);
+      expect(p).toMatch(/lt_sponsor_none_[0-9a-f]{8}\.png$/);
       expect(decode(fs.readFileSync(p)).data.every((v, i) => i % 4 !== 3 || v === 0)).toBe(true);
     }
   });
@@ -120,13 +126,13 @@ describe('line-up panel with team partners', () => {
     saveUpload(ctx, 'team', a, 'sponsor_1', logo(300, 60), 's1.png');
     saveUpload(ctx, 'team', a, 'sponsor_3', logo(200, 200), 's3.png');
     const t = () => listTeams(ctx)[0] as never;
-    expect(ltSponsorFor(ctx, t())).toMatch(/AAA_lt_sponsor\.png$/);
+    expect(ltSponsorFor(ctx, t())).toMatch(/AAA_lt_sponsor_[0-9a-f]{8}\.png$/);
     setLtSponsorSlot(ctx, a, 'sponsor_3');
-    expect(ltSponsorFor(ctx, t())).toMatch(/AAA_lt_sponsor_3\.png$/);
+    expect(ltSponsorFor(ctx, t())).toMatch(/AAA_lt_sponsor_3_[0-9a-f]{8}\.png$/);
     setLtSponsorSlot(ctx, a, 'sponsor_2');
-    expect(ltSponsorFor(ctx, t())).toMatch(/AAA_lt_sponsor\.png$/);
+    expect(ltSponsorFor(ctx, t())).toMatch(/AAA_lt_sponsor_[0-9a-f]{8}\.png$/);
     setLtSponsorSlot(ctx, a, 'none');
-    expect(ltSponsorFor(ctx, t())).toMatch(/lt_sponsor_none\.png$/);
+    expect(ltSponsorFor(ctx, t())).toMatch(/lt_sponsor_none_[0-9a-f]{8}\.png$/);
   });
 
   it('RSA: the line-up only Sponsor logo 1, the lower third Sponsor logo 2, both with their colours and background as they are', () => {
@@ -154,7 +160,7 @@ describe('line-up panel with team partners', () => {
     expect(red).toBe(0);
     // the lower third: Sponsor logo 2, its white background kept on the tab
     const tab = ltSponsorFor(ctx, t)!;
-    expect(tab).toMatch(/RSA_lt_sponsor_2\.png$/);
+    expect(tab).toMatch(/RSA_lt_sponsor_2_[0-9a-f]{8}\.png$/);
     const ti = decode(fs.readFileSync(tab));
     const mid = ((TAG.height / 2) * ti.width + TAG.width / 2 - 40) * 4;
     expect([ti.data[mid], ti.data[mid + 1], ti.data[mid + 2]]).toEqual([255, 255, 255]);
@@ -173,7 +179,7 @@ describe('line-up panel with team partners', () => {
     expect(lineupLogos(ctx, t).map((l) => l.file)).toEqual([listTeams(ctx)[0].assets.sponsor_2!.storedPath, listTeams(ctx)[0].assets.sponsor_3!.storedPath]);
     // the lower third: Sponsor logo 1 even when another one is picked
     setLtSponsorSlot(ctx, f, 'sponsor_4');
-    expect(ltSponsorFor(ctx, t)).toMatch(/FRA_lt_sponsor\.png$/);
+    expect(ltSponsorFor(ctx, t)).toMatch(/FRA_lt_sponsor_[0-9a-f]{8}\.png$/);
     const img = decode(fs.readFileSync(lineupPanelFor(ctx, t)!));
     const STRIP = stripRect(9, PANEL.height);
     let red = 0, white = 0;

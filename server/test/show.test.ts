@@ -1045,7 +1045,7 @@ describe('show control', () => {
     (show as any).memo.clear();
     v.calls.length = 0;
     await show.run('lineup:ESP');
-    expect(v.calls.find((c) => c.includes('SelectedName=BG.Source'))).toMatch(/ESP_lineup_sponsors\.png$/);
+    expect(v.calls.find((c) => c.includes('SelectedName=BG.Source'))).toMatch(/ESP_lineup_sponsors_[0-9a-f]{8}\.png$/);
     removeAsset(s.ctx, 'team', espId, 'sponsor_1');
     (show as any).memo.clear();
     v.calls.length = 0;
@@ -1060,7 +1060,7 @@ describe('show control', () => {
     (show as any).memo.clear();
     v.calls.length = 0;
     await show.run('lineup:ESP');
-    expect(v.calls.find((c) => c.includes('SelectedName=BG.Source'))).toMatch(/lineup_plain\.png$/);
+    expect(v.calls.find((c) => c.includes('SelectedName=BG.Source'))).toMatch(/lineup_plain_[0-9a-f]{8}\.png$/);
     // General graphics → Team comparison: what is typed there wins
     const fleetId = show.config.fleetId;
     setCompareOverride(s.ctx.db, fleetId, 1, 'nick', 'The Bulls');

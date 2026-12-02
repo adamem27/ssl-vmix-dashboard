@@ -96,11 +96,11 @@ describe('lower thirds', () => {
       const v = fakeVmix();
       const lt = new LowerThirds(s.ctx, v.fetcher);
       await lt.showSailor('BRA', 'pit');
-      expect(v.calls.find((c) => c.includes('SelectedName=Sponsor.Source'))).toMatch(/BRA_lt_sponsor\.png$/);
+      expect(v.calls.find((c) => c.includes('SelectedName=Sponsor.Source'))).toMatch(/BRA_lt_sponsor_[0-9a-f]{8}\.png$/);
       await lt.out();
       v.calls.length = 0;
       await lt.showTeam('BRA');
-      expect(held.get('k2/Sponsor.Source')).toMatch(/BRA_lt_sponsor\.png$/);
+      expect(held.get('k2/Sponsor.Source')).toMatch(/BRA_lt_sponsor_[0-9a-f]{8}\.png$/);
     } finally { fields.pop(); }
   });
 
