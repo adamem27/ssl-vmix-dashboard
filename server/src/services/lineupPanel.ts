@@ -331,10 +331,9 @@ function drawTag(c: Canvas, logo: Buffer | null, mode: LogoMode = 'auto'): Buffe
   const st = inkStats(d, box);
   const s = areaScale(box, st.fill, TAG_AREA, TAG_MAX.w, TAG_MAX.h);
   const lw = Math.round(box.w * s), lh = Math.round(box.h * s);
-  // its visual centre on the tab's middle (as the box's middle was), inside the margins
-  const top = (h - TAG_MAX.h) / 2 + TAG_DOWN;
-  const y = Math.max(top, Math.min(top + TAG_MAX.h - lh, h / 2 + TAG_DOWN - lh * st.cy));
-  const x = Math.max((w - TAG_MAX.w) / 2, Math.min((w + TAG_MAX.w) / 2 - lw, w / 2 - lw * st.cx));
+  // the logo's own box centred on the tab (its weight's centre would push a logo with a heavier side off the middle)
+  const x = (w - lw) / 2;
+  const y = (h - lh) / 2 + TAG_DOWN;
   g.drawImage(pic, box.x0, box.y0, box.w, box.h, Math.round(x), Math.round(y), lw, lh);
   return cv.toBuffer('image/png');
 }

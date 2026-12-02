@@ -197,4 +197,16 @@ describe('line-up panel with team partners', () => {
     expect(dark).toBe(0);
     expect(light).toBeGreaterThan(1000);
   });
+
+  it('centres a logo with a heavier side on the lower third tab by its box, not by its weight', () => {
+    const { db, ctx } = setup();
+    const a = createTeam(db, { name: 'Alpha', code: 'AAA' });
+    // a solid block on the left and a thin line to the right (an icon and a wordmark)
+    const lopsided = encodePng(440, 140, (x, y) => ((x >= 20 && x < 140 && y >= 20 && y < 120) || (x >= 140 && x < 420 && y >= 66 && y < 74) ? [0, 0, 0, 255] : [0, 0, 0, 0]));
+    saveUpload(ctx, 'team', a, 'sponsor_1', lopsided, 's.png');
+    const im = decode(fs.readFileSync(ltSponsorFor(ctx, listTeams(ctx)[0] as never)!));
+    let x0 = im.width, x1 = -1;
+    for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) { const o = (y * im.width + x) * 4; if (im.data[o + 3] === 255 && im.data[o] < 100) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+    expect(Math.abs((x0 + x1) / 2 - TAG.width / 2)).toBeLessThanOrEqual(2);
+  });
 });
