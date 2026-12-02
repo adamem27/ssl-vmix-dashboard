@@ -684,8 +684,9 @@ export class Show {
     async setLine(input, fleetId) {
         let n = 0;
         for (const c of [input, ...copiesOf(input, this.lastInputs)]) {
-            for (const q of lineCalls(this.ctx.db, fleetId, c.fields.length ? c : { ...c, fields: input.fields })) {
-                const was = this.lineSent.get(c.key + q.split('&Value=')[0]);
+            for (const [i, q] of lineCalls(this.ctx.db, fleetId, c.fields.length ? c : { ...c, fields: input.fields }).entries()) {
+                const k = `${c.key}|${i}`;
+                const was = this.lineSent.get(k);
                 if (was && was.q === q && Date.now() - was.at < 60_000)
                     continue;
                 // a title without the shape refuses it: nothing else depends on it
@@ -694,7 +695,7 @@ export class Show {
                     n++;
                 }
                 catch { /* no line in this title */ }
-                this.lineSent.set(c.key + q.split('&Value=')[0], { q, at: Date.now() });
+                this.lineSent.set(k, { q, at: Date.now() });
             }
         }
         return n;
