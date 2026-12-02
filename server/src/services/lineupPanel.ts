@@ -68,6 +68,13 @@ function visible(buf: Buffer, asIs = false) {
  */
 export const AS_IS_SPONSORS: Record<string, { lineup: (typeof SPONSOR_SLOTS)[number]; lt: (typeof SPONSOR_SLOTS)[number] }> = { RSA: { lineup: 'sponsor_1', lt: 'sponsor_2' } };
 const asIsFor = (code: string | undefined) => (code ? AS_IS_SPONSORS[code.trim().toUpperCase()] : undefined);
+/**
+ * Teams whose sponsor logos take a set look instead of the automatic one (dark logos white on the line-up strip,
+ * white logos dark on the light lower third tab). FRA: all white on the line-up, the original colours on the tab.
+ */
+export const SPONSOR_LOOK: Record<string, { lineup?: 'white'; lt?: 'original' }> = { FRA: { lineup: 'white', lt: 'original' } };
+const lookFor = (code: string | undefined) => (code ? SPONSOR_LOOK[code.trim().toUpperCase()] : undefined) ?? {};
+type LogoMode = 'auto' | 'asis' | 'white' | 'original';
 /** Where the logo's ink is: faint glow, shadows and stray pixels around it do not count. */
 const inkBox = (d: ReturnType<typeof decode>) => { try { return trimBox(d, 64); } catch { return trimBox(d); } };
 /**
@@ -184,7 +191,8 @@ export function logoSizes(boxes: { w: number; h: number }[], slotW: number, stri
   });
 }
 
-function draw(ctx: AssetCtx, c: Canvas, base: string | null, logos: Buffer[], kind: StripKind, asIs = false): Buffer {
+function draw(ctx: AssetCtx, c: Canvas, base: string | null, logos: Buffer[], kind: StripKind, mode: LogoMode = 'auto'): Buffer {
+  const asIs = mode === 'asis';
   const cv = c.createCanvas(PANEL.width, PANEL.height);
   const g = cv.getContext('2d');
   // decoded here (pngjs / jpeg-js) and drawn from a canvas: an Image fed a buffer decodes later, after the draw
@@ -194,7 +202,8 @@ function draw(ctx: AssetCtx, c: Canvas, base: string | null, logos: Buffer[], ki
     t.getContext('2d').putImageData(new c.ImageData(new Uint8ClampedArray(d.data.buffer, d.data.byteOffset, d.data.length), d.width, d.height), 0, 0);
     // dark logos turn white on the dark strip (as on the design), every other logo keeps its colours; as-is logos too
     const box = inkBox(d);
-    return { im: !asIs && brightness(d) < 0.3 ? silhouette(c, t, '#ffffff') : t, box };
+    const white = mode === 'white' || (mode === 'auto' && brightness(d) < 0.3);
+    return { im: white ? silhouette(c, t, '#ffffff') : t, box };
   };
   const rr = (x: number, y: number, w: number, h: number, r: number) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
   const sponsors = logos.length > 0;
@@ -253,15 +262,16 @@ export function lineupPanelFor(ctx: AssetCtx, team: { code: string; assets: Reco
   if (!c) return null;
   const logos = lineupLogos(ctx, team);
   const asIs = !!asIsFor(team.code);
+  const mode: LogoMode = asIs ? 'asis' : lookFor(team.code).lineup ?? 'auto';
   const base = generatedPanel(ctx, logos.length ? 'sponsor' : 'plain');
   const name = logos.length ? `${team.code.replace(/[^\w.-]+/g, '_')}_lineup_sponsors${kind === 10 ? '_10' : ''}.png` : 'lineup_plain.png';
   const rel = `${PANEL_DIR}/${name}`;
   const file = path.join(ctx.assetsDir, PANEL_DIR, name);
-  const hash = createHash('sha1').update(JSON.stringify([VERSION, base && stamp(base), logos.map((l) => stamp(l.file)), asIs])).digest('hex');
+  const hash = createHash('sha1').update(JSON.stringify([VERSION, base && stamp(base), logos.map((l) => stamp(l.file)), mode])).digest('hex');
   const key = `lineupPanel.${name}`;
   if (getSetting(ctx.db, key) !== hash || !fs.existsSync(file)) {
     try {
-      const buf = draw(ctx, c, base, logos.map((l) => l.buf), kind, asIs);
+      const buf = draw(ctx, c, base, logos.map((l) => l.buf), kind, mode);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(`${file}.tmp`, buf);
       fs.renameSync(`${file}.tmp`, file);
@@ -287,7 +297,8 @@ const TAG_MAX = { w: 420, h: 90 };
 const TAG_AREA = 9000;
 const TAG_DOWN = 3;
 
-function drawTag(c: Canvas, logo: Buffer | null, asIs = false): Buffer {
+function drawTag(c: Canvas, logo: Buffer | null, mode: LogoMode = 'auto'): Buffer {
+  const asIs = mode === 'asis';
   const { width: w, height: h } = TAG;
   const cv = c.createCanvas(w, h);
   if (!logo) return cv.toBuffer('image/png');
@@ -301,7 +312,7 @@ function drawTag(c: Canvas, logo: Buffer | null, asIs = false): Buffer {
   const t = c.createCanvas(d.width, d.height);
   t.getContext('2d').putImageData(new c.ImageData(new Uint8ClampedArray(d.data.buffer, d.data.byteOffset, d.data.length), d.width, d.height), 0, 0);
   const box = inkBox(d);
-  const pic = !asIs && brightness(d) > 0.8 ? silhouette(c, t, '#1a1a1a') : t; // a white logo would vanish on the light tab
+  const pic = mode === 'auto' && brightness(d) > 0.8 ? silhouette(c, t, '#1a1a1a') : t; // a white logo would vanish on the light tab
   const st = inkStats(d, box);
   const s = areaScale(box, st.fill, TAG_AREA, TAG_MAX.w, TAG_MAX.h);
   const lw = Math.round(box.w * s), lh = Math.round(box.h * s);
@@ -334,6 +345,7 @@ export function ltSponsorFor(ctx: AssetCtx, team: { id?: string; code: string; a
   const chosen = team?.id ? getLtSponsorSlot(ctx, team.id) : 'sponsor_1';
   // a team's exception names its logo (RSA: Sponsor logo 2); none picked stays none
   const pick = asIs && chosen !== 'none' ? asIs.lt : chosen;
+  const tagMode: LogoMode = asIs ? 'asis' : lookFor(team?.code).lt ?? 'auto';
   // the chosen logo; when its place is empty, Sponsor logo 1, then the first one there is
   const logo = !team || pick === 'none' ? null
     : readAsset(ctx, team.assets[pick]) ?? readAsset(ctx, team.assets.sponsor_1) ?? SPONSOR_SLOTS.map((x) => readAsset(ctx, team.assets[x])).find(Boolean) ?? null;
@@ -341,12 +353,12 @@ export function ltSponsorFor(ctx: AssetCtx, team: { id?: string; code: string; a
   const n = logo && team ? (SPONSOR_SLOTS.find((x) => readAsset(ctx, team.assets[x])?.file === logo.file) ?? 'sponsor_1').replace('sponsor_', '') : '';
   const name = logo && team ? `${team.code.replace(/[^\w.-]+/g, '_')}_lt_sponsor${n === '1' ? '' : `_${n}`}.png` : 'lt_sponsor_none.png';
   const file = path.join(ctx.assetsDir, PANEL_DIR, name);
-  const hash = createHash('sha1').update(JSON.stringify([VERSION, logo && stamp(logo.file), !!asIs])).digest('hex');
+  const hash = createHash('sha1').update(JSON.stringify([VERSION, logo && stamp(logo.file), tagMode])).digest('hex');
   const key = `ltSponsor.${name}`;
   if (getSetting(ctx.db, key) !== hash || !fs.existsSync(file)) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(`${file}.tmp`, drawTag(c, logo?.buf ?? null, !!asIs));
+      fs.writeFileSync(`${file}.tmp`, drawTag(c, logo?.buf ?? null, tagMode));
       fs.renameSync(`${file}.tmp`, file);
       setSetting(ctx.db, key, hash);
     } catch { if (!fs.existsSync(file)) return null; }

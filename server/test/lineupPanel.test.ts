@@ -159,4 +159,29 @@ describe('line-up panel with team partners', () => {
     const mid = ((TAG.height / 2) * ti.width + TAG.width / 2 - 40) * 4;
     expect([ti.data[mid], ti.data[mid + 1], ti.data[mid + 2]]).toEqual([255, 255, 255]);
   });
+
+  it('FRA: the line-up logos all white, the lower third logo in its own colours (a white one not turned dark)', () => {
+    const { db, ctx } = setup();
+    const f = createTeam(db, { name: 'France', code: 'FRA' });
+    const solid = (w: number, h: number, c: number[]) => encodePng(w + 40, h + 40, (x, y) => (x >= 20 && x < w + 20 && y >= 20 && y < h + 20 ? c : [0, 0, 0, 0]));
+    saveUpload(ctx, 'team', f, 'sponsor_1', solid(200, 100, [250, 250, 250, 255]), 'w.png');
+    saveUpload(ctx, 'team', f, 'sponsor_2', solid(200, 100, [220, 30, 30, 255]), 'r.png');
+    const t = listTeams(ctx)[0] as never;
+    const img = decode(fs.readFileSync(lineupPanelFor(ctx, t)!));
+    const STRIP = stripRect(9, PANEL.height);
+    let red = 0, white = 0;
+    for (let y = STRIP.y; y < STRIP.y + STRIP.h; y++) for (let x = STRIP.x; x < STRIP.x + STRIP.w; x++) {
+      const o = (y * img.width + x) * 4;
+      if (img.data[o] > 200 && img.data[o + 1] < 60) red++;
+      if (img.data[o] > 240 && img.data[o + 1] > 240 && img.data[o + 2] > 240) white++;
+    }
+    expect(red).toBe(0);
+    expect(white).toBeGreaterThan(4000);
+    // the tab: sponsor 1 (white) stays white, not dark
+    const ti = decode(fs.readFileSync(ltSponsorFor(ctx, t)!));
+    let dark = 0, light = 0;
+    for (let i = 0; i < ti.data.length; i += 4) { if (ti.data[i + 3] < 200) continue; if (ti.data[i] < 60) dark++; if (ti.data[i] > 245 && ti.data[i + 1] > 245) light++; }
+    expect(dark).toBe(0);
+    expect(light).toBeGreaterThan(1000);
+  });
 });
