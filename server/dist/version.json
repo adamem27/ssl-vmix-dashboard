@@ -1,8 +1,14 @@
 {
-  "version": "1.0.297",
-  "commit": "89073af",
-  "date": "2026-12-02T18:25:36Z",
+  "version": "1.0.298",
+  "commit": "1929221",
+  "date": "2026-12-02T18:27:00Z",
   "changes": [
+    {
+      "version": "1.0.298",
+      "commit": "1929221",
+      "date": "2026-12-02T18:27:00Z",
+      "text": "Lower third sponsor tab: centring by the visual weight back for every team; BRA only (OCEAN PACT) centred by the logo's own box"
+    },
     {
       "version": "1.0.297",
       "commit": "89073af",
@@ -476,12 +482,6 @@
       "commit": "ac99707",
       "date": "2026-11-16T19:56:45Z",
       "text": "DRAW: flags in one column in the strips, codes as long as they are"
-    },
-    {
-      "version": "1.0.218",
-      "commit": "6a526c8",
-      "date": "2026-11-16T19:53:52Z",
-      "text": "DRAW: no group tags on the left list"
     }
   ]
 }

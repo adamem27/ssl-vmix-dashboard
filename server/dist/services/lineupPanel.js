@@ -71,6 +71,8 @@ const asIsFor = (code) => (code ? AS_IS_SPONSORS[code.trim().toUpperCase()] : un
  */
 export const SPONSOR_LOOK = {
     FRA: { lineup: 'white', lt: 'original', lineupSlots: ['sponsor_2', 'sponsor_3'], ltSlot: 'sponsor_1' },
+    // OCEAN PACT: centred on the tab by its own box, not by its weight
+    BRA: { ltBoxCentre: true },
 };
 const lookFor = (code) => (code ? SPONSOR_LOOK[code.trim().toUpperCase()] : undefined) ?? {};
 /** Where the logo's ink is: faint glow, shadows and stray pixels around it do not count. */
@@ -347,7 +349,7 @@ const TAG_MAX = { w: 420, h: 90 };
  */
 const TAG_AREA = 9000;
 const TAG_DOWN = 3;
-function drawTag(c, logo, mode = 'auto') {
+function drawTag(c, logo, mode = 'auto', boxCentre = false) {
     const asIs = mode === 'asis';
     const { width: w, height: h } = TAG;
     const cv = c.createCanvas(w, h);
@@ -373,9 +375,10 @@ function drawTag(c, logo, mode = 'auto') {
     const st = inkStats(d, box);
     const s = areaScale(box, st.fill, TAG_AREA, TAG_MAX.w, TAG_MAX.h);
     const lw = Math.round(box.w * s), lh = Math.round(box.h * s);
-    // the logo's own box centred on the tab (its weight's centre would push a logo with a heavier side off the middle)
-    const x = (w - lw) / 2;
-    const y = (h - lh) / 2 + TAG_DOWN;
+    // its visual centre on the tab's middle, inside the margins; a team's exception centres the logo's own box (BRA)
+    const top = (h - TAG_MAX.h) / 2 + TAG_DOWN;
+    const y = boxCentre ? (h - lh) / 2 + TAG_DOWN : Math.max(top, Math.min(top + TAG_MAX.h - lh, h / 2 + TAG_DOWN - lh * st.cy));
+    const x = boxCentre ? (w - lw) / 2 : Math.max((w - TAG_MAX.w) / 2, Math.min((w + TAG_MAX.w) / 2 - lw, w / 2 - lw * st.cx));
     g.drawImage(pic, box.x0, box.y0, box.w, box.h, Math.round(x), Math.round(y), lw, lh);
     return cv.toBuffer('image/png');
 }
@@ -407,6 +410,7 @@ export function ltSponsorFor(ctx, team) {
     // the logo's own name in the file: vMix reloads a picture only when its path changes
     const n = logo && team ? (SPONSOR_SLOTS.find((x) => readAsset(ctx, team.assets[x])?.file === logo.file) ?? 'sponsor_1').replace('sponsor_', '') : '';
     const name = logo && team ? `${team.code.replace(/[^\w.-]+/g, '_')}_lt_sponsor${n === '1' ? '' : `_${n}`}` : 'lt_sponsor_none';
-    const hash = createHash('sha1').update(JSON.stringify([VERSION, logo && stamp(logo.file), tagMode])).digest('hex');
-    return versioned(ctx, name, hash, () => drawTag(c, logo?.buf ?? null, tagMode));
+    const boxCentre = !!lookFor(team?.code).ltBoxCentre;
+    const hash = createHash('sha1').update(JSON.stringify([VERSION, logo && stamp(logo.file), tagMode, boxCentre])).digest('hex');
+    return versioned(ctx, name, hash, () => drawTag(c, logo?.buf ?? null, tagMode, boxCentre));
 }
