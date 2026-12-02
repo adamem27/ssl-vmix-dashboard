@@ -198,9 +198,9 @@ describe('line-up panel with team partners', () => {
     expect(light).toBeGreaterThan(1000);
   });
 
-  it('centres a logo with a heavier side on the lower third tab by its box, not by its weight', () => {
+  it('BRA: a logo with a heavier side centred on the lower third tab by its box, other teams by its weight', () => {
     const { db, ctx } = setup();
-    const a = createTeam(db, { name: 'Alpha', code: 'AAA' });
+    const a = createTeam(db, { name: 'Brazil', code: 'BRA' });
     // a solid block on the left and a thin line to the right (an icon and a wordmark)
     const lopsided = encodePng(440, 140, (x, y) => ((x >= 20 && x < 140 && y >= 20 && y < 120) || (x >= 140 && x < 420 && y >= 66 && y < 74) ? [0, 0, 0, 255] : [0, 0, 0, 0]));
     saveUpload(ctx, 'team', a, 'sponsor_1', lopsided, 's.png');
@@ -208,5 +208,11 @@ describe('line-up panel with team partners', () => {
     let x0 = im.width, x1 = -1;
     for (let y = 0; y < im.height; y++) for (let x = 0; x < im.width; x++) { const o = (y * im.width + x) * 4; if (im.data[o + 3] === 255 && im.data[o] < 100) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
     expect(Math.abs((x0 + x1) / 2 - TAG.width / 2)).toBeLessThanOrEqual(2);
+    const o = createTeam(db, { name: 'Other', code: 'OTH' });
+    saveUpload(ctx, 'team', o, 'sponsor_1', lopsided, 's.png');
+    const im2 = decode(fs.readFileSync(ltSponsorFor(ctx, listTeams(ctx).find((t) => t.code === 'OTH') as never)!));
+    let y0 = im2.width, y1 = -1;
+    for (let y = 0; y < im2.height; y++) for (let x = 0; x < im2.width; x++) { const q = (y * im2.width + x) * 4; if (im2.data[q + 3] === 255 && im2.data[q] < 100) { y0 = Math.min(y0, x); y1 = Math.max(y1, x); } }
+    expect((y0 + y1) / 2).toBeGreaterThan(TAG.width / 2 + 10);
   });
 });
