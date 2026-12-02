@@ -24,7 +24,7 @@ import { groupLabel, groupLetter } from './groupNames.js';
 import { currentStage } from './workbookSheets.js';
 import { getOverrides, inputKey, isTitleInput, withOverrides } from './fieldOverrides.js';
 import { TickerLangs } from './tickerLangs.js';
-import { parseVmixXml, resultFieldsFor, titleFieldMatcher, vmixUrl } from './vmixResults.js';
+import { lineCalls, parseVmixXml, resultFieldsFor, titleFieldMatcher, vmixUrl } from './vmixResults.js';
 import { lineupFlag } from './compareImages.js';
 /**
  * Show control: every graphic of the broadcast as one entry of a registry (vMix input names, overlay channel),
@@ -674,6 +674,31 @@ export class Show {
      * current, so a key press mostly sends nothing and the graphic comes in at once); a picture also goes when its file
      * changed only with the REFRESH PNG key (refreshPictures). The calls go a few at a time. Returns how many fields were set.
      */
+    /** A group's results into its title, with the line between the top two and the bottom two (Results tab). */
+    async setResults(input, fleetId) {
+        const n = await this.set(input, resultFieldsFor(this.ctx, fleetId, input).fields);
+        return n + await this.setLine(input, fleetId);
+    }
+    /** what colour each title's line has had, so a sync sends it only when it changes (or after a minute) */
+    lineSent = new Map();
+    async setLine(input, fleetId) {
+        let n = 0;
+        for (const c of [input, ...copiesOf(input, this.lastInputs)]) {
+            for (const q of lineCalls(this.ctx.db, fleetId, c.fields.length ? c : { ...c, fields: input.fields })) {
+                const was = this.lineSent.get(c.key + q.split('&Value=')[0]);
+                if (was && was.q === q && Date.now() - was.at < 60_000)
+                    continue;
+                // a title without the shape refuses it: nothing else depends on it
+                try {
+                    await this.vmix(q);
+                    n++;
+                }
+                catch { /* no line in this title */ }
+                this.lineSent.set(c.key + q.split('&Value=')[0], { q, at: Date.now() });
+            }
+        }
+        return n;
+    }
     async set(input, fields) {
         let n = await this.setOne(input, fields, input.fields);
         // its copies in vMix (a virtual input of it, a second one of the same name) get the same data
@@ -837,7 +862,7 @@ export class Show {
             await this.overlayOut(g.overlay, snap.overlays);
             return { out: 'results', group: grp.label };
         }
-        await this.set(input, resultFieldsFor(this.ctx, grp.fleetId, input).fields);
+        await this.setResults(input, grp.fleetId);
         await this.bringIn(g, input, snap);
         return { in: 'results', group: grp.label, input: input.title };
     }
@@ -847,7 +872,7 @@ export class Show {
         if (g.id === 'results') {
             if (!this.config.fleetId)
                 throw badRequest('Pick the race (group) on the Show control tab.');
-            await this.set(input, resultFieldsFor(this.ctx, this.config.fleetId, input).fields);
+            await this.setResults(input, this.config.fleetId);
         }
         else if (g.id === 'compare') {
             if (!this.config.fleetId)
@@ -1727,7 +1752,7 @@ export class Show {
     }
     async fillSlide(s, input) {
         if (s.kind === 'results' && s.fleetId)
-            await this.set(input, resultFieldsFor(this.ctx, s.fleetId, input).fields);
+            await this.setResults(input, s.fleetId);
         else
             await this.fill(this.graphic('schedule'), input);
     }
@@ -2352,13 +2377,13 @@ export class Show {
             const resFleet = this.breakOnAir({ inputs, overlays }) && slide?.kind === 'results' && slide.fleetId ? slide.fleetId : fleetId;
             const res = resFleet && !this.switching ? this.resolve(this.graphic('results'), inputs) : undefined;
             if (res && !this.resultsTargets(inputs).some((t) => t.fleetId && t.input.number === res.number))
-                jobs.push({ input: res, f: () => resultFieldsFor(this.ctx, resFleet, res).fields });
+                jobs.push({ input: res, f: () => resultFieldsFor(this.ctx, resFleet, res).fields, fleetId: resFleet });
             // each group's own results input (ssl_results_H…) keeps its group's data
             if (!this.switching)
                 for (const t of this.resultsTargets(inputs))
                     if (t.fleetId) {
                         const fid = t.fleetId;
-                        jobs.push({ input: t.input, f: () => resultFieldsFor(this.ctx, fid, t.input).fields });
+                        jobs.push({ input: t.input, f: () => resultFieldsFor(this.ctx, fid, t.input).fields, fleetId: fid });
                     }
             // Team comparison: every group's own input, and the shared one for the group picked at the top
             for (const t of this.compareTargets(inputs))
@@ -2368,12 +2393,14 @@ export class Show {
             for (const input of inputs)
                 if (isTitleInput(input) && edited[inputKey(input.title)] && !jobs.some((j) => j.input === input))
                     jobs.push({ input, f: () => new Map() });
-            for (const { input, f: make } of jobs) {
+            for (const { input, f: make, fleetId: lineFleet } of jobs) {
                 const f = make();
                 if (!f)
                     continue;
                 // only what differs from the title goes; a picture also when its file changed (set())
                 sent += await this.set(input, f);
+                if (lineFleet)
+                    sent += await this.setLine(input, lineFleet);
             }
             this.syncSig = sig;
             this.syncError = '';

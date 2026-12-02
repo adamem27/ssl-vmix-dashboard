@@ -1,8 +1,14 @@
 {
-  "version": "1.0.298",
-  "commit": "1929221",
-  "date": "2026-12-02T18:27:00Z",
+  "version": "1.0.299",
+  "commit": "69ca488",
+  "date": "2026-12-02T19:39:51Z",
   "changes": [
+    {
+      "version": "1.0.299",
+      "commit": "69ca488",
+      "date": "2026-12-02T19:39:51Z",
+      "text": "Results: per-group switch for the line between the top two and the bottom two on the overall title"
+    },
     {
       "version": "1.0.298",
       "commit": "1929221",
@@ -476,12 +482,6 @@
       "commit": "fc5af6c",
       "date": "2026-11-16T20:01:38Z",
       "text": "DRAW: a team just drawn never shows in its group before its waving flag has gone"
-    },
-    {
-      "version": "1.0.219",
-      "commit": "ac99707",
-      "date": "2026-11-16T19:56:45Z",
-      "text": "DRAW: flags in one column in the strips, codes as long as they are"
     }
   ]
 }

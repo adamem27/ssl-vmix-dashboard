@@ -137,6 +137,50 @@ export function findInput(inputs, wanted) {
         ?? inputs.find((i) => base(i.title) === base(w))
         ?? inputs.find((i) => base(i.title).startsWith(base(w)));
 }
+/**
+ * The line between the top two and the bottom two teams of the overall results title (its Rectangle1 layer).
+ * vMix has no visibility switch for a shape, so the line is hidden by a transparent colour and shown again in its own
+ * colour (SetColor on the shape's fill and stroke). Only titles laid out like overall_results (COUNTRY1…) get it.
+ */
+export const LINE_ELEMENT = 'Rectangle1';
+export const LINE_COLOR = '#D8E1EF';
+export const LINE_HIDDEN = '#00000000';
+export const hasOverallLine = (input) => input.fields.some((f) => /^COUNTRY\d+\.Text$/i.test(f));
+export function lineCalls(db, fleetId, input) {
+    if (!hasOverallLine(input))
+        return [];
+    const value = encodeURIComponent(getResults(db, fleetId).line ? LINE_COLOR : LINE_HIDDEN);
+    const id = encodeURIComponent(input.key || input.number);
+    return ['Fill', 'Stroke'].map((part) => `?Function=SetColor&Input=${id}&SelectedName=${encodeURIComponent(`${LINE_ELEMENT}.${part}.Color`)}&Value=${value}`);
+}
+/** Only the line of a group's overall title (the results tab's tick box), now. */
+export async function pushLine(ctx, fleetId, inputName, fetcher = fetch) {
+    const base = vmixUrl(ctx.db);
+    const get = async (q) => { const r = await fetcher(`${base}/api/${q}`, { signal: AbortSignal.timeout(4000) }); return r.ok ? r.text() : ''; };
+    let inputs;
+    try {
+        inputs = parseVmixXml(await get(''));
+    }
+    catch {
+        throw badRequest(`vMix does not answer at ${base}.`);
+    }
+    // every loaded copy of the title (the same name) gets it
+    const one = findInput(inputs, inputName);
+    if (!one)
+        return 0;
+    const base0 = (t) => t.toLowerCase().replace(/\.gtzip/, '').replace(/\s+\d+$/, '').trim();
+    let n = 0;
+    for (const input of inputs.filter((i) => i === one || (i.type?.toLowerCase() === 'gt' && base0(i.title) === base0(one.title)))) {
+        for (const q of lineCalls(ctx.db, fleetId, input)) {
+            try {
+                await get(q);
+                n++;
+            }
+            catch { /* next */ }
+        }
+    }
+    return n;
+}
 export async function pushResults(ctx, fleetId, inputName, fetcher = fetch) {
     if (!inputName.trim())
         throw badRequest('Type the name or number of the vMix input with the results title.');
@@ -170,6 +214,13 @@ export async function pushResults(ctx, fleetId, inputName, fetcher = fetch) {
         const fn = name.endsWith('.Source') ? 'SetImage' : 'SetText';
         await call(`?Function=${fn}&Input=${encodeURIComponent(input.key || input.number)}&SelectedName=${encodeURIComponent(name)}&Value=${encodeURIComponent(value)}`);
         sent++;
+    }
+    // the line: a refused colour (a title without the shape) does not stop the results
+    for (const q of lineCalls(ctx.db, fleetId, input)) {
+        try {
+            await call(q);
+        }
+        catch { /* no line in this title */ }
     }
     const g = getResults(ctx.db, fleetId);
     return { input: input.title, number: input.number, sent, teams: g.rows.length, rowsInTitle, tooMany: g.rows.length > rowsInTitle, cols, races: g.races, racesHidden: Math.max(0, g.races - cols) };
