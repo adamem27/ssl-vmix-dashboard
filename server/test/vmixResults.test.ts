@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { seedTeam, setup } from './helpers.js';
 import * as rs from '../src/services/results.js';
 import { createSet, createFleet } from '../src/services/fleets.js';
-import { findInput, parseVmixXml, pushResults, setVmixUrl } from '../src/services/vmixResults.js';
+import { findInput, lineCalls, parseVmixXml, pushLine, pushResults, setVmixUrl } from '../src/services/vmixResults.js';
 
 const fields = (rows: number) => ['TITLE', 'SUBTITLE', 'H1', 'H2', 'HPOINTS', ...Array.from({ length: rows }, (_, i) => [`POS ${i + 1}`, `TEAM ${i + 1}`, `R1 ${i + 1}`, `R2 ${i + 1}`, `POINTS ${i + 1}`]).flat()]
   .map((n, i) => `<text index="${i}" name="${n}.Text">x</text>`).join('') + Array.from({ length: rows }, (_, i) => `<image index="${i}" name="FLAG ${i + 1}.Source"></image>`).join('');
@@ -55,5 +55,29 @@ describe('results to vMix', () => {
     await expect(pushResults(ctx, fleetId, 'Nope', fake)).rejects.toThrow(/no input/);
     await expect(pushResults(ctx, fleetId, '2', async () => { throw new Error('ECONNREFUSED'); })).rejects.toThrow(/Web Controller/);
     expect(() => setVmixUrl(db, 'not a url')).toThrow();
+  });
+
+  it('switches the line of the overall title for each group on its own', async () => {
+    const { db, ctx, eventId } = setup();
+    const a = seedTeam(db, 'BRN', ['Ali Hassan']);
+    const setId = createSet(db, eventId, 'Panam', 0);
+    const g1 = createFleet(db, setId, 'Group A');
+    const g2 = createFleet(db, setId, 'Group B');
+    db.prepare('INSERT INTO fleet_slots (fleet_id, fleet_set_id, position, team_id) VALUES (?, ?, ?, ?)').run(g1, setId, 1, a.teamId);
+    expect(rs.getResults(db, g1).line).toBe(true);
+    rs.saveResults(db, g1, { line: false, vmixInput: 'overall_results_animation' });
+    rs.clearResults(db, g1); // the line belongs to the graphic: it survives a clear
+    expect([rs.getResults(db, g1).line, rs.getResults(db, g2).line]).toEqual([false, true]);
+    const overall = { key: 'k-ov', number: '3', title: 'overall_results_animation.gtzip', fields: ['COUNTRY1.Text', 'Total1.Text'], type: 'GT' };
+    const hide = lineCalls(db, g1, overall).map((q) => new URLSearchParams(q.slice(1)));
+    expect(hide.map((q) => [q.get('Function'), q.get('SelectedName'), q.get('Value')])).toEqual([['SetColor', 'Rectangle1.Fill.Color', '#00000000'], ['SetColor', 'Rectangle1.Stroke.Color', '#00000000']]);
+    expect(new URLSearchParams(lineCalls(db, g2, overall)[0].slice(1)).get('Value')).toBe('#D8E1EF');
+    expect(lineCalls(db, g1, { ...overall, fields: ['TEAM 1.Text'] })).toEqual([]); // other titles have no line
+    const xml = `<vmix><inputs><input key="k-ov" number="3" type="GT" title="overall_results_animation.gtzip"><text index="0" name="COUNTRY1.Text">x</text></input>`
+      + `<input key="k-ov2" number="4" type="GT" title="overall_results_animation.gtzip 2"><text index="0" name="COUNTRY1.Text">x</text></input></inputs></vmix>`;
+    const calls: string[] = [];
+    const n = await pushLine(ctx, g1, 'overall_results_animation', async (url: string) => { calls.push(url); return { ok: true, status: 200, text: async () => (url.endsWith('/api/') ? xml : '') }; });
+    expect(n).toBe(4); // the title and its copy, fill and stroke
+    expect(calls.filter((u) => u.includes('Input=k-ov2')).length).toBe(2);
   });
 });

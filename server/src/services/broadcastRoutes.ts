@@ -80,7 +80,7 @@ export function registerBroadcastRoutes(app: FastifyInstance, ctx: AssetCtx) {
   // ---------- results ----------
   app.get<{ Params: { setId: string } }>('/api/results/set/:setId', async (req) => rs.listResults(db, req.params.setId));
   app.put<{ Params: { fleetId: string } }>('/api/results/:fleetId', async (req) => rs.saveResults(db, req.params.fleetId, z.object({
-    title: s(120), subtitle: s(120), vmixInput: s(120), races: z.number().int().min(1).max(rs.MAX_RACES),
+    title: s(120), subtitle: s(120), vmixInput: s(120), line: z.boolean(), races: z.number().int().min(1).max(rs.MAX_RACES),
     rows: z.array(z.object({ teamId: s(64), races: z.array(s(12)).max(rs.MAX_RACES).optional(), points: s(12).optional() })).max(32),
     order: z.array(s(64)).max(32),
   }).partial().parse(req.body)));
@@ -91,6 +91,11 @@ export function registerBroadcastRoutes(app: FastifyInstance, ctx: AssetCtx) {
     const b = z.object({ input: s(120) }).partial().parse(req.body ?? {});
     if (b.input !== undefined) rs.saveResults(db, req.params.fleetId, { vmixInput: b.input });
     return vx.pushResults(ctx, req.params.fleetId, rs.getResults(db, req.params.fleetId).vmixInput);
+  });
+  // the line between the top two and the bottom two (Rectangle1 of the overall title): straight to the group's input
+  app.post<{ Params: { fleetId: string } }>('/api/results/:fleetId/line', async (req) => {
+    const g = rs.getResults(db, req.params.fleetId);
+    return { line: g.line, sent: g.vmixInput ? await vx.pushLine(ctx, req.params.fleetId, g.vmixInput) : 0 };
   });
   app.get('/api/settings/vmix', async () => ({ apiUrl: vx.vmixUrl(db), default: vx.DEFAULT_VMIX_URL }));
   app.put('/api/settings/vmix', async (req) => vx.setVmixUrl(db, z.object({ apiUrl: s(200) }).parse(req.body).apiUrl));

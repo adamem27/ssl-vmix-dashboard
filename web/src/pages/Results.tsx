@@ -8,7 +8,7 @@ import { TeamProfileLink } from '../components/TeamProfileLink';
 import { useStage } from '../components/StagePicker';
 
 interface RRow { teamId: string; races: string[]; points: string; autoPoints: string; total: string }
-interface Group { fleetId: string; fleetName: string; setId: string; setName: string; title: string; subtitle: string; vmixInput: string; races: number; rows: RRow[]; updatedAt: string | null }
+interface Group { fleetId: string; fleetName: string; setId: string; setName: string; title: string; subtitle: string; vmixInput: string; line: boolean; races: number; rows: RRow[]; updatedAt: string | null }
 const MAX_RACES = 12;
 
 /** Overall results of every group (fleet) of a fleet set, for the results table graphic. */
@@ -81,6 +81,11 @@ function GroupCard({ g, teamById }: { g: Group; teamById: Map<string, Team> }) {
       else toast.ok(`Sent to vMix input ${r.number} “${r.input}” (${r.sent} fields)`);
     } catch (e) { toast.error(e); } finally { setSending(false); }
   };
+  // the line between the top two and the bottom two on the Provisional overall title (its Rectangle1)
+  const setLine = async (line: boolean) => {
+    await put({ line });
+    try { await api.post(`/api/results/${g.fleetId}/line`); } catch { /* vMix off: it goes with the next send */ }
+  };
   const setRace = (r: RRow, i: number, v: string) => { const races = [...r.races]; races[i] = v.trim(); void put({ rows: [{ teamId: r.teamId, races }] }); };
 
   return (
@@ -97,6 +102,8 @@ function GroupCard({ g, teamById }: { g: Group; teamById: Map<string, Team> }) {
         </div>
         <Button size="sm" onClick={sort} title="Order the teams by points, highest first">Sort by points</Button>
         <Button size="sm" variant="ghost" onClick={clear}>Clear</Button>
+        <label className="flex items-center gap-1.5 pb-1 text-xs text-ink-300" title="The line between the first two and the last two teams on the Provisional overall title (layer Rectangle1)">
+          <input type="checkbox" checked={g.line} onChange={(e) => void setLine(e.target.checked)} /> Line 2 | 2</label>
         <div className="flex items-end gap-1 border-l border-ink-800 pl-2">
           <label className="w-48"><span className="label">vMix input</span>
             <SaveInput value={g.vmixInput} onSave={(vmixInput) => put({ vmixInput })} label="vMix input" placeholder="name or number in vMix" maxLength={120} className="text-xs" /></label>
