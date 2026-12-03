@@ -539,7 +539,8 @@ describe('show control', () => {
     expect(v.overlays[1] ?? '').toBe('');
     // the AFTER / BREAK page: a key per ticker; the second ticker's key puts it on the scene the same way
     const page = show.pages().find((p) => p.name === 'C-E AFTER / BREAK')!;
-    expect(page.keys[2].map((x) => x?.action)).toEqual([1, 2, 3, 4, 5, 6, 7, 8].map((n) => `breakticker:${n}`));
+    // the last place: the Race Committee key over the DSK
+    expect(page.keys[2].map((x) => x?.action)).toEqual([...[1, 2, 3, 4, 5, 6, 7].map((n) => `breakticker:${n}`), 'show:racecommittee']);
     v.calls.length = 0;
     const second = show.tickers()[1];
     const nt = await show.run('breakticker:2');
@@ -640,9 +641,12 @@ describe('show control', () => {
     expect(show.pages().filter((p) => p.keys.flat().some((k) => k?.action === 'show:socials')).map((p) => p.name)).toEqual(['A BEFORE', 'C-E AFTER / BREAK']);
     expect(show.pages().some((p) => p.name === 'EXTRAS')).toBe(false);
     // each action on one key only (navigation and the bottom row aside), no anthem keys
-    const acts = show.pages().flatMap((p) => p.keys.slice(0, 3).flat()).filter((k) => k && !k.action.startsWith('nav:') && k.action !== 'next' && k.action !== 'lultswap' && k.action !== 'show:socials').map((k) => k!.action);
+    const acts = show.pages().flatMap((p) => p.keys.slice(0, 3).flat()).filter((k) => k && !k.action.startsWith('nav:') && k.action !== 'next' && k.action !== 'lultswap' && k.action !== 'show:socials' && k.action !== 'show:racecommittee').map((k) => k!.action);
     expect(acts.filter((a, i) => acts.indexOf(a) !== i)).toEqual([]);
     expect(acts.some((a) => a.startsWith('anthem'))).toBe(false);
+    // RACE COMMITTEE straight over the DSK on every page but TEAMS
+    for (const p of view.pages.filter((x) => !/^TEAMS\b/.test(x.name))) expect([p.name, (p.keys[p.dsk[0] - 1]?.[p.dsk[1]] as any)?.action]).toEqual([p.name, 'show:racecommittee']);
+    expect(show.pages().find((p) => p.name === 'TEAMS')!.keys.flat().some((k) => k?.action === 'show:racecommittee')).toBe(false);
   });
 
   it('L-BAR RANKING: its own key for ssl_bar_2, never in the break scene; team keys in the shirt colours', async () => {

@@ -92,6 +92,8 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'titles', label: 'Rolling titles', kind: 'bug', overlay: 8, inputs: ['Rolling_Titles'] },
   // the CB Vela film (BEFORE): from its start on overlay channel 7, again = out
   { id: 'cbvela', label: 'CB Vela', kind: 'bug', overlay: 7, inputs: ['CBVela'] },
+  // the Race Committee graphic (a video with alpha, its voice waves moving): on every page but TEAMS, over the DSK key
+  { id: 'racecommittee', label: 'Race Committee', kind: 'bug', overlay: 1, inputs: ['ssl_race_committee', 'race_committee', 'Race Committee'], aliases: ['race-committee_audio', 'race_committee_audio', 'RaceCommittee'] },
 ];
 /** Actions of keys taken off the decks: a key edit that set one is left out (the key keeps its built-in action). */
 const REMOVED_ACTIONS = new Set(['show:lcrinfo', 'panic']);
@@ -247,7 +249,16 @@ export const compareInput = (key: string) => `ssl_compare_${key}`;
 export const resultsInput = (key: string) => `ssl_results_${key}`;
 
 export function deckPages(cfg: ShowConfig, teams: PresetTeam[] = [], groups: PresetGroup[] = [], resultGroups: PresetGroup[] = groups): DeckPage[] {
-  return applyKeyEdits(cfg, defaultDeckPages(cfg, teams, groups, resultGroups).map((p) => (p.name === 'PEOPLE' ? keptPeople(p) : p)));
+  return applyKeyEdits(cfg, defaultDeckPages(cfg, teams, groups, resultGroups).map((p) => withRaceCommittee(p.name === 'PEOPLE' ? keptPeople(p) : p)));
+}
+export const RACE_COMMITTEE_KEY = 'show:racecommittee';
+/** The Race Committee key straight over the downstream key (DSK) on every page but TEAMS (TEAMS 2…). */
+function withRaceCommittee(p: DeckPage): DeckPage {
+  if (/^TEAMS\b/.test(p.name)) return p;
+  const dsk = p.name === 'PEOPLE' ? PEOPLE_DSK_AT : dskPlace((r, c) => !!p.keys[r]?.[c]);
+  if (!dsk || dsk[0] < 1) return p;
+  const [r, c] = [dsk[0] - 1, dsk[1]];
+  return { ...p, keys: p.keys.map((row, i) => (i === r ? row.map((key, j) => (j === c ? k(RACE_COMMITTEE_KEY, 'RACE\\nCOMMITTEE', 'bug') : key)) : row)) };
 }
 /**
  * The PEOPLE page as the producer set it up in Companion: its own keys win (dashboard keys show here as they are,
@@ -1119,7 +1130,7 @@ export class Show {
       return { out: g.id };
     }
     await this.fill(g, input);
-    if (id === 'cbvela') {
+    if (id === 'cbvela' || id === 'racecommittee') {
       // the film from its start each time
       const at = encodeURIComponent(input.key || input.number);
       await this.vmix(`?Function=Restart&Input=${at}`);
