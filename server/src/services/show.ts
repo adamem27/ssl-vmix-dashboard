@@ -93,7 +93,7 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   // the CB Vela film (BEFORE): from its start on overlay channel 7, again = out
   { id: 'cbvela', label: 'CB Vela', kind: 'bug', overlay: 7, inputs: ['CBVela'] },
   // the Race Committee graphic (a video with alpha, its voice waves moving): on every page but TEAMS, over the DSK key
-  { id: 'racecommittee', label: 'Race Committee', kind: 'bug', overlay: 1, inputs: ['ssl_race_committee', 'race_committee', 'Race Committee'], aliases: ['race-committee_audio', 'race_committee_audio', 'RaceCommittee'] },
+  { id: 'racecommittee', label: 'Race Committee', kind: 'bug', overlay: 1, inputs: ['ssl_race_committee', 'race_committee', 'Race Committee'], aliases: ['Race Committee audio 1920x1080 (alpha)', 'Race Committee audio 1920x1080 (alpha).mov', 'Race Committee audio', 'race-committee_audio', 'RaceCommittee'] },
 ];
 /** Actions of keys taken off the decks: a key edit that set one is left out (the key keeps its built-in action). */
 const REMOVED_ACTIONS = new Set(['show:lcrinfo', 'panic']);
