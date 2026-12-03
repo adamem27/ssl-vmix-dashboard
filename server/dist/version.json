@@ -1,8 +1,14 @@
 {
-  "version": "1.0.303",
-  "commit": "dd7e45b",
-  "date": "2026-12-03T18:29:36Z",
+  "version": "1.0.304",
+  "commit": "aa914fc",
+  "date": "2026-12-03T18:31:30Z",
   "changes": [
+    {
+      "version": "1.0.304",
+      "commit": "aa914fc",
+      "date": "2026-12-03T18:31:30Z",
+      "text": "Race Committee: the video's own file name finds its input too"
+    },
     {
       "version": "1.0.303",
       "commit": "dd7e45b",
@@ -476,12 +482,6 @@
       "commit": "809b4ca",
       "date": "2026-11-16T21:18:19Z",
       "text": "Draw: all groups stay aligned when they come in (alignment no longer measured on the narrow centre mid-animation)"
-    },
-    {
-      "version": "1.0.224",
-      "commit": "6a1bf6b",
-      "date": "2026-11-16T21:10:28Z",
-      "text": "Draw: flag name as far below the header as above the flag; all groups keep alignment while a row changes"
     }
   ]
 }
