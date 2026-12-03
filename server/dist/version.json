@@ -1,8 +1,14 @@
 {
-  "version": "1.0.301",
-  "commit": "f863512",
-  "date": "2026-12-02T20:14:39Z",
+  "version": "1.0.302",
+  "commit": "dcd9235",
+  "date": "2026-12-03T11:50:08Z",
   "changes": [
+    {
+      "version": "1.0.302",
+      "commit": "dcd9235",
+      "date": "2026-12-03T11:50:08Z",
+      "text": "Lower third tab: every team's sponsor logo centred by its own box, not by its weight"
+    },
     {
       "version": "1.0.301",
       "commit": "f863512",
@@ -476,12 +482,6 @@
       "commit": "c986c31",
       "date": "2026-11-16T20:58:01Z",
       "text": "Draw: every text on the screen in capitals"
-    },
-    {
-      "version": "1.0.222",
-      "commit": "f4ce6cb",
-      "date": "2026-11-16T20:46:13Z",
-      "text": "Draw: name above the waving flag, manual steps lock all but the next key, all groups aligned"
     }
   ]
 }
