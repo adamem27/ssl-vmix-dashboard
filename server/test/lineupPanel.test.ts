@@ -198,7 +198,7 @@ describe('line-up panel with team partners', () => {
     expect(light).toBeGreaterThan(1000);
   });
 
-  it('BRA: a logo with a heavier side centred on the lower third tab by its box, other teams by its weight', () => {
+  it('every team: a logo with a heavier side centred on the lower third tab by its box, not by its weight', () => {
     const { db, ctx } = setup();
     const a = createTeam(db, { name: 'Brazil', code: 'BRA' });
     // a solid block on the left and a thin line to the right (an icon and a wordmark)
@@ -213,6 +213,6 @@ describe('line-up panel with team partners', () => {
     const im2 = decode(fs.readFileSync(ltSponsorFor(ctx, listTeams(ctx).find((t) => t.code === 'OTH') as never)!));
     let y0 = im2.width, y1 = -1;
     for (let y = 0; y < im2.height; y++) for (let x = 0; x < im2.width; x++) { const q = (y * im2.width + x) * 4; if (im2.data[q + 3] === 255 && im2.data[q] < 100) { y0 = Math.min(y0, x); y1 = Math.max(y1, x); } }
-    expect((y0 + y1) / 2).toBeGreaterThan(TAG.width / 2 + 10);
+    expect(Math.abs((y0 + y1) / 2 - TAG.width / 2)).toBeLessThanOrEqual(2);
   });
 });

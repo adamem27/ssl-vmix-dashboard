@@ -73,10 +73,8 @@ const asIsFor = (code: string | undefined) => (code ? AS_IS_SPONSORS[code.trim()
  * white logos dark on the light lower third tab), and which logos each graphic takes. FRA: Sponsor logos 2 and 3 all
  * white on the line-up; Sponsor logo 1 in its original colours on the tab (team and sailor lower thirds).
  */
-export const SPONSOR_LOOK: Record<string, { lineup?: 'white'; lt?: 'original'; lineupSlots?: string[]; ltSlot?: string; ltBoxCentre?: boolean }> = {
+export const SPONSOR_LOOK: Record<string, { lineup?: 'white'; lt?: 'original'; lineupSlots?: string[]; ltSlot?: string; ltBoxCentre?: boolean }> /* ltBoxCentre: false centres a logo by its weight */ = {
   FRA: { lineup: 'white', lt: 'original', lineupSlots: ['sponsor_2', 'sponsor_3'], ltSlot: 'sponsor_1' },
-  // OCEAN PACT: centred on the tab by its own box, not by its weight
-  BRA: { ltBoxCentre: true },
 };
 const lookFor = (code: string | undefined) => (code ? SPONSOR_LOOK[code.trim().toUpperCase()] : undefined) ?? {};
 type LogoMode = 'auto' | 'asis' | 'white' | 'original';
@@ -333,7 +331,7 @@ function drawTag(c: Canvas, logo: Buffer | null, mode: LogoMode = 'auto', boxCen
   const st = inkStats(d, box);
   const s = areaScale(box, st.fill, TAG_AREA, TAG_MAX.w, TAG_MAX.h);
   const lw = Math.round(box.w * s), lh = Math.round(box.h * s);
-  // its visual centre on the tab's middle, inside the margins; a team's exception centres the logo's own box (BRA)
+  // the logo's own box on the tab's middle (every team); a team set to its weight: its visual centre, inside the margins
   const top = (h - TAG_MAX.h) / 2 + TAG_DOWN;
   const y = boxCentre ? (h - lh) / 2 + TAG_DOWN : Math.max(top, Math.min(top + TAG_MAX.h - lh, h / 2 + TAG_DOWN - lh * st.cy));
   const x = boxCentre ? (w - lw) / 2 : Math.max((w - TAG_MAX.w) / 2, Math.min((w + TAG_MAX.w) / 2 - lw, w / 2 - lw * st.cx));
@@ -370,7 +368,7 @@ export function ltSponsorFor(ctx: AssetCtx, team: { id?: string; code: string; a
   // the logo's own name in the file: vMix reloads a picture only when its path changes
   const n = logo && team ? (SPONSOR_SLOTS.find((x) => readAsset(ctx, team.assets[x])?.file === logo.file) ?? 'sponsor_1').replace('sponsor_', '') : '';
   const name = logo && team ? `${team.code.replace(/[^\w.-]+/g, '_')}_lt_sponsor${n === '1' ? '' : `_${n}`}` : 'lt_sponsor_none';
-  const boxCentre = !!lookFor(team?.code).ltBoxCentre;
+  const boxCentre = lookFor(team?.code).ltBoxCentre ?? true; // every team: the logo's own box on the tab's middle
   const hash = createHash('sha1').update(JSON.stringify([VERSION, logo && stamp(logo.file), tagMode, boxCentre])).digest('hex');
   return versioned(ctx, name, hash, () => drawTag(c, logo?.buf ?? null, tagMode, boxCentre));
 }
