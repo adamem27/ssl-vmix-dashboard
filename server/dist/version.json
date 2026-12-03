@@ -1,8 +1,14 @@
 {
-  "version": "1.0.302",
-  "commit": "dcd9235",
-  "date": "2026-12-03T11:50:08Z",
+  "version": "1.0.303",
+  "commit": "dd7e45b",
+  "date": "2026-12-03T18:29:36Z",
   "changes": [
+    {
+      "version": "1.0.303",
+      "commit": "dd7e45b",
+      "date": "2026-12-03T18:29:36Z",
+      "text": "Race Committee key over the DSK on every deck page but TEAMS (video from its start, again = out)"
+    },
     {
       "version": "1.0.302",
       "commit": "dcd9235",
@@ -476,12 +482,6 @@
       "commit": "6a1bf6b",
       "date": "2026-11-16T21:10:28Z",
       "text": "Draw: flag name as far below the header as above the flag; all groups keep alignment while a row changes"
-    },
-    {
-      "version": "1.0.223",
-      "commit": "c986c31",
-      "date": "2026-11-16T20:58:01Z",
-      "text": "Draw: every text on the screen in capitals"
     }
   ]
 }
