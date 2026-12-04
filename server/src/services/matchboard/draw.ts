@@ -15,7 +15,7 @@ export interface MbSlot { id: string; x: number; y: number; w: number; h: number
 export interface MbLayout { width: number; height: number; sections: MbSection[]; texts: MbText[]; groups: MbGroup[]; slots: MbSlot[] }
 
 export interface MbSlotState { teamId: string | null; text: string; highlight: boolean }
-export interface MbState { texts: Record<string, string>; slots: Record<string, MbSlotState>; highlightTemplateId: string | null }
+export interface MbState { texts: Record<string, string>; slots: Record<string, MbSlotState>; highlightTemplateId: string | null; /** the round racing now lit on the Final Series board (default on) */ roundLight?: boolean }
 
 /** Whatever the context can draw: an image, a canvas, an ImageBitmap. */
 export type Drawable = unknown;

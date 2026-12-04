@@ -68,7 +68,7 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
   useEffect(() => { try { localStorage.setItem('matchboard.tab', tab); } catch { /* ignore */ } }, [tab]);
 
   // debounced save of what changed
-  const pending = useRef<{ texts: Record<string, string>; slots: Record<string, MbSlotState>; highlightTemplateId?: string | null }>({ texts: {}, slots: {} });
+  const pending = useRef<{ texts: Record<string, string>; slots: Record<string, MbSlotState>; highlightTemplateId?: string | null; roundLight?: boolean }>({ texts: {}, slots: {} });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flush = async () => {
     const body = pending.current;
@@ -94,6 +94,7 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
     });
     queue();
   };
+  const setRoundLight = (on: boolean) => { setState((s) => ({ ...s, roundLight: on })); pending.current.roundLight = on; queue(); };
   const setTemplate = (id: string | null) => { setState((s) => ({ ...s, highlightTemplateId: id })); pending.current.highlightTemplateId = id; queue(); };
 
   // export status follows the server
@@ -195,6 +196,10 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
         <span className="min-w-0 truncate font-mono text-xs text-ink-500" title={view === 'final' ? status.finalFile : status.file}>
           {view === 'final' ? status.finalVmixPath ?? status.finalFile : status.vmixPath ?? status.file}
         </span>
+        {view === 'final' && (
+          <label className="flex items-center gap-1.5 text-xs text-ink-300" title="The column of the round racing now (the stage picked at the top) a little lighter on the Final Series board">
+            <input type="checkbox" checked={state.roundLight !== false} onChange={(e) => setRoundLight(e.target.checked)} /> Light the round racing now</label>
+        )}
         <span className="text-xs text-ink-500">Both boards are exported together from the same rows; the Final Series one has bigger boxes (vMix input ssl_matchboard_final).</span>
       </div>
       <Preview key={view} variant={view} layout={view === 'final' ? data.finalLayout : L} state={state} teamById={teamById} gen={gen} fonts={data.fonts} onPick={pick} />

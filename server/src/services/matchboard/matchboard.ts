@@ -62,7 +62,9 @@ export const statePatchSchema = z.object({
   texts: z.record(z.string(), z.string().max(160)).optional(),
   slots: z.record(z.string(), slotSchema).optional(),
   highlightTemplateId: z.string().max(64).nullable().optional(),
+  roundLight: z.boolean().optional(),
 });
+const ROUND_LIGHT = 'matchboard.roundLight';
 
 function teamIdByCode(db: DB) {
   const rows = db.prepare('SELECT id, code FROM teams').all() as { id: string; code: string }[];
@@ -92,7 +94,7 @@ export function getState(db: DB): MbState {
   for (const [id, t] of Object.entries(saved.texts ?? {})) if (id in texts) texts[id] = t;
   const templates = new Set(listTemplates(db).map((t) => t.id));
   const tpl = saved.highlightTemplateId !== undefined ? saved.highlightTemplateId : def.highlightTemplateId;
-  return { texts, slots, highlightTemplateId: tpl && templates.has(tpl) ? tpl : def.highlightTemplateId };
+  return { texts, slots, highlightTemplateId: tpl && templates.has(tpl) ? tpl : def.highlightTemplateId, roundLight: getSetting(db, ROUND_LIGHT) !== 'false' };
 }
 
 export function saveState(db: DB, patch: z.infer<typeof statePatchSchema>): MbState {
@@ -109,7 +111,10 @@ export function saveState(db: DB, patch: z.infer<typeof statePatchSchema>): MbSt
     cur.slots[id] = s;
   }
   if (p.highlightTemplateId !== undefined) cur.highlightTemplateId = p.highlightTemplateId;
-  setSetting(db, 'matchboard.state', JSON.stringify(cur));
+  // the round's light is a setting of its own: Reset leaves it as it is
+  if (p.roundLight !== undefined) { setSetting(db, ROUND_LIGHT, String(p.roundLight)); cur.roundLight = p.roundLight; }
+  const { roundLight: _rl, ...stored } = cur;
+  setSetting(db, 'matchboard.state', JSON.stringify(stored));
   return cur;
 }
 
@@ -304,7 +309,7 @@ export class MatchboardExporter {
     const cv = c.createCanvas(layout.width, layout.height);
     const g = cv.getContext('2d');
     drawMatchboard(g as any, {
-      layout, state, teams, currentSection: variant === 'final' ? currentSectionOf(db, layout) : null, background: await c.loadImage(fs.readFileSync(backgroundPath(variant))),
+      layout, state, teams, currentSection: variant === 'final' && getState(db).roundLight !== false ? currentSectionOf(db, layout) : null, background: await c.loadImage(fs.readFileSync(backgroundPath(variant))),
       highlight: tpl, strokeGradient: getStrokeGradient(db),
       toImage: (r) => { const o = c.createCanvas(r.width, r.height); const octx = o.getContext('2d'); const id = octx.createImageData(r.width, r.height); id.data.set(r.data); octx.putImageData(id, 0, 0); return o; },
       fonts: { sans: `"${FONT_SANS}"`, grotesk: `"${FONT_GROTESK}"` },

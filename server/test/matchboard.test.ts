@@ -127,6 +127,13 @@ describe('matchboard', () => {
     const lum = (p: PNG, x: number, y: number) => px(p, x, y).slice(0, 3).reduce((a, b) => a + b, 0);
     expect(lum(after, Math.round(r.x + 6), 600)).toBeGreaterThan(lum(before, Math.round(r.x + 6), 600) + 15);
     expect(lum(after, 435, 600)).toBe(lum(before, 435, 600)); // other rounds as they were
+    // switched off on the Matchboard tab: the board as before; Reset leaves the switch as it is
+    mb.saveState(db, { roundLight: false });
+    mb.resetState(db);
+    expect(mb.getState(db).roundLight).toBe(false);
+    await ex.render();
+    const off = PNG.sync.read(fs.readFileSync(ex.finalFile));
+    expect(lum(off, Math.round(r.x + 6), 600)).toBe(lum(before, Math.round(r.x + 6), 600));
   });
 
   it('accepts General Sans as OTF or as Fontshare’s uncompressed EOT', () => {
