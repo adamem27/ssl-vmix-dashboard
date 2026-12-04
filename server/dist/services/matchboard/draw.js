@@ -94,6 +94,43 @@ function drawText(ctx, text, x, baseline, size, weight, align, fonts) {
     let cx = align === 'left' ? x : align === 'right' ? x - total : x - total / 2;
     runs.forEach((r, i) => { ctx.font = r.f; ctx.fillText(r.t, cx, baseline); cx += widths[i]; });
 }
+/**
+ * The strip of a round's column: from its header plate down past its last box, wide enough for the 1st / 2nd tags on the
+ * right of the boxes (as far again on the left), inside the board's frame.
+ */
+export function sectionStrip(layout, sectionId) {
+    const slots = layout.groups.filter((g) => g.section === sectionId).flatMap((g) => g.slots).map((id) => layout.slots.find((s) => s.id === id)).filter((s) => !!s);
+    if (!slots.length)
+        return null;
+    const x0 = Math.min(...slots.map((s) => s.x)), x1 = Math.max(...slots.map((s) => s.x + s.w));
+    const y1 = Math.max(...slots.map((s) => s.y + s.h));
+    const pad = 38;
+    const left = Math.max(352, x0 - pad), right = Math.min(layout.width - 214, x1 + pad);
+    return { x: left, y: 160, w: right - left, h: Math.max(y1 + 8, 958) - 160, r: 14 };
+}
+/** The soft light over the round racing now: stronger at the top, fading down, with a fine white edge. */
+function drawCurrentStrip(ctx, layout, sectionId) {
+    const r = sectionStrip(layout, sectionId);
+    const c = ctx;
+    if (!r || typeof c.createLinearGradient !== 'function')
+        return;
+    c.save();
+    c.globalCompositeOperation = 'screen';
+    const grd = c.createLinearGradient(0, r.y, 0, r.y + r.h);
+    grd.addColorStop(0, 'rgba(255,255,255,0.20)');
+    grd.addColorStop(0.5, 'rgba(255,255,255,0.12)');
+    grd.addColorStop(1, 'rgba(255,255,255,0.08)');
+    roundRect(ctx, r.x, r.y, r.w, r.h, r.r);
+    c.fillStyle = grd;
+    c.fill();
+    c.restore();
+    ctx.save();
+    roundRect(ctx, r.x, r.y, r.w, r.h, r.r);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+}
 export function drawMatchboard(ctx, input) {
     const { layout, state, teams } = input;
     const fonts = input.fonts ?? { sans: '"General Sans"', grotesk: '"Space Grotesk"' };
@@ -103,6 +140,8 @@ export function drawMatchboard(ctx, input) {
     ctx.textBaseline = 'alphabetic';
     if (input.background)
         ctx.drawImage(input.background, 0, 0, layout.width, layout.height);
+    if (input.currentSection)
+        drawCurrentStrip(ctx, layout, input.currentSection);
     for (const s of layout.slots) {
         const st = state.slots[s.id] ?? { teamId: null, text: s.text, highlight: false };
         const teamId = resolved.get(s.id)?.teamId;
