@@ -1,8 +1,14 @@
 {
-  "version": "1.0.306",
-  "commit": "d34e93d",
-  "date": "2026-12-04T15:26:28Z",
+  "version": "1.0.307",
+  "commit": "303018f",
+  "date": "2026-12-04T15:33:25Z",
   "changes": [
+    {
+      "version": "1.0.307",
+      "commit": "303018f",
+      "date": "2026-12-04T15:33:25Z",
+      "text": "Matchboard tab: the round's light in the Final Series preview too, and which round is lit (or why none is)"
+    },
     {
       "version": "1.0.306",
       "commit": "d34e93d",
@@ -476,12 +482,6 @@
       "commit": "0d0fd9e",
       "date": "2026-11-16T22:45:31Z",
       "text": "1/32 Finals crews: the 13 teams new to the Final Series from the hotel list's 1/32 sheet, with position, shirt number, captain and best results from their squad sheets (applied once)"
-    },
-    {
-      "version": "1.0.227",
-      "commit": "7c034c4",
-      "date": "2026-11-16T22:05:51Z",
-      "text": "Draw: header picture keeps the TEAMS/GROUPS bars' margins from the top and sides, also when it grows for all groups"
     }
   ]
 }

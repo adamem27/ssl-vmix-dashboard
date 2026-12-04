@@ -537,7 +537,7 @@ export async function buildApp(deps) {
         return [...inStage(rows.filter((r) => r.code !== pngGen.NEUTRAL_CODE), (r) => r.code), ...rows.filter((r) => r.code === pngGen.NEUTRAL_CODE)];
     });
     // ---------- matchboard ----------
-    const mbState = async () => ({ layout: mb.loadLayout(), finalLayout: mb.loadLayout('final'), state: mb.getState(db), status: matchboard.status(), fonts: await matchboard.fonts() });
+    const mbState = async () => ({ layout: mb.loadLayout(), finalLayout: mb.loadLayout('final'), state: mb.getState(db), status: matchboard.status(), fonts: await matchboard.fonts(), round: mb.currentRound(db) });
     app.get('/api/matchboard', mbState);
     app.put('/api/matchboard', async (req) => {
         const state = mb.saveState(db, mb.statePatchSchema.parse(req.body));
