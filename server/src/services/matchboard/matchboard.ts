@@ -4,11 +4,14 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { DB, getSetting, nowIso, setSetting } from '../../db/db.js';
+import { activeEvent, DB, getSetting, nowIso, setSetting } from '../../db/db.js';
 import { badRequest } from '../errors.js';
 import { joinVmixPath } from '../paths.js';
 import { listAssets } from '../assets.js';
 import { getStrokeGradient, listGradients, listTemplates } from '../generator/generator.js';
+import { currentStage } from '../workbookSheets.js';
+import { stageGroups } from '../groups.js';
+import { sectionOfRound, stageRound } from './rounds.js';
 import { defaultSlotState, drawMatchboard, Drawable, MbLayout, MbState, MbTeam, resolveTeams } from './draw.js';
 export { resolveTeams, linkOf } from './draw.js';
 
@@ -42,6 +45,16 @@ export function loadLayout(variant: MbVariant = 'full'): MbLayout {
 }
 export const backgroundPath = (variant: MbVariant = 'full') => path.join(fixturesDir(), 'matchboard', FIXTURE[variant].background);
 export const groteskPath = () => path.join(fixturesDir(), 'fonts', 'SpaceGrotesk-Bold.ttf');
+
+/** The column of the round racing now: the stage picked at the top (its groups' names, else its own name). */
+export function currentSectionOf(db: DB, layout: MbLayout): string | null {
+  try {
+    const ev = activeEvent(db);
+    const stage = ev ? currentStage(db, ev.id) : null;
+    if (!stage) return null;
+    return sectionOfRound(layout, stageRound(stage.name, stageGroups(db, stage.id).map((x) => x.name)));
+  } catch { return null; }
+}
 
 // ---------- state ----------
 const slotSchema = z.object({ teamId: z.string().max(64).nullable(), text: z.string().max(40), highlight: z.boolean() });
@@ -291,7 +304,7 @@ export class MatchboardExporter {
     const cv = c.createCanvas(layout.width, layout.height);
     const g = cv.getContext('2d');
     drawMatchboard(g as any, {
-      layout, state, teams, background: await c.loadImage(fs.readFileSync(backgroundPath(variant))),
+      layout, state, teams, currentSection: variant === 'final' ? currentSectionOf(db, layout) : null, background: await c.loadImage(fs.readFileSync(backgroundPath(variant))),
       highlight: tpl, strokeGradient: getStrokeGradient(db),
       toImage: (r) => { const o = c.createCanvas(r.width, r.height); const octx = o.getContext('2d'); const id = octx.createImageData(r.width, r.height); id.data.set(r.data); octx.putImageData(id, 0, 0); return o; },
       fonts: { sans: `"${FONT_SANS}"`, grotesk: `"${FONT_GROTESK}"` },

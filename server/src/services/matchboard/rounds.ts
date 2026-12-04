@@ -67,3 +67,10 @@ export function starredBefore(all: Starred[], round: number | null): Starred[] {
 
 /** “QS H 1” — where a starred team finished. */
 export const starredWhere = (s: Starred) => `${s.box} ${s.place}`.trim();
+
+/** The section (column) of the board whose boxes are of this round; null when none is. */
+export function sectionOfRound(layout: { texts: { id: string; text: string }[]; groups: { section: string; labelId: string }[] }, round: number | null): string | null {
+  if (round === null) return null;
+  for (const g of layout.groups) if (roundOf(layout.texts.find((t) => t.id === g.labelId)?.text) === round) return g.section;
+  return null;
+}

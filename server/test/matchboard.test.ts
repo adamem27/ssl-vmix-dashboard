@@ -6,6 +6,9 @@ import { applyGoldCup2026 } from '../src/services/presets.js';
 import { applyTeamGraphics } from '../src/services/teamGraphics.js';
 import { seedGenerator, createTemplate, listTemplates } from '../src/services/generator/generator.js';
 import * as mb from '../src/services/matchboard/matchboard.js';
+import { sectionStrip } from '../src/services/matchboard/draw.js';
+import { createSet } from '../src/services/fleets.js';
+import { setCurrentStage } from '../src/services/workbookSheets.js';
 import { zipStore } from '../src/services/xlsx.js';
 
 function board() {
@@ -103,6 +106,27 @@ describe('matchboard', () => {
     expect([png.width, png.height]).toEqual([1920, 1080]);
     expect(px(png, 10, 10)[3]).toBe(0);
     expect(ex.status().finalFile).toBe(ex.finalFile);
+  });
+
+  it('lights the column of the round racing now on the Final Series board, wide enough for the 1st and 2nd tags', async () => {
+    const { db, ctx, eventId } = board();
+    const fin = mb.loadLayout('final');
+    const ex = new mb.MatchboardExporter(ctx);
+    await ex.render();
+    const before = PNG.sync.read(fs.readFileSync(ex.finalFile));
+    expect(mb.currentSectionOf(db, fin)).toBe(null);
+    const setId = createSet(db, eventId, '1/8 Finals', 0);
+    setCurrentStage(db, eventId, setId);
+    expect(mb.currentSectionOf(db, fin)).toBe('stage-1-8-finals');
+    const r = sectionStrip(fin, 'stage-1-8-finals')!;
+    const boxes = fin.slots.filter((x) => x.id.startsWith('ef-'));
+    expect(r.x + r.w).toBeGreaterThanOrEqual(Math.max(...boxes.map((x) => x.x + x.w)) + 34); // past the tags
+    expect(Math.min(...boxes.map((x) => x.x)) - r.x).toBeCloseTo(r.x + r.w - Math.max(...boxes.map((x) => x.x + x.w)), 0);
+    await ex.render();
+    const after = PNG.sync.read(fs.readFileSync(ex.finalFile));
+    const lum = (p: PNG, x: number, y: number) => px(p, x, y).slice(0, 3).reduce((a, b) => a + b, 0);
+    expect(lum(after, Math.round(r.x + 6), 600)).toBeGreaterThan(lum(before, Math.round(r.x + 6), 600) + 15);
+    expect(lum(after, 435, 600)).toBe(lum(before, 435, 600)); // other rounds as they were
   });
 
   it('accepts General Sans as OTF or as Fontshare’s uncompressed EOT', () => {

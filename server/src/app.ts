@@ -535,6 +535,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   app.post('/api/matchboard/reset', async () => { mb.resetState(db); matchboard.schedule(0); return mbState(); });
   app.post('/api/matchboard/export', async () => matchboard.render());
+  // a new stage (round) picked at the top: the Final Series board lights its column
+  app.addHook('onResponse', async (req) => { if (req.method === 'PUT' && /^\/api\/stage(\/group)?$/.test(req.url.split('?')[0])) matchboard.schedule(); });
   // ?variant=final: the Final Series only board
   app.get<{ Querystring: { variant?: string } }>('/api/matchboard/png', async (req, reply) => {
     const variant = mb.variantOf(req.query.variant);
