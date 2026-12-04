@@ -118,6 +118,7 @@ describe('matchboard', () => {
     const setId = createSet(db, eventId, '1/8 Finals', 0);
     setCurrentStage(db, eventId, setId);
     expect(mb.currentSectionOf(db, fin)).toBe('stage-1-8-finals');
+    expect(mb.currentRound(db)).toEqual({ stage: '1/8 Finals', section: 'stage-1-8-finals', title: '1/8 Finals' });
     const r = sectionStrip(fin, 'stage-1-8-finals')!;
     const boxes = fin.slots.filter((x) => x.id.startsWith('ef-'));
     expect(r.x + r.w).toBeGreaterThanOrEqual(Math.max(...boxes.map((x) => x.x + x.w)) + 34); // past the tags

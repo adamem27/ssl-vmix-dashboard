@@ -11,7 +11,7 @@ import { useStageTeams } from '../components/StagePicker';
 interface MbStatus { file: string; vmixPath: string | null; finalFile: string; finalVmixPath: string | null; exists: boolean; lastWriteAt: string | null; error: string | null }
 type View = 'full' | 'final';
 interface FontInfo { sans: { source: 'uploaded' | 'system' | 'missing'; weights: number[] }; grotesk: boolean }
-interface MbData { layout: MbLayout; finalLayout: MbLayout; state: MbState; status: MbStatus; fonts: FontInfo }
+interface MbData { layout: MbLayout; finalLayout: MbLayout; state: MbState; status: MbStatus; fonts: FontInfo; round: { stage: string | null; section: string | null; title: string | null } }
 interface GenTemplate { id: string; name: string; fileName: string; variant: number; width: number; height: number; [k: string]: unknown }
 interface GenData { templates: GenTemplate[]; teams: { teamId: string; gradients: Record<number, Gradient | null> }[]; strokeGradient: Gradient }
 
@@ -200,9 +200,12 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
           <label className="flex items-center gap-1.5 text-xs text-ink-300" title="The column of the round racing now (the stage picked at the top) a little lighter on the Final Series board">
             <input type="checkbox" checked={state.roundLight !== false} onChange={(e) => setRoundLight(e.target.checked)} /> Light the round racing now</label>
         )}
+        {view === 'final' && (data.round?.section
+          ? <span className="text-xs text-ink-400">Lit: <b className="text-ink-200">{data.round.title}</b> (stage {data.round.stage})</span>
+          : <span className="text-xs text-amber-300">{data.round?.stage ? `The stage “${data.round.stage}” matches no column of the board: nothing is lit.` : 'No stage picked at the top: nothing is lit.'}</span>)}
         <span className="text-xs text-ink-500">Both boards are exported together from the same rows; the Final Series one has bigger boxes (vMix input ssl_matchboard_final).</span>
       </div>
-      <Preview key={view} variant={view} layout={view === 'final' ? data.finalLayout : L} state={state} teamById={teamById} gen={gen} fonts={data.fonts} onPick={pick} />
+      <Preview key={view} currentSection={view === 'final' && state.roundLight !== false ? data.round?.section ?? null : null} variant={view} layout={view === 'final' ? data.finalLayout : L} state={state} teamById={teamById} gen={gen} fonts={data.fonts} onPick={pick} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex overflow-hidden rounded-md border border-ink-700 text-sm">
@@ -316,7 +319,8 @@ function SlotRow({ slot, value, teams, through, teamById, focus, canHighlight, o
   );
 }
 
-function Preview({ variant, layout, state, teamById, gen, fonts, onPick }: {
+function Preview({ currentSection, variant, layout, state, teamById, gen, fonts, onPick }: {
+  currentSection: string | null;
   variant: View; layout: MbLayout; state: MbState; teamById: Map<string, Team>; gen: GenData | null; fonts: FontInfo; onPick: (id: string) => void;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
@@ -365,7 +369,7 @@ function Preview({ variant, layout, state, teamById, gen, fonts, onPick }: {
       if (t) teams.set(id, { id, code: t.code, flag: flags.get(id) ?? null, gradient: tpl ? grads.get(id)?.[tpl.variant] ?? null : null });
     }
     drawMatchboard(ctx as any, {
-      layout, state, teams, background, highlight: tpl as any, strokeGradient: gen?.strokeGradient ?? null, pixelRatio: k, cache: cache.current,
+      layout, state, teams, background, highlight: tpl as any, strokeGradient: gen?.strokeGradient ?? null, pixelRatio: k, cache: cache.current, currentSection,
       toImage: (r: Raster) => { const o = document.createElement('canvas'); o.width = r.width; o.height = r.height; o.getContext('2d')!.putImageData(new ImageData(r.data, r.width, r.height), 0, 0); return o; },
     });
   });

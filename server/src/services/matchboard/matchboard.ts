@@ -48,12 +48,17 @@ export const groteskPath = () => path.join(fixturesDir(), 'fonts', 'SpaceGrotesk
 
 /** The column of the round racing now: the stage picked at the top (its groups' names, else its own name). */
 export function currentSectionOf(db: DB, layout: MbLayout): string | null {
+  return currentRound(db, layout).section;
+}
+/** The stage picked at the top, the column of its round and that column's title (for the Matchboard tab). */
+export function currentRound(db: DB, layout: MbLayout = loadLayout('final')): { stage: string | null; section: string | null; title: string | null } {
   try {
     const ev = activeEvent(db);
     const stage = ev ? currentStage(db, ev.id) : null;
-    if (!stage) return null;
-    return sectionOfRound(layout, stageRound(stage.name, stageGroups(db, stage.id).map((x) => x.name)));
-  } catch { return null; }
+    if (!stage) return { stage: null, section: null, title: null };
+    const section = sectionOfRound(layout, stageRound(stage.name, stageGroups(db, stage.id).map((x) => x.name)));
+    return { stage: stage.name, section, title: section ? layout.sections.find((x) => x.id === section)?.title ?? section : null };
+  } catch { return { stage: null, section: null, title: null }; }
 }
 
 // ---------- state ----------
