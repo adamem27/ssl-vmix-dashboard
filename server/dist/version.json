@@ -1,8 +1,14 @@
 {
-  "version": "1.0.305",
-  "commit": "76896cc",
-  "date": "2026-12-04T15:20:49Z",
+  "version": "1.0.306",
+  "commit": "d34e93d",
+  "date": "2026-12-04T15:26:28Z",
   "changes": [
+    {
+      "version": "1.0.306",
+      "commit": "d34e93d",
+      "date": "2026-12-04T15:26:28Z",
+      "text": "Matchboard: switch for the light on the round racing now (Final Series only view)"
+    },
     {
       "version": "1.0.305",
       "commit": "76896cc",
@@ -476,12 +482,6 @@
       "commit": "7c034c4",
       "date": "2026-11-16T22:05:51Z",
       "text": "Draw: header picture keeps the TEAMS/GROUPS bars' margins from the top and sides, also when it grows for all groups"
-    },
-    {
-      "version": "1.0.226",
-      "commit": "0414a8a",
-      "date": "2026-11-16T21:47:35Z",
-      "text": "Draw: the teams list fills the left strip to the bottom, teams spread evenly"
     }
   ]
 }
