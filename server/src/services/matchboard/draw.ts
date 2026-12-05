@@ -156,11 +156,15 @@ function drawText(ctx: Ctx2D, text: string, x: number, baseline: number, size: n
 export function sectionStrip(layout: MbLayout, sectionId: string) {
   const slots = layout.groups.filter((g) => g.section === sectionId).flatMap((g) => g.slots).map((id) => layout.slots.find((s) => s.id === id)).filter((s): s is MbSlot => !!s);
   if (!slots.length) return null;
+  // sizes from the Final Series board (rows of 16.9), scaled to this board's rows
+  const k = Math.max(...slots.map((s) => s.size)) / 16.9;
   const x0 = Math.min(...slots.map((s) => s.x)), x1 = Math.max(...slots.map((s) => s.x + s.w));
-  const y1 = Math.max(...slots.map((s) => s.y + s.h));
-  const pad = 38;
+  const y0 = Math.min(...slots.map((s) => s.y)), y1 = Math.max(...slots.map((s) => s.y + s.h));
+  const head = layout.texts.find((t) => t.section === sectionId && /-name$/.test(t.id));
+  const top = head ? head.baseline - 1.52 * head.size : y0 - 97 * k;
+  const pad = 38 * k;
   const left = Math.max(352, x0 - pad), right = Math.min(layout.width - 214, x1 + pad);
-  return { x: left, y: 160, w: right - left, h: Math.max(y1 + 8, 958) - 160, r: 14 };
+  return { x: left, y: top, w: right - left, h: y1 + 5 * k - top, r: 14 * k };
 }
 
 /** The soft light over the round racing now: stronger at the top, fading down, with a fine white edge. */

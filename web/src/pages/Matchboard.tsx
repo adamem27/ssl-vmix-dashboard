@@ -56,6 +56,8 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
   const toast = useToast();
   const { ask, dialog } = useConfirm();
   const [state, setState] = useState<MbState>(data.state);
+  // the round racing now (the stage picked at the top), kept fresh while the tab is open
+  const round = useQuery({ queryKey: ['matchboard-round'], queryFn: () => api.get<MbData['round']>('/api/matchboard/round'), refetchInterval: 5000 }).data ?? data.round;
   const [status, setStatus] = useState<MbStatus>(data.status);
   const [tab, setTab] = useState<Tab>(() => { try { return (localStorage.getItem('matchboard.tab') as Tab) || 'qualifying'; } catch { return 'qualifying'; } });
   const [focus, setFocus] = useState<string | null>(null);
@@ -196,16 +198,16 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
         <span className="min-w-0 truncate font-mono text-xs text-ink-500" title={view === 'final' ? status.finalFile : status.file}>
           {view === 'final' ? status.finalVmixPath ?? status.finalFile : status.vmixPath ?? status.file}
         </span>
-        {view === 'final' && (
-          <label className="flex items-center gap-1.5 text-xs text-ink-300" title="The column of the round racing now (the stage picked at the top) a little lighter on the Final Series board">
+        {(
+          <label className="flex items-center gap-1.5 text-xs text-ink-300" title="The column of the round racing now (the stage picked at the top) a little lighter on both boards">
             <input type="checkbox" checked={state.roundLight !== false} onChange={(e) => setRoundLight(e.target.checked)} /> Light the round racing now</label>
         )}
-        {view === 'final' && (data.round?.section
-          ? <span className="text-xs text-ink-400">Lit: <b className="text-ink-200">{data.round.title}</b> (stage {data.round.stage})</span>
-          : <span className="text-xs text-amber-300">{data.round?.stage ? `The stage “${data.round.stage}” matches no column of the board: nothing is lit.` : 'No stage picked at the top: nothing is lit.'}</span>)}
+        {round && (round.section
+          ? <span className="text-xs text-ink-400">Round: <b className="text-ink-200">{round.title}</b> (stage {round.stage})</span>
+          : <span className="text-xs text-amber-300">{round.stage ? `The stage “${round.stage}” matches no column of the board: nothing is lit.` : 'No stage picked at the top: nothing is lit.'}</span>)}
         <span className="text-xs text-ink-500">Both boards are exported together from the same rows; the Final Series one has bigger boxes (vMix input ssl_matchboard_final).</span>
       </div>
-      <Preview key={view} currentSection={view === 'final' && state.roundLight !== false ? data.round?.section ?? null : null} variant={view} layout={view === 'final' ? data.finalLayout : L} state={state} teamById={teamById} gen={gen} fonts={data.fonts} onPick={pick} />
+      <Preview key={view} currentSection={state.roundLight !== false ? round?.section ?? null : null} variant={view} layout={view === 'final' ? data.finalLayout : L} state={state} teamById={teamById} gen={gen} fonts={data.fonts} onPick={pick} />
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex overflow-hidden rounded-md border border-ink-700 text-sm">

@@ -314,7 +314,7 @@ export class MatchboardExporter {
     const cv = c.createCanvas(layout.width, layout.height);
     const g = cv.getContext('2d');
     drawMatchboard(g as any, {
-      layout, state, teams, currentSection: variant === 'final' && getState(db).roundLight !== false ? currentSectionOf(db, layout) : null, background: await c.loadImage(fs.readFileSync(backgroundPath(variant))),
+      layout, state, teams, currentSection: state.roundLight === true ? currentSectionOf(db, layout) : null, background: await c.loadImage(fs.readFileSync(backgroundPath(variant))),
       highlight: tpl, strokeGradient: getStrokeGradient(db),
       toImage: (r) => { const o = c.createCanvas(r.width, r.height); const octx = o.getContext('2d'); const id = octx.createImageData(r.width, r.height); id.data.set(r.data); octx.putImageData(id, 0, 0); return o; },
       fonts: { sans: `"${FONT_SANS}"`, grotesk: `"${FONT_GROTESK}"` },

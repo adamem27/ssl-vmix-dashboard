@@ -118,6 +118,11 @@ describe('matchboard', () => {
     const setId = createSet(db, eventId, '1/8 Finals', 0);
     setCurrentStage(db, eventId, setId);
     expect(mb.currentSectionOf(db, fin)).toBe('stage-1-8-finals');
+    // the whole board lights the same round in its own column
+    const fr = sectionStrip(mb.loadLayout(), 'stage-1-8-finals')!;
+    const efFull = mb.loadLayout().slots.filter((x) => x.id.startsWith('ef-'));
+    expect(fr.x).toBeLessThan(Math.min(...efFull.map((x) => x.x)));
+    expect(fr.x + fr.w).toBeGreaterThan(Math.max(...efFull.map((x) => x.x + x.w)) + 20);
     expect(mb.currentRound(db)).toEqual({ stage: '1/8 Finals', section: 'stage-1-8-finals', title: '1/8 Finals' });
     const r = sectionStrip(fin, 'stage-1-8-finals')!;
     const boxes = fin.slots.filter((x) => x.id.startsWith('ef-'));
