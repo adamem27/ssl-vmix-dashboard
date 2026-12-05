@@ -92,7 +92,7 @@ export function scheduleHighlightPath(ctx: AssetCtx) {
 }
 
 /** A race called off on the schedule board: a dark band behind the row (its HIGHLIGHT n layer), texts and flags faded. */
-export const SCHEDULE_CANCELLED = 'icons/schedule_cancelled.png';
+export const SCHEDULE_CANCELLED = 'icons/schedule_cancelled_grey.png';
 /** The colour the texts of a called-off row get (and white again when it is back). */
 export const CANCELLED_TEXT = '#7D8AA5';
 export const ROW_TEXT = '#FFFFFF';
@@ -101,7 +101,7 @@ function cancelledPng() {
   return encodePng(W, H, (x, y) => {
     const cx = x < R ? R : x >= W - R ? W - R - 1 : x, cy = y < R ? R : y >= H - R ? H - R - 1 : y;
     if ((x - cx) ** 2 + (y - cy) ** 2 > R * R) return [0, 0, 0, 0];
-    return [8, 22, 48, 120];
+    return [128, 130, 134, 120]; // neutral grey (a dark one reads navy on the blue board)
   });
 }
 export function scheduleCancelledPath(ctx: AssetCtx) {
