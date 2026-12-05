@@ -1,8 +1,14 @@
 {
-  "version": "1.0.308",
-  "commit": "79cc5e8",
-  "date": "2026-12-05T12:44:39Z",
+  "version": "1.0.309",
+  "commit": "a66cc0c",
+  "date": "2026-12-05T19:08:11Z",
   "changes": [
+    {
+      "version": "1.0.309",
+      "commit": "a66cc0c",
+      "date": "2026-12-05T19:08:11Z",
+      "text": "Day schedule: a race called off greyed out on the board (Off tick box on the right of its row)"
+    },
     {
       "version": "1.0.308",
       "commit": "79cc5e8",
@@ -476,12 +482,6 @@
       "commit": "a80130f",
       "date": "2026-11-17T19:39:10Z",
       "text": "Draw: show any group on its own in the centre (strips stay), in the DRAW tab and on Companion"
-    },
-    {
-      "version": "1.0.229",
-      "commit": "449802e",
-      "date": "2026-11-17T19:38:42Z",
-      "text": "TEAMS page: groups A and B on the top row, a free row, C and D on the third"
     }
   ]
 }

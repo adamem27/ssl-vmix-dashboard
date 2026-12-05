@@ -11,6 +11,8 @@ import { getScheduleOptions, getWeather, listSchedule } from './general.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng } from './png.js';
+import { createHash } from 'node:crypto';
+import { decode } from './logo.js';
 import { GRAPHIC_KINDS, imagePath, listGraphicSets, OFFICIAL_NAMES, OFFICIAL_ROLES } from './graphicSets.js';
 import { groupLabel } from './groupNames.js';
 import { loadLineup } from './lineups.js';
@@ -87,6 +89,56 @@ export function scheduleHighlightPath(ctx) {
         catch { /* read-only folder: the path is still sent */ }
     }
     return imagePath(ctx.db, ctx.assetsDir, SCHEDULE_HIGHLIGHT);
+}
+/** A race called off on the schedule board: a dark band behind the row (its HIGHLIGHT n layer), texts and flags faded. */
+export const SCHEDULE_CANCELLED = 'icons/schedule_cancelled.png';
+/** The colour the texts of a called-off row get (and white again when it is back). */
+export const CANCELLED_TEXT = '#7D8AA5';
+export const ROW_TEXT = '#FFFFFF';
+function cancelledPng() {
+    const W = 920, H = 58, R = 10;
+    return encodePng(W, H, (x, y) => {
+        const cx = x < R ? R : x >= W - R ? W - R - 1 : x, cy = y < R ? R : y >= H - R ? H - R - 1 : y;
+        if ((x - cx) ** 2 + (y - cy) ** 2 > R * R)
+            return [0, 0, 0, 0];
+        return [8, 22, 48, 120];
+    });
+}
+export function scheduleCancelledPath(ctx) {
+    if (ctx.assetsDir) {
+        const file = path.join(ctx.assetsDir, ...SCHEDULE_CANCELLED.split('/'));
+        try {
+            if (!fs.existsSync(file)) {
+                fs.mkdirSync(path.dirname(file), { recursive: true });
+                fs.writeFileSync(file, cancelledPng());
+            }
+        }
+        catch { /* read-only folder */ }
+    }
+    return imagePath(ctx.db, ctx.assetsDir, SCHEDULE_CANCELLED);
+}
+/** A flag faded for a called-off row (a third of its strength, half its colour), written once next to the others. */
+export function fadedFlagPath(ctx, file, fallback) {
+    if (!ctx.assetsDir || !file || !fs.existsSync(file))
+        return fallback;
+    try {
+        const buf = fs.readFileSync(file);
+        const rel = `schedule-faded/${path.basename(file).replace(/\.[^.]+$/, '')}_${createHash('sha1').update(buf).digest('hex').slice(0, 8)}.png`;
+        const out = path.join(ctx.assetsDir, ...rel.split('/'));
+        if (!fs.existsSync(out)) {
+            const im = decode(buf);
+            const png = encodePng(im.width, im.height, (x, y) => {
+                const o = (y * im.width + x) * 4, r = im.data[o], g = im.data[o + 1], b = im.data[o + 2], l = 0.3 * r + 0.59 * g + 0.11 * b;
+                return [Math.round((r + l) / 2), Math.round((g + l) / 2), Math.round((b + l) / 2), Math.round(im.data[o + 3] * 0.35)];
+            });
+            fs.mkdirSync(path.dirname(out), { recursive: true });
+            fs.writeFileSync(out, png);
+        }
+        return imagePath(ctx.db, ctx.assetsDir, rel);
+    }
+    catch {
+        return fallback;
+    }
 }
 /** The DOUBLE PTS label behind its text on the day-schedule board (DOUBLE PTS BG): a light pill with a soft border. */
 export const SCHEDULE_DOUBLE = 'icons/schedule_double_pts.png';
@@ -196,6 +248,7 @@ export function unknownFlagPath(ctx) {
 export function scheduleRows(ctx, eventId, today) {
     const fleets = scheduleFleets(ctx, eventId);
     const flagOf = (teamId) => { const a = listAssets(ctx, 'team', teamId); return img(a.flag_small) || img(a.flag_big); };
+    const fileOf = (teamId) => { const a = listAssets(ctx, 'team', teamId); return a.flag_small?.storedPath || a.flag_big?.storedPath || ''; };
     return listSchedule(ctx.db, eventId, today).map((s) => {
         // the Qualification Race as written, like Group H (not in capitals)
         const label = isQualificationRace(s.fleet) ? 'Qualification Race' : groupLabel(s.fleet);
@@ -208,7 +261,8 @@ export function scheduleRows(ctx, eventId, today) {
         const f = same.find((x) => x.filled > 0) ?? same[0];
         const race = (s.race ?? '').trim();
         // no group of that name yet: four places with no team
-        return { id: s.id, time: s.time ?? '', race: /^\d+$/.test(race) ? `RACE ${race}` : up(race), group: label, flags: (f ? f.positions : [null, null, null, null]).map((x) => (x ? flagOf(x) : null)) };
+        return { id: s.id, time: s.time ?? '', race: /^\d+$/.test(race) ? `RACE ${race}` : up(race), group: label, flags: (f ? f.positions : [null, null, null, null]).map((x) => (x ? flagOf(x) : null)),
+            flagFiles: (f ? f.positions : [null, null, null, null]).map((x) => (x ? fileOf(x) : '')) };
     });
 }
 /** What a graphic's title gets when its key brings it in; null when General graphics has nothing for it. */
@@ -228,6 +282,7 @@ export function showDataFields(ctx, graphicId, o) {
         const time = !board || opt.showTime;
         const next = board ? rows.findIndex((r) => r.id === opt.next[today]) : -1;
         const hl = next >= 0 ? scheduleHighlightPath(ctx) : '';
+        const called = new Set(board ? opt.cancelled : []);
         for (let i = 0; i < Math.max(rows.length, 6); i++) { // rows the title lacks are simply not there
             const r = rows[i];
             const on = (v) => (time ? v : ''), off = (v) => (time ? '' : v);
@@ -239,7 +294,14 @@ export function showDataFields(ctx, graphicId, o) {
             if (i < SCHEDULE_GROUP_LAYERS.length)
                 f.set(`${SCHEDULE_GROUP_LAYERS[i]}.Text`, on(r?.group ?? ''));
             // a place of the group with no team yet (null), or a group not set up yet: the neutral “?” flag
-            const flag = (j) => { const v = r ? r.flags[j] : ''; return v === null ? unknownFlagPath(ctx) : v ?? ''; };
+            const off0 = !!r && called.has(r.id);
+            const flag = (j) => {
+                const v = r ? r.flags[j] : '';
+                const p = v === null ? unknownFlagPath(ctx) : v ?? '';
+                if (!off0 || !p)
+                    return p;
+                return fadedFlagPath(ctx, v === null ? path.join(ctx.assetsDir ?? '', ...UNKNOWN_FLAG.split('/')) : r.flagFiles[j], p);
+            };
             for (let j = 0; j < 4; j++)
                 f.set(`FLAG ${i * 4 + j + 1}.Source`, on(flag(j)));
             if (board) {
@@ -248,7 +310,11 @@ export function showDataFields(ctx, graphicId, o) {
                 f.set(`GROUP ${i + 1} C.Text`, off(r?.group ?? ''));
                 for (let j = 0; j < 4; j++)
                     f.set(`FLAG ${i * 4 + j + 1} C.Source`, off(flag(j)));
-                f.set(`HIGHLIGHT ${i + 1}.Source`, i === next ? hl : '');
+                // a race called off: the dark band instead of the next one's, its texts faded (Show sends .Colour as SetTextColour)
+                f.set(`HIGHLIGHT ${i + 1}.Source`, off0 ? scheduleCancelledPath(ctx) : i === next ? hl : '');
+                const ink = off0 ? CANCELLED_TEXT : ROW_TEXT;
+                for (const n of [`POSITION ${i + 1}`, `RACE ${i + 1}`, `TIME ${i + 1}`, `GROUP ${i + 1}`, `POSITION ${i + 1} C`, `RACE ${i + 1} C`, `GROUP ${i + 1} C`, ...(i < SCHEDULE_GROUP_LAYERS.length ? [SCHEDULE_GROUP_LAYERS[i]] : [])])
+                    f.set(`${n}.Colour`, ink);
             }
         }
     };

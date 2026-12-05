@@ -39,14 +39,16 @@ export function getScheduleOptions(db) {
     try {
         const o = JSON.parse(getSetting(db, 'schedule.options') || '{}');
         const obj = (v) => (v && typeof v === 'object' ? v : {});
-        return { showTime: o.showTime !== false, next: obj(o.next), double: obj(o.double) };
+        return { showTime: o.showTime !== false, next: obj(o.next), double: obj(o.double), cancelled: Array.isArray(o.cancelled) ? o.cancelled.filter((x) => typeof x === 'string') : [] };
     }
     catch {
-        return { showTime: true, next: {}, double: {} };
+        return { showTime: true, next: {}, double: {}, cancelled: [] };
     }
 }
 export function setScheduleOptions(db, patch) {
     const o = getScheduleOptions(db);
+    if (patch.cancel)
+        o.cancelled = patch.cancelled === false ? o.cancelled.filter((x) => x !== patch.cancel) : [...new Set([...o.cancelled, patch.cancel])];
     if (patch.showTime !== undefined)
         o.showTime = patch.showTime;
     if (patch.date !== undefined && patch.next !== undefined) {

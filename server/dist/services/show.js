@@ -739,7 +739,30 @@ export class Show {
             n += await this.setOne(c, fields, c.fields.length ? c.fields : input.fields);
         return n;
     }
+    /** what text colour each title's field has had (SetTextColour), so a sync sends it only when it changes */
+    colourSent = new Map();
     async setOne(input, fields, names) {
+        // NAME.Colour: the text colour of NAME.Text (a race called off on the schedule), only for titles that have that text
+        const colours = [...fields].filter(([k]) => k.endsWith('.Colour'));
+        if (colours.length) {
+            fields = new Map([...fields].filter(([k]) => !k.endsWith('.Colour')));
+            const has = new Set(names.map((n) => n.toLowerCase()));
+            const id0 = encodeURIComponent(input.key || input.number);
+            for (const [k, v] of colours) {
+                const text = `${k.slice(0, -'.Colour'.length)}.Text`;
+                if (!has.has(text.toLowerCase()))
+                    continue;
+                const ck = `${input.key || input.number}|${text}`, was = this.colourSent.get(ck);
+                if (was && was.v === v && Date.now() - was.at < 600_000)
+                    continue;
+                // a vMix that refuses the colour leaves the row as it was: the band and the faded flags still show it
+                try {
+                    await this.vmix(`?Function=SetTextColour&Input=${id0}&SelectedName=${encodeURIComponent(text)}&Value=${encodeURIComponent(v)}`);
+                }
+                catch { /* older vMix */ }
+                this.colourSent.set(ck, { v, at: Date.now() });
+            }
+        }
         fields = withOverrides(this.ctx, input, fields); // the Graphics editor's edits win
         const match = titleFieldMatcher(names);
         const done = new Set();
