@@ -274,8 +274,8 @@ export function showDataFields(ctx: AssetCtx, graphicId: string, o: ShowDataOpts
         f.set(`RACE ${i + 1} C.Text`, off(r?.race ?? ''));
         f.set(`GROUP ${i + 1} C.Text`, off(r?.group ?? ''));
         for (let j = 0; j < 4; j++) f.set(`FLAG ${i * 4 + j + 1} C.Source`, off(flag(j)));
-        // a race called off: the dark band instead of the next one's, its texts faded (Show sends .Colour as SetTextColour)
-        f.set(`HIGHLIGHT ${i + 1}.Source`, off0 ? scheduleCancelledPath(ctx) : i === next ? hl : '');
+        // a race called off: no band (not even the next one's), its texts and flags faded (Show sends .Colour as SetTextColour)
+        f.set(`HIGHLIGHT ${i + 1}.Source`, !off0 && i === next ? hl : '');
         const ink = off0 ? CANCELLED_TEXT : ROW_TEXT;
         for (const n of [`POSITION ${i + 1}`, `RACE ${i + 1}`, `TIME ${i + 1}`, `GROUP ${i + 1}`, `POSITION ${i + 1} C`, `RACE ${i + 1} C`, `GROUP ${i + 1} C`, ...(i < SCHEDULE_GROUP_LAYERS.length ? [SCHEDULE_GROUP_LAYERS[i]] : [])]) f.set(`${n}.Colour`, ink);
       }
