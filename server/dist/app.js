@@ -539,6 +539,8 @@ export async function buildApp(deps) {
     // ---------- matchboard ----------
     const mbState = async () => ({ layout: mb.loadLayout(), finalLayout: mb.loadLayout('final'), state: mb.getState(db), status: matchboard.status(), fonts: await matchboard.fonts(), round: mb.currentRound(db) });
     app.get('/api/matchboard', mbState);
+    // the round lit on the boards (the stage picked at the top), for the tab's preview
+    app.get('/api/matchboard/round', async () => mb.currentRound(db));
     app.put('/api/matchboard', async (req) => {
         const state = mb.saveState(db, mb.statePatchSchema.parse(req.body));
         matchboard.schedule();
