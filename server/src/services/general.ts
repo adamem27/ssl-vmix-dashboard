@@ -37,16 +37,17 @@ export function listSchedule(db: DB, eventId: string, date?: string) {
 }
 
 /** Day-schedule board options: TIME on or off, the row marked as the next race and the DOUBLE PTS label (both per day). */
-export interface ScheduleOptions { showTime: boolean; next: Record<string, string>; double: Record<string, boolean> }
+export interface ScheduleOptions { showTime: boolean; next: Record<string, string>; double: Record<string, boolean>; /** rows of races called off: greyed out on the board */ cancelled: string[] }
 export function getScheduleOptions(db: DB): ScheduleOptions {
   try {
     const o = JSON.parse(getSetting(db, 'schedule.options') || '{}');
     const obj = (v: unknown) => (v && typeof v === 'object' ? v : {});
-    return { showTime: o.showTime !== false, next: obj(o.next) as Record<string, string>, double: obj(o.double) as Record<string, boolean> };
-  } catch { return { showTime: true, next: {}, double: {} }; }
+    return { showTime: o.showTime !== false, next: obj(o.next) as Record<string, string>, double: obj(o.double) as Record<string, boolean>, cancelled: Array.isArray(o.cancelled) ? o.cancelled.filter((x: unknown) => typeof x === 'string') : [] };
+  } catch { return { showTime: true, next: {}, double: {}, cancelled: [] }; }
 }
-export function setScheduleOptions(db: DB, patch: { showTime?: boolean; date?: string; next?: string | null; double?: boolean }) {
+export function setScheduleOptions(db: DB, patch: { showTime?: boolean; date?: string; next?: string | null; double?: boolean; cancel?: string; cancelled?: boolean }) {
   const o = getScheduleOptions(db);
+  if (patch.cancel) o.cancelled = patch.cancelled === false ? o.cancelled.filter((x) => x !== patch.cancel) : [...new Set([...o.cancelled, patch.cancel])];
   if (patch.showTime !== undefined) o.showTime = patch.showTime;
   if (patch.date !== undefined && patch.next !== undefined) {
     assertDate(patch.date);

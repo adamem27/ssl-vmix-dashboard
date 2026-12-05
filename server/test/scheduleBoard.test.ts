@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { setup } from './helpers.js';
 import { activeEvent } from '../src/db/db.js';
 import { createScheduleItem, getScheduleOptions, setScheduleOptions } from '../src/services/general.js';
-import { scheduleDoublePath, scheduleHighlightPath, showDataFields, unknownFlagPath } from '../src/services/showData.js';
+import { CANCELLED_TEXT, ROW_TEXT, scheduleCancelledPath, scheduleDoublePath, scheduleHighlightPath, showDataFields, unknownFlagPath } from '../src/services/showData.js';
 import { createFleet, createSet, placeTeam } from '../src/services/fleets.js';
 import { createTeam } from '../src/services/teams.js';
 import { saveUpload } from '../src/services/assets.js';
@@ -121,6 +121,21 @@ describe('day schedule board', () => {
     expect(getScheduleOptions(s.db).next).toEqual({ [day]: ids[1] });
     setScheduleOptions(s.db, { date: day, next: null });
     expect(fields().get('HIGHLIGHT 2.Source')).toBe('');
+  });
+
+  it('greys out a race called off: a dark band, faded texts, faded flags; back to white when ticked off', () => {
+    const { s, ids, fields } = board();
+    setScheduleOptions(s.db, { date: day, next: ids[0] });
+    setScheduleOptions(s.db, { cancel: ids[0], cancelled: true });
+    let f = fields();
+    expect(f.get('HIGHLIGHT 1.Source')).toBe(scheduleCancelledPath(s.ctx)); // called off wins over next
+    expect(f.get('RACE 1.Colour')).toBe(CANCELLED_TEXT);
+    expect(f.get('RACE 2.Colour')).toBe(ROW_TEXT);
+    expect(f.get('FLAG 1.Source')).toMatch(/schedule-faded/);
+    setScheduleOptions(s.db, { cancel: ids[0], cancelled: false });
+    f = fields();
+    expect([f.get('RACE 1.Colour'), f.get('HIGHLIGHT 1.Source')]).toEqual([ROW_TEXT, scheduleHighlightPath(s.ctx)]);
+    expect(getScheduleOptions(s.db).cancelled).toEqual([]);
   });
 });
 
