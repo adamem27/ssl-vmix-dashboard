@@ -1,8 +1,14 @@
 {
-  "version": "1.0.314",
-  "commit": "5890ccc",
-  "date": "2026-12-06T19:24:10Z",
+  "version": "1.0.315",
+  "commit": "68f4e18",
+  "date": "2026-12-06T20:08:02Z",
   "changes": [
+    {
+      "version": "1.0.315",
+      "commit": "68f4e18",
+      "date": "2026-12-06T20:08:02Z",
+      "text": "TRACKING: keep a tracking title on air current even with the module switch OFF (#35)"
+    },
     {
       "version": "1.0.314",
       "commit": "5890ccc",
@@ -476,12 +482,6 @@
       "commit": "cf3236c",
       "date": "2026-11-19T12:13:14Z",
       "text": "Team partners on the line-up panel and the sponsor tab on the sailor lower third"
-    },
-    {
-      "version": "1.0.235",
-      "commit": "edd5ea3",
-      "date": "2026-11-19T03:08:21Z",
-      "text": "Stream Deck keys of the 1/32 Finals teams in their shirt colours (COL, UKR, POR, KOR, GRE, TAH, LTU, SEY, EST, MAS, MYA, OMA, SGP)"
     }
   ]
 }

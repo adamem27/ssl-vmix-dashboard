@@ -501,6 +501,13 @@ export class Show {
      * The tracking engine's once-a-second write: the fields into the title (and its copies), diff only.
      * A title missing in vMix is no error (0 fields): not every show loads every tracking graphic.
      */
+    /** Is any ssl_trk_* title on an overlay now? (then TRACKING GFX keeps it current even when its ON switch is off) */
+    async trackingOnAir() {
+        const { inputs, overlays } = await this.snapshot();
+        const on = new Set(Object.values(overlays).filter(Boolean));
+        return this.graphics().some((g) => { if (!g.id.startsWith('trk_'))
+            return false; const i = this.resolve(g, inputs); return !!i && on.has(i.number); });
+    }
     async pushTracking(id, fields) {
         const g = this.graphic(id);
         const { inputs } = await this.snapshot();

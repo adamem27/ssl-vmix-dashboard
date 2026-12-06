@@ -155,7 +155,8 @@ export class TrackingEngine {
             return;
         const loop = async () => {
             // ON: read and write to vMix. OFF: read only while the TRACKING GFX tab is open (its preview), write nothing
-            const enabled = this.config.enabled;
+            // a tracking title on air (brought in from Show control or the Stream Deck) is kept current even with the switch OFF
+            const enabled = this.config.enabled || (await this.show.trackingOnAir?.().catch(() => false)) === true;
             if (enabled || Date.now() - this.viewedAt < 10_000)
                 await this.tick({ push: enabled }).catch((e) => { this.lastPush.error = String(e?.message ?? e); });
             // next run on the next whole second (+30 ms), so clocks on air change in step with the wall clock
