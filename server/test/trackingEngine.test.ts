@@ -116,4 +116,17 @@ describe('TRACKING GFX engine', () => {
     expect(await show.run('show:trk_points')).toMatchObject({ out: 'trk_points' });
     expect(calls.some((c) => c.includes('TitleBeginAnimation&Input=k1&Value=Page2'))).toBe(true);
   });
+  it('an overtake on the leaderboard on air: the rows swap with the pair\'s storyboard, the new boats written while the old are out', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const xml = '<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip"><text index="0" name="CODE 1.Text"></text><text index="1" name="CODE 2.Text"></text><text index="2" name="SWAP.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>';
+    const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    show.swapAtMs = 10;
+    expect(await show.trackingSwap([2, 3], new Map([['CODE 2.Text', 'IND'], ['CODE 3.Text', 'BRN']]))).toBe(true);
+    expect(calls.some((c) => c.includes('TitleBeginAnimation&Input=k1&Value=Page4'))).toBe(true);
+    expect(calls.findIndex((c) => c.includes('Value=Page4'))).toBeLessThan(calls.findIndex((c) => c.includes('SelectedName=CODE 2.Text&Value=IND')));
+    expect(await show.trackingSwap([1, 2, 3], new Map())).toBe(true);
+    expect(calls.some((c) => c.includes('Value=Page6'))).toBe(true);
+  });
 });

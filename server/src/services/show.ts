@@ -1274,6 +1274,28 @@ export class Show {
     this.trkPoints.rollUntil = Date.now() + 200;
   }
 
+  /** when, after its swap storyboard starts, the leaderboard's rows get their new boats (the old ones are out) */
+  swapAtMs = 300;
+  /**
+   * Places changed on the leaderboard on air: its rows swap with an animation instead of a cut. The title's
+   * Page3–Page5 swap rows 1–2, 2–3, 3–4 (the boat that moved up comes in from below, the other from above),
+   * Page6 turns every row; Page7–Page10 are the same with the points bar out. The new boats are written while
+   * the old ones are out. false: not on air, or an older title without the swaps (field SWAP): push as usual.
+   */
+  async trackingSwap(moved: number[], fields: Map<string, string>) {
+    const g = this.graphic('trk_leader');
+    const snap = await this.snapshot();
+    const input = this.resolve(g, snap.inputs);
+    const rows = moved.filter((k) => k >= 1 && k <= 4);
+    if (!input || snap.overlays[g.overlay] !== input.number || !rows.length || !input.fields.some((f) => f.toLowerCase() === 'swap.text')) return false;
+    const pair = rows.length === 2 && rows[1] === rows[0] + 1 ? rows[0] : 0;
+    const page = (pair ? 2 + pair : 6) + (this.trkPoints.shown ? 4 : 0);
+    await this.vmix(`?Function=TitleBeginAnimation&Input=${encodeURIComponent(input.key || input.number)}&Value=Page${page}`);
+    await this.wait(this.swapAtMs);
+    await this.pushTracking('trk_leader', fields);
+    return true;
+  }
+
   /** the BOARD + POINTS key lit: its own title on air, or the leaderboard with its points bar out */
   private trkPointsOn(isOn: (id: string) => boolean) { return isOn('trk_points') || (isOn('trk_leader') && this.trkPoints.shown); }
 

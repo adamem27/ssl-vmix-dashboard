@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { alongCourse, BoardRow, BoardSmoother, legAxes, reorderByCourse } from '../src/services/tracking/calc.js';
+import { destination } from '../src/services/tracking/geo.js';
+import { rankAfter, rankBefore } from '../src/services/tracking/fields.js';
+import { syntheticRace } from '../src/services/tracking/synthetic.js';
+import { ReplayClock, simSource } from '../src/services/tracking/source.js';
+import { TrackingFeed } from '../src/services/tracking/feed.js';
+
+const START = { lat: -22.92, lng: -43.16 };
+const M1 = destination(START, 0, 1000); // a 1 km beat to the north
+const M2 = destination(M1, 180, 1000); // and back
+
+const row = (id: string, distance: number, o: Partial<BoardRow> = {}): BoardRow => ({
+  actorId: id, nationality: id, name: id, startNumber: id, position: 0, distance, gapMeters: 0, apiGap: null, speedKn: 0,
+  finished: false, finishTime: '', raceTimeS: null, gapToWinnerS: null, secondsSinceData: 0, stale: false, ...o,
+});
+
+describe('distance along the course, the sailing way', () => {
+  const legs = legAxes([START, M1, M2])!;
+  it('counts progress on the leg axis: a boat out on a layline is level with one on the rhumb line', () => {
+    const onLine = destination(START, 0, 400);
+    const outLeft = destination(onLine, 270, 300); // 300 m to the side, same height up the beat
+    expect(alongCourse(legs, 1, onLine)).toBeCloseTo(400, 0);
+    expect(alongCourse(legs, 1, outLeft)).toBeCloseTo(400, 0);
+    // a straight line to the mark would have put it 400 m further back than it is (√(600²+300²) vs 600)
+  });
+  it('adds the legs done, and stops at the mark when a boat has overstood it', () => {
+    expect(alongCourse(legs, 2, destination(M1, 180, 250))).toBeCloseTo(1250, 0);
+    expect(alongCourse(legs, 1, destination(M1, 0, 80))).toBeCloseTo(1000, 0);
+    expect(alongCourse(legs, 3, START)).toBeCloseTo(2000, 0); // finished: the whole course
+  });
+  it('orders and spaces the boats still racing by it, finished boats first', () => {
+    const rows = [row('A', 0, { position: 1 }), row('B', 0, { position: 2 }), row('C', 0, { position: 3, finished: true, finishTime: '2026-12-07T15:00:00Z' })];
+    const out = reorderByCourse(rows, new Map([['A', 900], ['B', 1250]]));
+    expect(out.map((r) => r.actorId)).toEqual(['C', 'B', 'A']);
+    expect(out.map((r) => r.position)).toEqual([1, 2, 3]);
+    expect(out[2].gapMeters).toBeCloseTo(350, 0);
+  });
+  it('puts a boat with no position after the measured ones, never comparing its GeoRacing distance', () => {
+    // D has no position: its GeoRacing distance (metres sailed, 5000) must not put it first
+    const rows = [row('D', 5000, { position: 1, stale: true, apiGap: 40 }), row('A', 0, { position: 2 }), row('B', 0, { position: 3 })];
+    const out = reorderByCourse(rows, new Map([['A', 900], ['B', 1250]]));
+    expect(out.map((r) => r.actorId)).toEqual(['B', 'A', 'D']);
+    expect(out[2].gapMeters).toBe(40);
+  });
+});
+
+describe('the board on air', () => {
+  it('refreshes the distances every 2 s and swaps places only when the change has held', () => {
+    const sm = new BoardSmoother(2000, 2000);
+    const AB = (a: number, b: number) => [row('A', a), row('B', b)].sort((x, y) => y.distance - x.distance).map((r, i) => ({ ...r, position: i + 1, gapMeters: 0 }));
+    expect(sm.update(AB(500, 480), 0, 'r').rows.map((r) => r.actorId)).toEqual(['A', 'B']);
+    expect(sm.update(AB(510, 490), 1000, 'r').rows[1].distance).toBe(480); // 1 s later: unchanged
+    // B passes A at 2 s: not shown yet, A still first, B shows no gap
+    let u = sm.update(AB(520, 530), 2000, 'r');
+    expect(u.rows.map((r) => r.actorId)).toEqual(['A', 'B']);
+    expect(u.rows[1].gapMeters).toBe(0);
+    // A back in front at 4 s: nothing ever jumped
+    u = sm.update(AB(560, 550), 4000, 'r');
+    expect(u.moved).toEqual([]);
+    // B passes again and stays ahead for 2 s: the swap shows, places 1 and 2 moved
+    sm.update(AB(600, 610), 6000, 'r');
+    u = sm.update(AB(640, 655), 8000, 'r');
+    expect(u.rows.map((r) => r.actorId)).toEqual(['B', 'A']);
+    expect(u.moved).toEqual([1, 2]);
+  });
+  it('shows a finish at once', () => {
+    const sm = new BoardSmoother();
+    sm.update([row('A', 900, { position: 1 }), row('B', 890, { position: 2 })], 0, 'r');
+    const u = sm.update([row('B', 1000, { position: 1, finished: true, finishTime: 'x' }), row('A', 990, { position: 2 })], 2000, 'r');
+    expect(u.rows[0].actorId).toBe('B');
+  });
+});
+
+describe('the ranking after the code', () => {
+  it('sits one space after the code, however wide the code is', () => {
+    const n = (s: string) => s.length - s.trimStart().length;
+    expect(rankAfter('IND', '8')).toMatch(/^ +\[8\]$/);
+    expect(n(rankAfter('OMN', '50'))).toBeGreaterThan(n(rankAfter('IND', '8')));
+    // IND is 43 px wide at 24 px bold: about 15 spaces of 2.9 px, then the tag
+    expect(n(rankAfter('IND', '8'))).toBe(16);
+    expect(rankAfter('IND', '')).toBe('');
+    expect(rankBefore('IND', '8')).toMatch(/^ +\[8\]$/);
+  });
+});
+
+describe('data delay', () => {
+  it('shows the race as it was a few seconds ago, clock included', async () => {
+    const T0 = Date.parse('2026-12-07T15:05:00Z');
+    const race = syntheticRace({ startTime: T0 });
+    const clock = new ReplayClock(race.firstTime, race.lastTime, T0 + 300_000, { playing: false });
+    const feed = new TrackingFeed(simSource('synthetic', race, clock));
+    feed.delayMs = 3000;
+    for (let i = 0; i <= 5; i++) { clock.seek(T0 + 300_000 + i * 1000); await feed.tick(); }
+    const late = feed.snapshot();
+    feed.delayMs = 0;
+    const now = feed.snapshot();
+    expect(now.now - late.now).toBe(3000);
+    expect(Date.parse(now.live!.time) - Date.parse(late.live!.time)).toBe(3000);
+  });
+});
