@@ -5,7 +5,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 
 /** What GET /api/tracking answers (server/src/services/tracking/engine.ts view()). */
 interface TrackingConfig {
-  enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; staleAfterS: number;
+  enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
@@ -194,6 +194,19 @@ function SettingsCard({ v, save, onToken }: { v: TrackingView; save: (p: Partial
             onBlur={(e) => { const n = Number(e.target.value); if (n >= 5 && n <= 600 && n !== c.staleAfterS) save({ staleAfterS: n }); }} />
         </Field>
       </div>
+      <Field label="Head to head: places compared" hint="Also on the Stream Deck: H2H 1 v 2, 2 v 3, 3 v 4, 1 v 4.">
+        <div className="flex items-center gap-2">
+          {[0, 1].map((i) => (
+            <select key={i} className={input} value={c.h2h[i]} onChange={(e) => { const p: [number, number] = [...c.h2h]; p[i] = Number(e.target.value); save({ h2h: p }); }}>
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}.</option>)}
+            </select>
+          ))}
+          <span className="text-xs text-ink-400">overlay</span>
+          <select className={input} value={c.h2hLayer} onChange={(e) => save({ h2hLayer: Number(e.target.value) })}>
+            {[2, 7, 8].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </div>
+      </Field>
       <Field label="Race points by place (1st, 2nd, …)" hint="Used for projected points. Empty: no projection.">
         <input className={input} value={points} onChange={(e) => setPoints(e.target.value)} placeholder="e.g. 4, 3, 2, 1"
           onBlur={() => {

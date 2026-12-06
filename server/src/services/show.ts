@@ -102,6 +102,7 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'trk_points', label: 'Tracking: distance + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_points'] },
   { id: 'trk_projected', label: 'Tracking: projected results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_projected'] },
   { id: 'trk_progress', label: 'Tracking: race progress', kind: 'bug', overlay: 7, inputs: ['ssl_trk_progress'] },
+  { id: 'trk_h2h', label: 'Tracking: head to head', kind: 'bug', overlay: 2, inputs: ['ssl_trk_h2h'] },
   { id: 'trk_marks', label: 'Tracking: timing at marks', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks'] },
   { id: 'trk_results', label: 'Tracking: race results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
 ];
@@ -376,7 +377,8 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
         row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'),
           k('show:trk_points', 'BOARD +\\nPOINTS', 'bug'), k('show:trk_projected', 'PROJECTED\\nRESULTS', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'),
           k('show:trk_results', 'RACE\\nRESULTS', 'board')),
-        row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug')),
+        row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'),
+          k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt')),
         row8(),
         nav(PRESET_PAGES.tracking),
       ],
@@ -496,6 +498,10 @@ export class Show {
   get trackingClockLayer() {
     try { return Math.min(8, Math.max(1, Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').clockLayer) || 8)); } catch { return 8; }
   }
+  /** the head-to-head lower third's channel (tracking.config → h2hLayer): on air with the clock and a board */
+  get trackingH2hLayer() {
+    try { return Math.min(8, Math.max(1, Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').h2hLayer) || 2)); } catch { return 2; }
+  }
   /** set by the tracking engine: the fields of a tracking title now */
   trackingFields?: (id: string) => Map<string, string> | null;
   /**
@@ -549,7 +555,7 @@ export class Show {
     const overlay: Record<string, number> = { tickertop: cfg.tickerTopLayer };
     return DEFAULT_GRAPHICS.map((g) => {
       const x = over[g.id]?.trim() ? { ...g, inputs: over[g.id].split(',').map((s) => s.trim()).filter(Boolean) } : g;
-      if (g.id.startsWith('trk_')) return { ...x, overlay: g.id === 'trk_clock' ? this.trackingClockLayer : this.trackingLayer };
+      if (g.id.startsWith('trk_')) return { ...x, overlay: g.id === 'trk_clock' ? this.trackingClockLayer : g.id === 'trk_h2h' ? this.trackingH2hLayer : this.trackingLayer };
       return overlay[g.id] ? { ...x, overlay: overlay[g.id] } : x;
     });
   }
@@ -1180,6 +1186,21 @@ export class Show {
   /** The rolling titles (a video) come in at once, held on their first frame, and play this long after the TITLES key. */
   titlesDelayMs = 3000;
   private titlesTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** TRACKING head to head of places "a-b" (e.g. 1-2): the pair is set, the lower third comes in (stays if on air). */
+  async trackingH2h(arg: string) {
+    const m = arg.match(/^(\d)-(\d)$/);
+    if (!m) throw new Error('trkh2h: give two places, e.g. trkh2h:1-2');
+    const cfg = (() => { try { return JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}'); } catch { return {}; } })();
+    setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...cfg, h2h: [Number(m[1]), Number(m[2])] }));
+    const g = this.graphic('trk_h2h');
+    const snap = await this.snapshot();
+    const input = this.need(g, snap.inputs);
+    const f = this.trackingFields?.('trk_h2h');
+    if (f) await this.set(input, f);
+    if (snap.overlays[g.overlay] !== input.number) { this.pushUndo(snap.overlays); await this.bringIn(g, input, snap); }
+    return { ok: true };
+  }
 
   async toggle(id: string) {
     if (id === 'break') return this.toggleBreak();
@@ -1833,6 +1854,7 @@ export class Show {
       case 'lult': return this.lineupLt(arg);
       case 'lultswap': return this.lineupLtSwap();
       case 'show': return arg === 'lineup5' ? this.lineupLt() : arg === 'compare' && this.config.fleetId && this.compareGroups().some((g) => g.fleetId === this.config.fleetId) ? this.compareGroup(this.config.fleetId) : this.toggle(arg);
+      case 'trkh2h': return this.trackingH2h(arg);
       case 'compare': return this.compareGroup(arg);
       case 'results': return this.resultsGroup(arg);
       case 'qualified': return this.qualified(arg);

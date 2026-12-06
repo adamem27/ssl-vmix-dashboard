@@ -14,6 +14,7 @@ export const TRACKING_GRAPHICS = [
   { id: 'trk_points', label: 'Tracking: distance + projected points', input: 'ssl_trk_leader_points' },
   { id: 'trk_projected', label: 'Tracking: projected results', input: 'ssl_trk_projected' },
   { id: 'trk_progress', label: 'Tracking: race progress', input: 'ssl_trk_progress' },
+  { id: 'trk_h2h', label: 'Tracking: head to head', input: 'ssl_trk_h2h' },
   { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
   { id: 'trk_results', label: 'Tracking: race results', input: 'ssl_trk_results' },
 ] as const;
@@ -30,6 +31,8 @@ export interface FieldContext {
   groupLabel: string;
   /** the picture of a team's progress bar filled to pct (images.ts); none in tests */
   barPath?: (code: string, pct: number) => string;
+  /** head to head: the two places compared (1 = leader) */
+  h2h?: [number, number];
   /** the event as the titles' top line shows it, e.g. SSL GOLD CUP RIO 2026 */
   eventTitle?: string;
   rows?: number;
@@ -295,6 +298,28 @@ export function progressFields(s: FeedSnapshot, ctx: FieldContext): F {
   return f;
 }
 
+/** Head to head: two boats (by place) and the distance between them; time apart once both have finished. */
+export function h2hFields(s: FeedSnapshot, ctx: FieldContext): F {
+  const f: F = new Map();
+  const rows = board(s, ctx);
+  const [pa, pb] = ctx.h2h ?? [1, 2];
+  const a = rows[pa - 1], b = rows[pb - 1];
+  for (const [side, r] of [['A', a], ['B', b]] as const) {
+    const t = r ? teamOf(ctx, r) : null;
+    f.set(`CODE ${side}.Text`, t?.code ?? '');
+    f.set(`RANK ${side}.Text`, rankTag(t?.ranking));
+    f.set(`FLAG ${side}.Source`, t?.flag ?? '');
+    f.set(`POS ${side}.Text`, r ? String(r.position) : '');
+  }
+  let gap = '';
+  if (a && b) {
+    if (a.finished && b.finished && a.raceTimeS != null && b.raceTimeS != null) gap = fmtGapTime(Math.abs(b.raceTimeS - a.raceTimeS)).replace(/^\+/, '');
+    else if (!a.stale && !b.stale && !a.finished && !b.finished) gap = fmtMeters(Math.abs(a.distance - b.distance));
+  }
+  f.set('GAP.Text', gap);
+  return f;
+}
+
 export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
   switch (id) {
     case 'trk_countdown': return countdownFields(s, ctx);
@@ -303,6 +328,7 @@ export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | n
     case 'trk_points': return leaderFields(s, ctx, true);
     case 'trk_projected': return leaderFields(s, ctx, true);
     case 'trk_progress': return progressFields(s, ctx);
+    case 'trk_h2h': return h2hFields(s, ctx);
     case 'trk_marks': return marksFields(s, ctx);
     case 'trk_results': return resultsFields(s, ctx);
   }
