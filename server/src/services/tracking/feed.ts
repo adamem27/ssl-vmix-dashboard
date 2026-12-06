@@ -4,7 +4,7 @@
  * static resources every 60th (they only change on back-office edits). A tick never overlaps the previous one,
  * and a failed or empty answer keeps the last good data (graphics on air are never blanked).
  */
-import { GrActor, GrCourse, GrLiveFrame, GrRace, GrRank, GrSplitMark, activeCourse, parseActors, parseCourses, parseLive, parseRaces, parseRanks, parseSplittimes } from './parse.js';
+import { GrActor, GrCourse, GrLiveFrame, GrRawPos, GrRace, GrRank, GrSplitMark, activeCourse, parseActors, parseCourses, parseLive, parseRaces, parseRanks, parseSplittimes } from './parse.js';
 import { TrackingSource } from './source.js';
 import { pickRace } from './mapping.js';
 
@@ -25,6 +25,15 @@ export interface FeedSnapshot {
   dataAgeS: number | null;
   lastError: string;
   requests: number;
+  /** what the feed has gathered over the race: each boat's track, time in the lead, lead changes */
+  history: RaceHistory;
+}
+
+/** Built from the live frames as they come (one a second): the boats' tracks and who led when. */
+export interface RaceHistory {
+  tracks: Map<string, GrRawPos[]>;
+  leadMs: Map<string, number>;
+  leadChanges: number;
 }
 
 export function racePhase(race: GrRace | null, now: number, live: GrLiveFrame | null, ranks: GrRank[]): RacePhase {
@@ -63,6 +72,36 @@ export class TrackingFeed {
    */
   clockOffset = 0;
   private lastFrame = NaN;
+  private history: RaceHistory = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 };
+  private histFrame = NaN;
+  private histLeader = '';
+
+  private resetHistory() { this.history = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 }; this.histFrame = NaN; this.histLeader = ''; }
+
+  /** Adds a new live frame to the history (a frame older than the last one, e.g. a replay sought back, starts it again). */
+  private record(f: GrLiveFrame) {
+    const t = Date.parse(f.time);
+    if (!Number.isFinite(t) || t === this.histFrame) return;
+    if (Number.isFinite(this.histFrame) && t < this.histFrame) this.resetHistory();
+    const prevT = this.histFrame;
+    this.histFrame = t;
+    const start = Date.parse(this.race?.startTime ?? '');
+    const boats = f.positions.filter((p) => p.type === 1);
+    for (const b of boats) {
+      if (!(b.lat || b.lng)) continue;
+      const tr = this.history.tracks.get(b.id) ?? [];
+      tr.push({ id: b.id, type: 1, time: f.time, lat: b.lat, lng: b.lng, speed: b.speed, heading: b.heading });
+      if (tr.length > 20_000) tr.shift();
+      this.history.tracks.set(b.id, tr);
+    }
+    // the lead counts from the start, by the calculated rank (1 = first), until a boat finishes
+    if (!(t >= start) || boats.some((b) => b.finishTime)) return;
+    const lead = boats.filter((b) => b.rank >= 1 && b.rank < 9999).sort((a, b) => a.rank - b.rank)[0];
+    if (!lead) return;
+    if (this.histLeader && lead.id !== this.histLeader) this.history.leadChanges++;
+    if (this.histLeader && Number.isFinite(prevT) && t - prevT <= 10_000) this.history.leadMs.set(this.histLeader, (this.history.leadMs.get(this.histLeader) ?? 0) + (t - prevT));
+    this.histLeader = lead.id;
+  }
 
   constructor(public source: TrackingSource) {}
 
@@ -72,7 +111,7 @@ export class TrackingFeed {
     this.tickNo = 0;
     this.races = []; this.race = null; this.actors = []; this.course = null; this.live = null; this.ranks = []; this.splits = [];
     this.dataAt = NaN; this.lastError = '';
-    this.clockOffset = 0; this.lastFrame = NaN;
+    this.clockOffset = 0; this.lastFrame = NaN; this.resetHistory();
   }
 
   /** The time the feed runs on: the source's, moved by the fake-live offset. */
@@ -109,14 +148,14 @@ export class TrackingFeed {
       const pick = (this.manualRaceId && this.races.find((r) => r.id === this.manualRaceId)) || pickRace(this.races, now);
       if (pick?.id !== this.race?.id) {
         this.race = pick; this.actors = []; this.course = null; this.live = null; this.ranks = []; this.splits = []; this.dataAt = NaN;
-        this.lastFrame = NaN;
+        this.lastFrame = NaN; this.resetHistory();
       } else if (pick) this.race = pick; // start time may move (postponement)
       if (!this.race) return;
       const id = this.race.id;
       const jobs: Promise<void>[] = [];
       if (n % 60 === 0 || !this.actors.length) jobs.push(this.fetch('actors', id).then((t) => { const a = t != null ? parseActors(t) : []; if (a.length) this.actors = a; }));
       if (n % 60 === 0 || !this.course) jobs.push(this.fetch('courses', id).then((t) => { const c = t != null ? activeCourse(parseCourses(t)) : null; if (c) this.course = c; }));
-      jobs.push(this.fetch('live', id).then((t) => { const f = t != null ? parseLive(t) : null; if (f) { this.seeFrame(f); this.live = f; this.dataAt = this.now(); } }));
+      jobs.push(this.fetch('live', id).then((t) => { const f = t != null ? parseLive(t) : null; if (f) { this.seeFrame(f); this.live = f; this.record(f); this.dataAt = this.now(); } }));
       jobs.push(this.fetch('ranks', id).then((t) => { const r = t != null ? parseRanks(t) : []; if (r.length) { this.ranks = r; this.dataAt = this.now(); } }));
       // an empty answer clears the splits only before the start (a fake live run starting the race again)
       if (n % 2 === 0) jobs.push(this.fetch('splittimes', id).then((t) => {
@@ -138,7 +177,7 @@ export class TrackingFeed {
       actors: this.actors, course: this.course, live: this.live, ranks: this.ranks, splits: this.splits,
       // the live frame's own time when it has one (a frozen file keeps answering 200 with old data)
       dataAgeS: Number.isFinite(Date.parse(this.live?.time ?? '')) ? Math.max(0, (now - Date.parse(this.live!.time)) / 1000) : Number.isFinite(this.dataAt) ? (now - this.dataAt) / 1000 : null,
-      lastError: this.lastError, requests: this.requests,
+      lastError: this.lastError, requests: this.requests, history: this.history,
     };
   }
 }
