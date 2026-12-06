@@ -141,12 +141,14 @@ export function alongCourse(legs: CourseLeg[], passed: number, pos: LatLng): num
 export function reorderByCourse(rows: BoardRow[], along: Map<string, number>): BoardRow[] {
   if (!along.size) return rows;
   const done = rows.filter((r) => r.finished);
-  const racing = rows.filter((r) => !r.finished).map((r) => ({ ...r, distance: along.get(r.actorId) ?? r.distance }));
-  // a boat with no position yet (no data) keeps its GeoRacing place among the others
-  racing.sort((a, b) => b.distance - a.distance || a.position - b.position);
-  const out = [...done, ...racing];
-  const lead = racing[0];
-  out.forEach((r, i) => { r.position = i + 1; if (!r.finished) r.gapMeters = Math.max(0, lead.distance - r.distance); });
+  const measured = rows.filter((r) => !r.finished && along.has(r.actorId)).map((r) => ({ ...r, distance: along.get(r.actorId)! }));
+  measured.sort((a, b) => b.distance - a.distance || a.position - b.position);
+  // a boat with no position (no data, NO DATA) goes after the measured ones in its GeoRacing order: its GeoRacing
+  // distance is on another scale (metres sailed), so it is never compared with the along-course ones
+  const unmeasured = rows.filter((r) => !r.finished && !along.has(r.actorId)).map((r) => ({ ...r, gapMeters: r.apiGap ?? r.gapMeters }));
+  const out = [...done, ...measured, ...unmeasured];
+  const lead = measured[0];
+  out.forEach((r, i) => { r.position = i + 1; if (lead && !r.finished && along.has(r.actorId)) r.gapMeters = Math.max(0, lead.distance - r.distance); });
   return out;
 }
 

@@ -129,6 +129,17 @@ export class TrackingFeed {
     while (this.past.length && this.past[0].at < at - 20_000) this.past.shift();
   }
 
+  /** The history as it was at `t` (data delay): each boat's track cut at that time. */
+  private historyUntil(t: number): RaceHistory {
+    const tracks = new Map<string, GrRawPos[]>();
+    for (const [id, tr] of this.history.tracks) {
+      let lo = 0, hi = tr.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (Date.parse(tr[m].time) <= t) lo = m + 1; else hi = m; }
+      tracks.set(id, lo === tr.length ? tr : tr.slice(0, lo));
+    }
+    return { ...this.history, tracks };
+  }
+
   /** The time the feed runs on: the source's, moved by the fake-live offset. */
   now() { return this.source.now() + this.clockOffset; }
 
@@ -200,7 +211,7 @@ export class TrackingFeed {
       actors: this.actors, course: this.course, live, ranks, splits,
       // the live frame's own time when it has one (a frozen file keeps answering 200 with old data)
       dataAgeS: Number.isFinite(Date.parse(live?.time ?? '')) ? Math.max(0, (now - Date.parse(live!.time)) / 1000) : Number.isFinite(this.dataAt) ? (this.now() - this.dataAt) / 1000 : null,
-      lastError: this.lastError, requests: this.requests, history: this.history,
+      lastError: this.lastError, requests: this.requests, history: delay ? this.historyUntil(now) : this.history,
     };
   }
 }

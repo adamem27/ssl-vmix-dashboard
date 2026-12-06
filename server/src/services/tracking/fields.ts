@@ -315,6 +315,14 @@ export function progressOf(s: FeedSnapshot, r: BoardRow, marks = courseMarkPosit
   if (passed >= marks.length) return 1;
   const prev = marks[passed - 1].pos, next = marks[passed].pos;
   const p = s.live?.positions.find((x) => x.id === r.actorId);
+  // the share of the whole course sailed, by length (a short reach weighs less than a long beat); the next mark
+  // is reached only when the boat rounds it
+  const all = legAxes(marks.map((m) => m.pos));
+  if (all && p && (p.lat || p.lng)) {
+    const total = all.at(-1)!.before + all.at(-1)!.len;
+    const leg = all[passed - 1];
+    if (total > 0) return Math.min(leg.before + leg.len * 0.98, alongCourse(all, passed, { lat: p.lat, lng: p.lng })) / total;
+  }
   let inLeg = 0;
   if (prev && next && p && (p.lat || p.lng)) {
     // how far along the leg's axis (as on the board), not how near the mark in a straight line

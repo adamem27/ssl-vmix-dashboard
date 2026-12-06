@@ -36,6 +36,13 @@ describe('distance along the course, the sailing way', () => {
     expect(out.map((r) => r.position)).toEqual([1, 2, 3]);
     expect(out[2].gapMeters).toBeCloseTo(350, 0);
   });
+  it('puts a boat with no position after the measured ones, never comparing its GeoRacing distance', () => {
+    // D has no position: its GeoRacing distance (metres sailed, 5000) must not put it first
+    const rows = [row('D', 5000, { position: 1, stale: true, apiGap: 40 }), row('A', 0, { position: 2 }), row('B', 0, { position: 3 })];
+    const out = reorderByCourse(rows, new Map([['A', 900], ['B', 1250]]));
+    expect(out.map((r) => r.actorId)).toEqual(['B', 'A', 'D']);
+    expect(out[2].gapMeters).toBe(40);
+  });
 });
 
 describe('the board on air', () => {
