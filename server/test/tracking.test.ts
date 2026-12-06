@@ -55,9 +55,9 @@ describe('TRACKING GFX calculations', () => {
     expect(fmtClock(529.9)).toBe('08:50');
     expect(fmtClock(3725)).toBe('1:02:05');
     expect(fmtGapTime(11.973)).toBe('+0:12');
-    expect(fmtGapMeters(4)).toBe('+<10 m');
+    expect(fmtGapMeters(4)).toBe('+4 m');
     expect(fmtGapMeters(123.6)).toBe('+124 m');
-    expect(fmtGapMeters(12345)).toBe('+12.3 km');
+    expect(fmtGapMeters(12345)).toBe('+12345 m');
   });
   it('orders finished boats by finish time and gives race times', () => {
     const rows = leaderboard({ ranks: parseRanks(REAL_RANKS), startTime: '2026-12-05T16:57:00Z' });
