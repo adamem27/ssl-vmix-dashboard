@@ -56,6 +56,13 @@ export class TrackingFeed {
   private requests = 0;
   /** a race picked by hand (id), or null to follow the race of the moment */
   manualRaceId: string | null = null;
+  /**
+   * GeoRacing's "fake live" plays an old race again in real time but keeps its own timestamps (a day old). When the
+   * live frames move on in step while lagging the clock by more than 2 min, the feed runs on the frames' clock: this
+   * offset (ms, ≤ 0) is added to the source's time. 0 for a real race and for a frozen file (its frames do not move).
+   */
+  clockOffset = 0;
+  private lastFrame = NaN;
 
   constructor(public source: TrackingSource) {}
 
@@ -65,6 +72,20 @@ export class TrackingFeed {
     this.tickNo = 0;
     this.races = []; this.race = null; this.actors = []; this.course = null; this.live = null; this.ranks = []; this.splits = [];
     this.dataAt = NaN; this.lastError = '';
+    this.clockOffset = 0; this.lastFrame = NaN;
+  }
+
+  /** The time the feed runs on: the source's, moved by the fake-live offset. */
+  now() { return this.source.now() + this.clockOffset; }
+
+  private seeFrame(f: GrLiveFrame) {
+    const t = Date.parse(f.time);
+    if (!Number.isFinite(t) || this.source.kind !== 'live') return;
+    if (Number.isFinite(this.lastFrame) && t > this.lastFrame) {
+      const lag = this.source.now() - t;
+      this.clockOffset = lag > 120_000 ? -lag : 0;
+    }
+    this.lastFrame = t;
   }
 
   private async fetch(data: string, race?: string) {
@@ -84,19 +105,25 @@ export class TrackingFeed {
         const list = t != null ? parseRaces(t) : [];
         if (list.length) this.races = list;
       }
-      const now = this.source.now();
+      const now = this.now();
       const pick = (this.manualRaceId && this.races.find((r) => r.id === this.manualRaceId)) || pickRace(this.races, now);
       if (pick?.id !== this.race?.id) {
         this.race = pick; this.actors = []; this.course = null; this.live = null; this.ranks = []; this.splits = []; this.dataAt = NaN;
+        this.lastFrame = NaN;
       } else if (pick) this.race = pick; // start time may move (postponement)
       if (!this.race) return;
       const id = this.race.id;
       const jobs: Promise<void>[] = [];
       if (n % 60 === 0 || !this.actors.length) jobs.push(this.fetch('actors', id).then((t) => { const a = t != null ? parseActors(t) : []; if (a.length) this.actors = a; }));
       if (n % 60 === 0 || !this.course) jobs.push(this.fetch('courses', id).then((t) => { const c = t != null ? activeCourse(parseCourses(t)) : null; if (c) this.course = c; }));
-      jobs.push(this.fetch('live', id).then((t) => { const f = t != null ? parseLive(t) : null; if (f) { this.live = f; this.dataAt = this.source.now(); } }));
-      jobs.push(this.fetch('ranks', id).then((t) => { const r = t != null ? parseRanks(t) : []; if (r.length) { this.ranks = r; this.dataAt = this.source.now(); } }));
-      if (n % 2 === 0) jobs.push(this.fetch('splittimes', id).then((t) => { const s = t != null ? parseSplittimes(t) : []; if (s.length) this.splits = s; }));
+      jobs.push(this.fetch('live', id).then((t) => { const f = t != null ? parseLive(t) : null; if (f) { this.seeFrame(f); this.live = f; this.dataAt = this.now(); } }));
+      jobs.push(this.fetch('ranks', id).then((t) => { const r = t != null ? parseRanks(t) : []; if (r.length) { this.ranks = r; this.dataAt = this.now(); } }));
+      // an empty answer clears the splits only before the start (a fake live run starting the race again)
+      if (n % 2 === 0) jobs.push(this.fetch('splittimes', id).then((t) => {
+        const s = t != null ? parseSplittimes(t) : [];
+        if (s.length) this.splits = s;
+        else if (t != null && this.now() < Date.parse(this.race?.startTime ?? '')) this.splits = [];
+      }));
       await Promise.all(jobs);
     } finally {
       this.busy = false;
@@ -104,7 +131,7 @@ export class TrackingFeed {
   }
 
   snapshot(): FeedSnapshot {
-    const now = this.source.now();
+    const now = this.now();
     return {
       source: this.source.kind, now, races: this.races, race: this.race,
       phase: racePhase(this.race, now, this.live, this.ranks),

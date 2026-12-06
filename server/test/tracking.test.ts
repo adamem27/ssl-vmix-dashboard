@@ -285,3 +285,35 @@ describe('tracking: design fields', () => {
     expect(legInfo({ course: null, splits: [], live: null } as any, [])).toEqual({ leg: 0, legs: 0, toMark: null });
   });
 });
+
+describe('tracking: GeoRacing fake live (an old race played again with its old timestamps)', () => {
+  it('runs on the frames\' clock when they move on but lag by hours', async () => {
+    let wall = Date.parse('2026-12-06T18:32:00Z');
+    let frame = Date.parse('2026-12-05T16:53:00Z');
+    const race = { id: '1', name: 'Race 4 - Group C', available_time: '2026-12-05T16:52:00Z', start_time: '2026-12-05T16:57:00Z', end_time: '2026-12-05T17:39:55Z' };
+    const src = {
+      kind: 'live' as const, now: () => wall,
+      get: async (q: { data: string }) => {
+        const body = q.data === 'races' ? [race] : q.data === 'live' ? [{ time: new Date(frame).toISOString(), positions: [{ id: 5, type: 1, r: 9999, d: 0, lt: -22.9, lg: -43.1, s: 4 }] }] : q.data === 'actors' ? [{ id: 5, name: 'SWEDEN', nationality: 'SWE', start_number: '7', type: 'competitor' }] : [];
+        return { status: 200, text: JSON.stringify(body) };
+      },
+    };
+    const feed = new TrackingFeed(src as any);
+    await feed.tick();
+    expect(feed.clockOffset).toBe(0); // one frame: nothing to compare yet
+    wall += 1000; frame += 1000;
+    await feed.tick();
+    const s = feed.snapshot();
+    expect(Math.round(feed.clockOffset / 1000)).toBe(-((Date.parse('2026-12-06T18:32:00Z') - Date.parse('2026-12-05T16:53:00Z')) / 1000));
+    expect(s.phase).toBe('prestart');
+    expect(s.dataAgeS).toBeLessThan(2);
+  });
+  it('keeps the wall clock for a frozen file', async () => {
+    const wall = Date.parse('2026-12-06T18:32:00Z');
+    const src = { kind: 'live' as const, now: () => wall, get: async (q: { data: string }) => ({ status: 200, text: JSON.stringify(q.data === 'races' ? [{ id: '1', name: 'R', available_time: '2026-12-05T16:52:00Z', start_time: '2026-12-05T16:57:00Z', end_time: '2026-12-05T17:39:55Z' }] : q.data === 'live' ? [{ time: '2026-12-05T17:39:55Z', positions: [] }] : []) }) };
+    const feed = new TrackingFeed(src as any);
+    await feed.tick(); await feed.tick();
+    expect(feed.clockOffset).toBe(0);
+    expect(feed.snapshot().phase).toBe('finished');
+  });
+});

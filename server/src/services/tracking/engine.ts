@@ -240,7 +240,7 @@ export class TrackingEngine {
     return {
       config: c, hasToken: hasTrackingToken(this.ctx.db),
       source: s.source, replay: this.replayInfo, clock: this.clock?.state() ?? null,
-      now: s.now, phase: s.phase, race: s.race, races: s.races, dataAgeS: s.dataAgeS, lastError: s.lastError, requests: s.requests,
+      now: s.now, clockOffsetS: Math.round(this.feed.clockOffset / 1000), phase: s.phase, race: s.race, races: s.races, dataAgeS: s.dataAgeS, lastError: s.lastError, requests: s.requests,
       group: ctx.groupLabel, mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
       graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),
       push: this.lastPush,

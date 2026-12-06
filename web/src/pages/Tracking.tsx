@@ -13,7 +13,7 @@ interface ClockState { first: number; last: number; virtual: number; shown: numb
 interface TrackingView {
   config: TrackingConfig; hasToken: boolean;
   source: 'live' | 'synthetic' | 'archive' | 'recording'; replay: { kind: string; name: string } | null; clock: ClockState | null;
-  now: number; phase: 'none' | 'before' | 'prestart' | 'racing' | 'finishing' | 'finished';
+  now: number; clockOffsetS: number; phase: 'none' | 'before' | 'prestart' | 'racing' | 'finishing' | 'finished';
   race: GrRace | null; races: GrRace[]; dataAgeS: number | null; lastError: string; requests: number;
   group: string; mapped: { actorId: string; name: string; nationality: string; team: string }[];
   graphics: { id: string; input: string; label: string; fields: Record<string, string> }[];
@@ -98,7 +98,7 @@ export function TrackingPage() {
 
 function StatusBar({ v }: { v: TrackingView }) {
   const stale = v.dataAgeS !== null && v.dataAgeS > v.config.staleAfterS;
-  const pushAgo = v.push.at ? Math.round((v.now - v.push.at) / 1000) : null;
+  const pushAgo = v.push.at ? Math.max(0, Math.round((Date.now() - v.push.at) / 1000)) : null;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-xl border border-ink-800 bg-ink-900/50 px-4 py-3 text-sm">
       <Badge tone={v.source === 'live' ? 'ok' : 'warn'}>{v.source}</Badge>
@@ -106,6 +106,7 @@ function StatusBar({ v }: { v: TrackingView }) {
       <span className="font-semibold text-ink-100">{v.race?.name ?? 'No race picked'}</span>
       {v.group && <span className="text-ink-400">· {v.group}</span>}
       <span className="text-ink-400">· clock {fmtT(v.now)}</span>
+      {v.clockOffsetS !== 0 && <Badge tone="warn" title="GeoRacing plays an old race again with its own (old) timestamps; the module runs on their clock">fake live · clock {Math.round(v.clockOffsetS / 3600)} h</Badge>}
       {v.dataAgeS !== null && <Badge tone={stale ? 'error' : 'ok'} title="Age of the newest GeoRacing position frame">data {v.dataAgeS} s old</Badge>}
       {!v.hasToken && v.source === 'live' && <Badge tone="error">no token</Badge>}
       {v.lastError && <Badge tone="error" title={v.lastError}>GeoRacing: {v.lastError.slice(0, 60)}</Badge>}
