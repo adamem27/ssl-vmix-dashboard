@@ -218,15 +218,15 @@ export class TrackingEngine {
     const info = new Map<string, TeamInfo>();
     for (const [actorId, teamId] of byActor) {
       const t = teams.find((x) => x.id === teamId)!;
-      info.set(actorId, { teamId, code: t.code, name: t.name, flag: flag(t) });
+      info.set(actorId, { teamId, code: t.code, name: t.name, flag: flag(t), ranking: (t as any).ranking ?? '' });
     }
     const fleets = this.stageFleets();
     const fleet = (c.fleetId && fleets.find((f) => f.id === c.fleetId)) || (s.race ? pickFleet(s.race, [...byActor.values()], fleets, (n) => groupLabel(n).replace(/^group\s+/i, '')) : null);
     let standing: FieldContext['standing'] = [];
     if (fleet) {
-      try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0 })); } catch { /* no results yet */ }
+      try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+    const v: FieldContext = { eventTitle: activeEvent(this.ctx.db).name, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
     this.memo = { key, v };
     return v;
   }

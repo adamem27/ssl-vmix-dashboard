@@ -110,7 +110,10 @@ export interface ProjectedRow { teamId: string; points: number; racePoints: numb
  * `pointsByPlace[i]` = points for place i+1. Higher total = better (as in the Results tab); ties keep
  * the order of the current standing.
  */
-export function projectedStanding(standing: StandingIn[], liveOrder: string[], pointsByPlace: number[]): ProjectedRow[] {
+export function projectedStanding(standing0: StandingIn[], liveOrder: string[], pointsByPlace: number[]): ProjectedRow[] {
+  // a boat of the race with no row in the Results tab yet counts with 0 points, after the teams there
+  const known = new Set(standing0.map((s) => s.teamId));
+  const standing = [...standing0, ...liveOrder.filter((id) => !known.has(id)).map((teamId) => ({ teamId, points: 0 }))];
   const prev = new Map(standing.map((s, i) => [s.teamId, i]));
   const rows = standing.map((s) => {
     const place = liveOrder.indexOf(s.teamId);

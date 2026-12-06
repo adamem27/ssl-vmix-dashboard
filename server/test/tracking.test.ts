@@ -269,3 +269,19 @@ describe('tracking feed and mapping', () => {
     expect(pickFleet({ name: 'Race 1 - Group A' }, [], fleets, (n) => n.replace('Group ', ''))!.id).toBe('fa');
   });
 });
+
+import { projectedStanding as ps2 } from '../src/services/tracking/calc.js';
+import { legInfo, raceNumber } from '../src/services/tracking/fields.js';
+describe('tracking: design fields', () => {
+  it('counts racing teams missing from the Results tab with 0 points', () => {
+    const p = ps2([{ teamId: 'A', points: 5 }], ['B', 'A'], [4, 3]);
+    expect(p.map((r) => [r.teamId, r.projected])).toEqual([['A', 8], ['B', 4]]);
+  });
+  it('reads the race number from the race name', () => {
+    expect(raceNumber('Race 2 - Group A')).toBe(2);
+    expect(raceNumber('Group A R3')).toBeNull();
+  });
+  it('gives leg 0 without a course', () => {
+    expect(legInfo({ course: null, splits: [], live: null } as any, [])).toEqual({ leg: 0, legs: 0, toMark: null });
+  });
+});

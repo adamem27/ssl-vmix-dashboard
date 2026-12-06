@@ -5,6 +5,7 @@
  */
 import { fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, BoardRow } from './calc.js';
 import { FeedSnapshot } from './feed.js';
+import { distance, midpoint, LatLng } from './geo.js';
 
 export const TRACKING_GRAPHICS = [
   { id: 'trk_countdown', label: 'Tracking: counter start', input: 'ssl_trk_countdown' },
@@ -16,39 +17,96 @@ export const TRACKING_GRAPHICS = [
 export type TrackingGraphicId = (typeof TRACKING_GRAPHICS)[number]['id'];
 
 /** What the dashboard knows about the teams of the race. */
-export interface TeamInfo { teamId: string; code: string; name: string; flag: string }
+export interface TeamInfo { teamId: string; code: string; name: string; flag: string; ranking?: string }
 export interface FieldContext {
   /** actor id → team */
   teams: Map<string, TeamInfo>;
   /** group standing before this race, best first (Results tab) */
-  standing: { teamId: string; points: number }[];
+  standing: { teamId: string; points: number; races?: string[] }[];
   pointsByPlace: number[];
   groupLabel: string;
+  /** the event as the titles' top line shows it, e.g. SSL GOLD CUP RIO 2026 */
+  eventTitle?: string;
   rows?: number;
   staleAfterS?: number;
 }
 
 type F = Map<string, string>;
 const ROWS = 8;
+/** race columns of the projected results board (R1…R4) */
+const RACE_COLS = 4;
+/** mark columns of the race results board (START, MARK 1, GATE 2, MARK 3) */
+const MARK_COLS = 4;
 
 function teamOf(ctx: FieldContext, r: { actorId?: string; nationality: string; name: string }) {
   const t = r.actorId ? ctx.teams.get(r.actorId) : undefined;
   const byCode = t ?? [...ctx.teams.values()].find((x) => x.code === r.nationality);
-  return { code: byCode?.code || r.nationality, name: (byCode?.name || r.name).toUpperCase(), flag: byCode?.flag ?? '', teamId: byCode?.teamId ?? '' };
+  return { code: byCode?.code || r.nationality, name: (byCode?.name || r.name).toUpperCase(), flag: byCode?.flag ?? '', teamId: byCode?.teamId ?? '', ranking: byCode?.ranking ?? '' };
 }
 
 export function board(s: FeedSnapshot, ctx: FieldContext): BoardRow[] {
   return leaderboard({ ranks: s.ranks, live: s.live, actors: s.actors, startTime: s.race?.startTime, staleAfterS: ctx.staleAfterS, now: s.now });
 }
 
-function header(f: F, s: FeedSnapshot, ctx: FieldContext) {
+/** Race number from the GeoRacing race name ("Race 2 - Group A" → 2). */
+export function raceNumber(name: string | undefined): number | null {
+  const m = (name ?? '').match(/\brace\s*(\d+)/i);
+  return m ? Number(m[1]) : null;
+}
+
+/** Course marks in order with a position: an element's own, else its live (type 2) position; a gate's midpoint. */
+export function courseMarkPositions(s: FeedSnapshot): { id: string; name: string; role: string; pos: LatLng | null }[] {
+  const live = new Map((s.live?.positions ?? []).filter((p) => p.type === 2).map((p) => [p.id, p]));
+  return [...(s.course?.objects ?? [])].sort((a, b) => a.order - b.order).map((o) => {
+    const pts = o.elements.map((e) => (e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : live.has(e.id) ? { lat: live.get(e.id)!.lat, lng: live.get(e.id)!.lng } : null))
+      .filter((p): p is LatLng => !!p && (p.lat !== 0 || p.lng !== 0));
+    return { id: o.id, name: o.name, role: o.role, pos: pts.length ? midpoint(pts) : null };
+  });
+}
+
+/** How many split marks (start included) a boat has passed, by start number. */
+function passedBy(s: FeedSnapshot, startNumber: string): number {
+  return s.splits.filter((m) => m.splits.some((x) => x.startNumber === startNumber)).length;
+}
+
+/** The leader's leg (1…legs) and distance to the next mark in metres (null = unknown). */
+export function legInfo(s: FeedSnapshot, rows: BoardRow[]) {
+  const marks = courseMarkPositions(s);
+  const legs = Math.max(0, marks.length - 1);
+  const lead = rows.find((r) => !r.finished) ?? rows[0];
+  if (!legs) return { leg: 0, legs: 0, toMark: null as number | null };
+  if (!lead) return { leg: 1, legs, toMark: null };
+  const passed = passedBy(s, lead.startNumber);
+  if (lead.finished || passed >= marks.length) return { leg: legs, legs, toMark: null };
+  const leg = Math.min(legs, Math.max(1, passed));
+  const next = marks[Math.max(1, passed)];
+  const p = s.live?.positions.find((x) => x.id === lead.actorId);
+  const toMark = next?.pos && p && (p.lat || p.lng) ? distance({ lat: p.lat, lng: p.lng }, next.pos) : null;
+  return { leg, legs, toMark };
+}
+
+const fmtMeters = (m: number) => (m >= 9950 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
+
+function header(f: F, s: FeedSnapshot, ctx: FieldContext, rows?: BoardRow[]) {
+  f.set('EVENT.Text', (ctx.eventTitle ?? '').toUpperCase());
   f.set('RACE.Text', (s.race?.name ?? '').toUpperCase());
   f.set('GROUP.Text', ctx.groupLabel.toUpperCase());
+  // the design's "GROUP A · RACE 2 · LEG 1 2 3 4": the letter, the number, the legs done / now / to come
+  f.set('GROUPNO.Text', ctx.groupLabel.replace(/^group\s*/i, '').toUpperCase());
+  f.set('RACENO.Text', String(raceNumber(s.race?.name) ?? ''));
+  const li = legInfo(s, rows ?? board(s, ctx));
+  const nums = Array.from({ length: li.legs }, (_, i) => i + 1);
+  f.set('LEGDONE.Text', nums.filter((n) => n < li.leg).join(' '));
+  f.set('LEGNOW.Text', li.leg ? String(li.leg) : '');
+  f.set('LEGNEXT.Text', nums.filter((n) => n > li.leg).join(' '));
+  f.set('DTM.Text', li.toMark != null && s.phase === 'racing' ? fmtMeters(li.toMark) : '');
 }
 
 function blankRows(f: F, from: number, n: number, names: string[]) {
-  for (let i = from; i <= n; i++) for (const k of names) f.set(`${k} ${i}.${k === 'FLAG' ? 'Source' : 'Text'}`, '');
+  for (let i = from; i <= n; i++) for (const k of names) f.set(`${k} ${i}.${/FLAG$/.test(k) ? 'Source' : 'Text'}`, '');
 }
+/** The "[24]" after a team code (the team's ranking in the dashboard). */
+const rankTag = (r?: string) => (r && r.trim() ? `[${r.trim()}]` : '');
 
 /** Counter start: time left to the official start; after the start the race clock. */
 export function countdownFields(s: FeedSnapshot, ctx: FieldContext): F {
@@ -66,15 +124,16 @@ export function countdownFields(s: FeedSnapshot, ctx: FieldContext): F {
 /** Distance to leader (and, with `points`, the projected group standing). */
 export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = false): F {
   const f: F = new Map();
-  header(f, s, ctx);
   const n = ctx.rows ?? ROWS;
   const rows = board(s, ctx);
+  header(f, s, ctx, rows);
   rows.slice(0, n).forEach((r, i) => {
     const t = teamOf(ctx, r);
     const k = i + 1;
     f.set(`POS ${k}.Text`, String(r.position));
     f.set(`TEAM ${k}.Text`, t.name);
     f.set(`CODE ${k}.Text`, t.code);
+    f.set(`RANK ${k}.Text`, rankTag(t.ranking));
     f.set(`FLAG ${k}.Source`, t.flag);
     let gap: string;
     if (r.finished) gap = i === 0 || r.gapToWinnerS == null ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : 'FINISHED') : fmtGapTime(r.gapToWinnerS);
@@ -83,23 +142,37 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     f.set(`GAP ${k}.Text`, gap);
     f.set(`SPEED ${k}.Text`, r.finished || r.stale ? '' : `${r.speedKn.toFixed(1)} KN`);
   });
-  blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'FLAG', 'GAP', 'SPEED']);
+  blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'GAP', 'SPEED']);
   if (withPoints) {
     const order = rows.map((r) => teamOf(ctx, r).teamId).filter(Boolean);
     const proj = projectedStanding(ctx.standing, order, ctx.pointsByPlace);
     const info = new Map([...ctx.teams.values()].map((t) => [t.teamId, t]));
+    const races = new Map(ctx.standing.map((x) => [x.teamId, x.races ?? []]));
+    const raceNo = raceNumber(s.race?.name);
+    // the side column of the distance board: each boat's projected group points, on its own row
+    const projOf = new Map(proj.map((p) => [p.teamId, p.projected]));
+    rows.slice(0, n).forEach((r, i) => { const id = teamOf(ctx, r).teamId; f.set(`TOT ${i + 1}.Text`, id && projOf.has(id) ? String(projOf.get(id)) : ''); });
+    blankRows(f, rows.length + 1, n, ['TOT']);
+    // the projected results board: group standing with this race's points counted, R1…R4 and Pts
     proj.slice(0, n).forEach((p, i) => {
       const t = info.get(p.teamId);
       const k = i + 1;
       f.set(`PPOS ${k}.Text`, String(p.position));
       f.set(`PTEAM ${k}.Text`, (t?.name ?? '').toUpperCase());
       f.set(`PCODE ${k}.Text`, t?.code ?? '');
+      f.set(`PRANK ${k}.Text`, rankTag(t?.ranking));
       f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
       f.set(`PTS ${k}.Text`, String(p.points));
       f.set(`PROJ ${k}.Text`, String(p.projected));
       f.set(`MOVE ${k}.Text`, p.move > 0 ? `▲${p.move}` : p.move < 0 ? `▼${-p.move}` : '–');
+      const past = races.get(p.teamId) ?? [];
+      for (let j = 1; j <= RACE_COLS; j++) {
+        const live = raceNo === j ? String(p.projected - p.points) : '';
+        f.set(`R${j} ${k}.Text`, live || (raceNo !== null && j > raceNo ? '' : String(past[j - 1] ?? '')));
+      }
     });
-    blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PFLAG', 'PTS', 'PROJ', 'MOVE']);
+    blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
+    f.set('RNOW.Text', raceNo ? `R${raceNo}` : '');
   }
   return f;
 }
@@ -111,6 +184,7 @@ export function marksFields(s: FeedSnapshot, ctx: FieldContext): F {
   const n = ctx.rows ?? ROWS;
   const m = marksTiming(s.splits);
   f.set('MARK.Text', m ? m.markName.toUpperCase() : '');
+  f.set('SPLIT.Text', m ? `SPLIT AT ${m.markName.toUpperCase()}` : '');
   f.set('MARKNO.Text', m ? `${m.index}/${m.count}` : '');
   const rows = m?.rows ?? [];
   rows.slice(0, n).forEach((r, i) => {
@@ -119,10 +193,11 @@ export function marksFields(s: FeedSnapshot, ctx: FieldContext): F {
     f.set(`POS ${k}.Text`, String(r.rank));
     f.set(`TEAM ${k}.Text`, t.name);
     f.set(`CODE ${k}.Text`, t.code);
+    f.set(`RANK ${k}.Text`, rankTag(t.ranking));
     f.set(`FLAG ${k}.Source`, t.flag);
     f.set(`TIME ${k}.Text`, r.label);
   });
-  blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'FLAG', 'TIME']);
+  blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'TIME']);
   return f;
 }
 
@@ -132,17 +207,27 @@ export function resultsFields(s: FeedSnapshot, ctx: FieldContext): F {
   header(f, s, ctx);
   const n = ctx.rows ?? ROWS;
   const rows = board(s, ctx).filter((r) => r.finished);
+  // columns START, MARK 1, GATE 2, MARK 3 (every split mark but the finish), then FINISH = race time
+  const cols = s.splits.filter((m) => m.role !== 'finish').slice(0, MARK_COLS);
+  const start = Date.parse(s.race?.startTime ?? '');
+  for (let j = 1; j <= MARK_COLS; j++) f.set(`MK${j}.Text`, (cols[j - 1]?.name ?? '').toUpperCase());
   rows.slice(0, n).forEach((r, i) => {
     const t = teamOf(ctx, r);
     const k = i + 1;
     f.set(`POS ${k}.Text`, String(r.position));
     f.set(`TEAM ${k}.Text`, t.name);
     f.set(`CODE ${k}.Text`, t.code);
+    f.set(`RANK ${k}.Text`, rankTag(t.ranking));
     f.set(`FLAG ${k}.Source`, t.flag);
     f.set(`TIME ${k}.Text`, r.raceTimeS != null ? fmtClock(r.raceTimeS) : '');
     f.set(`GAP ${k}.Text`, i === 0 || r.gapToWinnerS == null ? '' : fmtGapTime(r.gapToWinnerS));
+    for (let j = 1; j <= MARK_COLS; j++) {
+      const sp = cols[j - 1]?.splits.find((x) => x.startNumber === r.startNumber);
+      const at = sp ? Date.parse(sp.time) : NaN;
+      f.set(`T${j} ${k}.Text`, Number.isFinite(at) && Number.isFinite(start) ? fmtClock(Math.max(0, Math.round((at - start) / 1000))) : '');
+    }
   });
-  blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'FLAG', 'TIME', 'GAP']);
+  blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'TIME', 'GAP', ...Array.from({ length: MARK_COLS }, (_, j) => `T${j + 1}`)]);
   return f;
 }
 
