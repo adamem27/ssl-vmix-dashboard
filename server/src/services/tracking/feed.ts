@@ -75,6 +75,12 @@ export class TrackingFeed {
   private history: RaceHistory = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 };
   private histFrame = NaN;
   private histLeader = '';
+  /**
+   * Show everything this many ms late (0–15 s), to match the pictures from the boats, which reach the gallery
+   * a few seconds after the tracking does: the snapshot is the data as it was then, and its clock runs late too.
+   */
+  delayMs = 0;
+  private past: { at: number; live: GrLiveFrame | null; ranks: GrRank[]; splits: GrSplitMark[] }[] = [];
 
   private resetHistory() { this.history = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 }; this.histFrame = NaN; this.histLeader = ''; }
 
@@ -111,7 +117,16 @@ export class TrackingFeed {
     this.tickNo = 0;
     this.races = []; this.race = null; this.actors = []; this.course = null; this.live = null; this.ranks = []; this.splits = [];
     this.dataAt = NaN; this.lastError = '';
-    this.clockOffset = 0; this.lastFrame = NaN; this.resetHistory();
+    this.clockOffset = 0; this.lastFrame = NaN; this.resetHistory(); this.past = [];
+  }
+
+  /** What the race looked like at each tick of the last 20 s (for delayMs). A clock gone back (a replay sought
+   * back) starts it again. */
+  private keep() {
+    const at = this.now();
+    if (this.past.length && at < this.past.at(-1)!.at) this.past = [];
+    this.past.push({ at, live: this.live, ranks: this.ranks, splits: this.splits });
+    while (this.past.length && this.past[0].at < at - 20_000) this.past.shift();
   }
 
   /** The time the feed runs on: the source's, moved by the fake-live offset. */
@@ -148,7 +163,7 @@ export class TrackingFeed {
       const pick = (this.manualRaceId && this.races.find((r) => r.id === this.manualRaceId)) || pickRace(this.races, now);
       if (pick?.id !== this.race?.id) {
         this.race = pick; this.actors = []; this.course = null; this.live = null; this.ranks = []; this.splits = []; this.dataAt = NaN;
-        this.lastFrame = NaN; this.resetHistory();
+        this.lastFrame = NaN; this.resetHistory(); this.past = [];
       } else if (pick) this.race = pick; // start time may move (postponement)
       if (!this.race) return;
       const id = this.race.id;
@@ -164,19 +179,27 @@ export class TrackingFeed {
         else if (t != null && this.now() < Date.parse(this.race?.startTime ?? '')) this.splits = [];
       }));
       await Promise.all(jobs);
+      this.keep();
     } finally {
       this.busy = false;
     }
   }
 
   snapshot(): FeedSnapshot {
-    const now = this.now();
+    const delay = Math.max(0, Math.min(15_000, this.delayMs || 0));
+    const now = this.now() - delay;
+    let live = this.live, ranks = this.ranks, splits = this.splits;
+    if (delay) {
+      // the newest data that was already there at (now − delay); none that old yet: the oldest kept
+      const then = [...this.past].reverse().find((p) => p.at <= now) ?? this.past[0];
+      if (then) ({ live, ranks, splits } = then);
+    }
     return {
       source: this.source.kind, now, races: this.races, race: this.race,
-      phase: racePhase(this.race, now, this.live, this.ranks),
-      actors: this.actors, course: this.course, live: this.live, ranks: this.ranks, splits: this.splits,
+      phase: racePhase(this.race, now, live, ranks),
+      actors: this.actors, course: this.course, live, ranks, splits,
       // the live frame's own time when it has one (a frozen file keeps answering 200 with old data)
-      dataAgeS: Number.isFinite(Date.parse(this.live?.time ?? '')) ? Math.max(0, (now - Date.parse(this.live!.time)) / 1000) : Number.isFinite(this.dataAt) ? (now - this.dataAt) / 1000 : null,
+      dataAgeS: Number.isFinite(Date.parse(live?.time ?? '')) ? Math.max(0, (now - Date.parse(live!.time)) / 1000) : Number.isFinite(this.dataAt) ? (this.now() - this.dataAt) / 1000 : null,
       lastError: this.lastError, requests: this.requests, history: this.history,
     };
   }

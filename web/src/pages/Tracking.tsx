@@ -5,7 +5,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 
 /** What GET /api/tracking answers (server/src/services/tracking/engine.ts view()). */
 interface TrackingConfig {
-  enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number;
+  enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
@@ -192,6 +192,14 @@ function SettingsCard({ v, save, onToken }: { v: TrackingView; save: (p: Partial
         <Field label="No data after (s)">
           <input type="number" min={5} max={600} className={input} defaultValue={c.staleAfterS} key={c.staleAfterS}
             onBlur={(e) => { const n = Number(e.target.value); if (n >= 5 && n <= 600 && n !== c.staleAfterS) save({ staleAfterS: n }); }} />
+        </Field>
+        <Field label="Data delay (s) – to match the boat cameras">
+          <input type="number" min={0} max={15} step={0.5} className={input} defaultValue={c.delayS} key={`d${c.delayS}`}
+            onBlur={(e) => { const n = Number(e.target.value); if (n >= 0 && n <= 15 && n !== c.delayS) save({ delayS: n }); }} />
+        </Field>
+        <Field label="Board refresh (s) – distances and places">
+          <input type="number" min={1} max={10} step={0.5} className={input} defaultValue={c.boardRefreshS} key={`b${c.boardRefreshS}`}
+            onBlur={(e) => { const n = Number(e.target.value); if (n >= 1 && n <= 10 && n !== c.boardRefreshS) save({ boardRefreshS: n }); }} />
         </Field>
       </div>
       <Field label="Head to head: places compared" hint="Also on the Stream Deck: H2H 1 v 2, 2 v 3, 3 v 4, 1 v 4.">
