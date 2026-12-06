@@ -17,6 +17,7 @@ export const TRACKING_GRAPHICS = [
   { id: 'trk_h2h', label: 'Tracking: head to head', input: 'ssl_trk_h2h' },
   { id: 'trk_stats', label: 'Tracking: race stats', input: 'ssl_trk_stats' },
   { id: 'trk_chart', label: 'Tracking: position chart', input: 'ssl_trk_chart' },
+  { id: 'trk_finish', label: 'Tracking: result + points', input: 'ssl_trk_finish' },
   { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
   { id: 'trk_results', label: 'Tracking: race results', input: 'ssl_trk_results' },
 ] as const;
@@ -410,6 +411,28 @@ export function chartFields(s: FeedSnapshot, ctx: FieldContext): F {
   return f;
 }
 
+/** Race result with the winner's time, the others' gaps and each boat's race points (double points included). */
+export function finishFields(s: FeedSnapshot, ctx: FieldContext): F {
+  const f: F = new Map();
+  const rows = board(s, ctx).filter((r) => r.finished);
+  header(f, s, ctx, rows);
+  const n = ctx.rows ?? ROWS;
+  rows.slice(0, n).forEach((r, i) => {
+    const t = teamOf(ctx, r);
+    const k = i + 1;
+    f.set(`POS ${k}.Text`, String(r.position));
+    f.set(`TEAM ${k}.Text`, t.name);
+    f.set(`CODE ${k}.Text`, t.code);
+    f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+    f.set(`FLAG ${k}.Source`, t.flag);
+    f.set(`TIME ${k}.Text`, i === 0 ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : '') : r.gapToWinnerS != null ? fmtGapTime(r.gapToWinnerS) : '');
+    const pts = ctx.pointsByPlace[r.position - 1];
+    f.set(`PTS ${k}.Text`, pts != null ? String(pts) : '');
+  });
+  blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'TIME', 'PTS']);
+  return f;
+}
+
 export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
   switch (id) {
     case 'trk_countdown': return countdownFields(s, ctx);
@@ -421,6 +444,7 @@ export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | n
     case 'trk_h2h': return h2hFields(s, ctx);
     case 'trk_stats': return statsFields(s, ctx);
     case 'trk_chart': return chartFields(s, ctx);
+    case 'trk_finish': return finishFields(s, ctx);
     case 'trk_marks': return marksFields(s, ctx);
     case 'trk_results': return resultsFields(s, ctx);
   }
