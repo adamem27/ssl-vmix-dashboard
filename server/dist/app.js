@@ -23,6 +23,8 @@ import { buildXlsx, zipStore } from './services/xlsx.js';
 import * as pngGen from './services/generator/generator.js';
 import { GtzipService } from './services/gtzip/gtzip.js';
 import { registerGtzipRoutes } from './services/gtzip/routes.js';
+import { TrackingEngine } from './services/tracking/engine.js';
+import { registerTrackingRoutes } from './services/tracking/routes.js';
 import { registerBroadcastRoutes } from './services/broadcastRoutes.js';
 import { LowerThirds } from './services/lowerthirds.js';
 import { Show } from './services/show.js';
@@ -579,6 +581,10 @@ export async function buildApp(deps) {
     const show = deps.show ?? new Show(ctx, lt);
     registerShowRoutes(app, ctx, show);
     registerFieldOverrideRoutes(app, ctx, show);
+    // TRACKING GFX (GeoRacing): the engine runs only when started (index.ts) and switched on in its settings
+    const tracking = deps.tracking ?? new TrackingEngine(ctx, show);
+    registerTrackingRoutes(app, ctx, tracking);
+    app.tracking = tracking;
     registerDrawRoutes(app, ctx, deps.draw ?? new Draw(ctx), fetch, matchboard);
     registerGtzipRoutes(app, new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts()));
     // ---------- mirror of the assets folder for the vMix machine (vmix-sync) ----------

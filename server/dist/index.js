@@ -2,6 +2,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import { LowerThirds } from './services/lowerthirds.js';
 import { Show } from './services/show.js';
+import { TrackingEngine } from './services/tracking/engine.js';
 import { openDb } from './db/db.js';
 import { buildApp } from './app.js';
 import { SyncService } from './services/sync.js';
@@ -22,7 +23,8 @@ const generator = new GeneratorExporter({ db, assetsDir: config.assetsDir }, (m)
 const matchboard = new MatchboardExporter({ db, assetsDir: config.assetsDir }, (m) => app.log.warn(m));
 const lowerThirds = new LowerThirds({ db, assetsDir: config.assetsDir }, undefined, (m) => console.warn(m));
 const show = new Show({ db, assetsDir: config.assetsDir }, lowerThirds, undefined, (m) => console.warn(m));
-const app = await buildApp({ siteDir: path.join(config.dataDir, 'commentator-site'), db, generator, matchboard, lowerThirds, show, assetsDir: config.assetsDir, sync, workbook, webDist: config.webDist, dbPath: config.dbPath, maxUploadBytes: config.maxUploadBytes, password: config.password });
+const tracking = new TrackingEngine({ db, assetsDir: config.assetsDir }, show, { dataDir: config.dataDir });
+const app = await buildApp({ tracking, siteDir: path.join(config.dataDir, 'commentator-site'), db, generator, matchboard, lowerThirds, show, assetsDir: config.assetsDir, sync, workbook, webDist: config.webDist, dbPath: config.dbPath, maxUploadBytes: config.maxUploadBytes, password: config.password });
 const preset = applyGoldCupOnStart({ db, assetsDir: config.assetsDir });
 if (preset)
     app.log.info(`SSL Gold Cup data applied: ${JSON.stringify(preset)}`);
@@ -45,6 +47,7 @@ workbook.start();
 generator.start();
 lowerThirds.start();
 show.start();
+tracking.start(); // polls GeoRacing only once switched on (TRACKING GFX tab)
 // a new Matchboard PNG goes straight into the vMix titles showing it (vMix may be off: nothing then)
 matchboard.onWrite = () => { void show.reloadMatchboard().catch(() => { }); };
 matchboard.schedule(2000);
@@ -57,6 +60,7 @@ app.log.info(`Generated PNGs: ${generator.dir}`);
 app.log.info(`Dashboard: http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);
 const shutdown = async () => {
     sync.stop();
+    tracking.stop();
     stopRanking();
     workbook.stop();
     generator.stop();

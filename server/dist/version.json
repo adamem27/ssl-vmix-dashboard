@@ -1,8 +1,14 @@
 {
-  "version": "1.0.312",
-  "commit": "e470037",
-  "date": "2026-12-06T17:55:10Z",
+  "version": "1.0.313",
+  "commit": "3add9f8",
+  "date": "2026-12-06T19:08:08Z",
   "changes": [
+    {
+      "version": "1.0.313",
+      "commit": "3add9f8",
+      "date": "2026-12-06T19:08:08Z",
+      "text": "TRACKING GFX: GeoRacing module, 1 s vMix engine, tab, ssl_trk_* fields (#33)"
+    },
     {
       "version": "1.0.312",
       "commit": "e470037",
@@ -476,12 +482,6 @@
       "commit": "dc3221a",
       "date": "2026-11-18T23:07:23Z",
       "text": "GRE team colours: #c9b68d to #0d5eaf (the producer's bar), given once to existing installs"
-    },
-    {
-      "version": "1.0.233",
-      "commit": "ea28cad",
-      "date": "2026-11-18T16:03:20Z",
-      "text": "KOR team colours: red #cb2e3a to blue #4271b6 (the producer's bar), given once to existing installs"
     }
   ]
 }

@@ -1,0 +1,48 @@
+import { badRequest } from '../errors.js';
+import { setTrackingConfig, setTrackingToken, trackingConfigSchema } from './engine.js';
+/** TRACKING GFX: status and preview, settings, token, replay (synthetic race, archive, recording). */
+export function registerTrackingRoutes(app, ctx, engine) {
+    const { db } = ctx;
+    app.get('/api/tracking', async () => engine.view());
+    app.put('/api/tracking/config', async (req) => {
+        const patch = trackingConfigSchema.partial().safeParse(req.body ?? {});
+        if (!patch.success)
+            throw badRequest(patch.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+        const before = engine.config;
+        const c = setTrackingConfig(db, patch.data);
+        if ((c.base !== before.base || c.event !== before.event) && !engine.view().replay)
+            engine.useLive();
+        return c;
+    });
+    // the token is write-only: never sent back, only whether one is set
+    app.put('/api/tracking/token', async (req) => {
+        setTrackingToken(db, String(req.body?.token ?? ''));
+        if (!engine.view().replay)
+            engine.useLive();
+        return { hasToken: !!String(req.body?.token ?? '').trim() };
+    });
+    app.get('/api/tracking/replays', async () => engine.replays());
+    app.post('/api/tracking/replay', async (req) => {
+        const b = req.body ?? {};
+        if (b.kind === 'live') {
+            engine.useLive();
+            return engine.view();
+        }
+        if (!['synthetic', 'archive', 'recording'].includes(b.kind))
+            throw badRequest('kind: live, synthetic, archive or recording');
+        try {
+            engine.replay(b);
+        }
+        catch (e) {
+            throw badRequest(String(e?.message ?? e));
+        }
+        return engine.view();
+    });
+    app.post('/api/tracking/replay/control', async (req) => {
+        const st = engine.control(req.body ?? {});
+        if (!st)
+            throw badRequest('No replay running.');
+        return st;
+    });
+    app.post('/api/tracking/tick', async () => { await engine.tick(); return engine.view(); });
+}
