@@ -25,7 +25,7 @@ describe('TRACKING GFX engine', () => {
     const engine = new TrackingEngine(s.ctx, port);
     engine.replay({ kind: 'synthetic', startInS: 90 });
     await engine.tick();
-    expect([...pushed.keys()]).toEqual(['trk_countdown', 'trk_leader', 'trk_points', 'trk_marks', 'trk_results']);
+    expect([...pushed.keys()]).toEqual(['trk_countdown', 'trk_leader', 'trk_points', 'trk_projected', 'trk_marks', 'trk_results']);
     const cd = pushed.get('trk_countdown')!;
     expect(cd.get('STATUS.Text')).toBe('START IN');
     expect(cd.get('COUNTDOWN.Text')).toMatch(/^01:(29|30)$/);

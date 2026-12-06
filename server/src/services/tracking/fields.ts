@@ -11,6 +11,7 @@ export const TRACKING_GRAPHICS = [
   { id: 'trk_countdown', label: 'Tracking: counter start', input: 'ssl_trk_countdown' },
   { id: 'trk_leader', label: 'Tracking: distance to leader', input: 'ssl_trk_leader' },
   { id: 'trk_points', label: 'Tracking: distance + projected points', input: 'ssl_trk_leader_points' },
+  { id: 'trk_projected', label: 'Tracking: projected results', input: 'ssl_trk_projected' },
   { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
   { id: 'trk_results', label: 'Tracking: race results', input: 'ssl_trk_results' },
 ] as const;
@@ -37,6 +38,7 @@ const ROWS = 8;
 const RACE_COLS = 4;
 /** mark columns of the race results board (START, MARK 1, GATE 2, MARK 3) */
 const MARK_COLS = 4;
+const LEG_SLOTS = 4;
 
 function teamOf(ctx: FieldContext, r: { actorId?: string; nationality: string; name: string }) {
   const t = r.actorId ? ctx.teams.get(r.actorId) : undefined;
@@ -88,17 +90,19 @@ export function legInfo(s: FeedSnapshot, rows: BoardRow[]) {
 const fmtMeters = (m: number) => (m >= 9950 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
 
 function header(f: F, s: FeedSnapshot, ctx: FieldContext, rows?: BoardRow[]) {
-  f.set('EVENT.Text', (ctx.eventTitle ?? '').toUpperCase());
   f.set('RACE.Text', (s.race?.name ?? '').toUpperCase());
   f.set('GROUP.Text', ctx.groupLabel.toUpperCase());
   // the design's "GROUP A · RACE 2 · LEG 1 2 3 4": the letter, the number, the legs done / now / to come
   f.set('GROUPNO.Text', ctx.groupLabel.replace(/^group\s*/i, '').toUpperCase());
-  f.set('RACENO.Text', String(raceNumber(s.race?.name) ?? ''));
+  const no = raceNumber(s.race?.name);
+  f.set('RACENO.Text', String(no ?? ''));
+  f.set('RACETITLE.Text', no ? `Race ${no}` : s.race?.name ?? '');
   const li = legInfo(s, rows ?? board(s, ctx));
-  const nums = Array.from({ length: li.legs }, (_, i) => i + 1);
-  f.set('LEGDONE.Text', nums.filter((n) => n < li.leg).join(' '));
-  f.set('LEGNOW.Text', li.leg ? String(li.leg) : '');
-  f.set('LEGNEXT.Text', nums.filter((n) => n > li.leg).join(' '));
+  // four leg places: the current leg bright (LEGON n), the others dim (LEGOFF n)
+  for (let n = 1; n <= LEG_SLOTS; n++) {
+    f.set(`LEGON ${n}.Text`, n === li.leg ? String(n) : '');
+    f.set(`LEGOFF ${n}.Text`, n !== li.leg && n <= li.legs ? String(n) : '');
+  }
   f.set('DTM.Text', li.toMark != null && s.phase === 'racing' ? fmtMeters(li.toMark) : '');
 }
 
@@ -165,14 +169,16 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
       f.set(`PTS ${k}.Text`, String(p.points));
       f.set(`PROJ ${k}.Text`, String(p.projected));
       f.set(`MOVE ${k}.Text`, p.move > 0 ? `▲${p.move}` : p.move < 0 ? `▼${-p.move}` : '–');
+      // the last column (the light pill) is the race being sailed, the ones before it the races before
       const past = races.get(p.teamId) ?? [];
       for (let j = 1; j <= RACE_COLS; j++) {
-        const live = raceNo === j ? String(p.projected - p.points) : '';
-        f.set(`R${j} ${k}.Text`, live || (raceNo !== null && j > raceNo ? '' : String(past[j - 1] ?? '')));
+        const race = (raceNo ?? past.length + 1) - (RACE_COLS - j);
+        f.set(`R${j} ${k}.Text`, j === RACE_COLS ? String(p.projected - p.points) : race >= 1 ? String(past[race - 1] ?? '') : '');
       }
     });
     blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
-    f.set('RNOW.Text', raceNo ? `R${raceNo}` : '');
+    const now = raceNo ?? (ctx.standing[0]?.races?.length ?? 0) + 1;
+    for (let j = 1; j <= RACE_COLS; j++) { const race = now - (RACE_COLS - j); f.set(`RH ${j}.Text`, race >= 1 ? `R${race}` : ''); }
   }
   return f;
 }
@@ -236,6 +242,7 @@ export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | n
     case 'trk_countdown': return countdownFields(s, ctx);
     case 'trk_leader': return leaderFields(s, ctx);
     case 'trk_points': return leaderFields(s, ctx, true);
+    case 'trk_projected': return leaderFields(s, ctx, true);
     case 'trk_marks': return marksFields(s, ctx);
     case 'trk_results': return resultsFields(s, ctx);
   }
