@@ -104,6 +104,7 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'trk_progress', label: 'Tracking: race progress', kind: 'bug', overlay: 7, inputs: ['ssl_trk_progress'] },
   { id: 'trk_h2h', label: 'Tracking: head to head', kind: 'bug', overlay: 2, inputs: ['ssl_trk_h2h'] },
   { id: 'trk_stats', label: 'Tracking: race stats', kind: 'bug', overlay: 7, inputs: ['ssl_trk_stats'] },
+  { id: 'trk_chart', label: 'Tracking: position chart', kind: 'bug', overlay: 7, inputs: ['ssl_trk_chart'] },
   { id: 'trk_marks', label: 'Tracking: timing at marks', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks'] },
   { id: 'trk_results', label: 'Tracking: race results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
 ];
@@ -378,9 +379,9 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
         row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'),
           k('show:trk_points', 'BOARD +\\nPOINTS', 'bug'), k('show:trk_projected', 'PROJECTED\\nRESULTS', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'),
           k('show:trk_results', 'RACE\\nRESULTS', 'board')),
-        row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'),
-          k('show:trk_stats', 'RACE\\nSTATS', 'board'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt')),
-        row8(),
+        row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board')),
+        // head to head (its own channel): on and off, or straight to a pair of places
+        row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt')),
         nav(PRESET_PAGES.tracking),
       ],
     },

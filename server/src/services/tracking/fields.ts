@@ -16,6 +16,7 @@ export const TRACKING_GRAPHICS = [
   { id: 'trk_progress', label: 'Tracking: race progress', input: 'ssl_trk_progress' },
   { id: 'trk_h2h', label: 'Tracking: head to head', input: 'ssl_trk_h2h' },
   { id: 'trk_stats', label: 'Tracking: race stats', input: 'ssl_trk_stats' },
+  { id: 'trk_chart', label: 'Tracking: position chart', input: 'ssl_trk_chart' },
   { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
   { id: 'trk_results', label: 'Tracking: race results', input: 'ssl_trk_results' },
 ] as const;
@@ -32,6 +33,8 @@ export interface FieldContext {
   groupLabel: string;
   /** the picture of a team's progress bar filled to pct (images.ts); none in tests */
   barPath?: (code: string, pct: number) => string;
+  /** the position chart's picture (images.ts); none in tests */
+  chartPath?: (lines: { code: string; ranks: (number | null)[] }[], marks: number) => string;
   /** head to head: the two places compared (1 = leader) */
   h2h?: [number, number];
   /** the event as the titles' top line shows it, e.g. SSL GOLD CUP RIO 2026 */
@@ -383,6 +386,30 @@ export function statsFields(s: FeedSnapshot, ctx: FieldContext): F {
   return f;
 }
 
+/** Position chart: each boat's place at every mark it has passed (S, M1, G2, M3, F), boats in race order. */
+export function chartFields(s: FeedSnapshot, ctx: FieldContext): F {
+  const f: F = new Map();
+  const rows = board(s, ctx);
+  header(f, s, ctx, rows);
+  f.set('TITLE.Text', 'POSITIONS');
+  const n = Math.min(ctx.rows ?? ROWS, 4);
+  const marks = s.splits.length || courseMarkPositions(s).length;
+  const lines: { code: string; ranks: (number | null)[] }[] = [];
+  rows.slice(0, n).forEach((r, i) => {
+    const t = teamOf(ctx, r);
+    const k = i + 1;
+    f.set(`POS ${k}.Text`, String(r.position));
+    f.set(`TEAM ${k}.Text`, t.name);
+    f.set(`CODE ${k}.Text`, t.code);
+    f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+    f.set(`FLAG ${k}.Source`, t.flag);
+    lines.push({ code: t.code, ranks: s.splits.map((m) => m.splits.find((x) => x.startNumber === r.startNumber)?.rank ?? null) });
+  });
+  blankRows(f, rows.length + 1, 4, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG']);
+  f.set('CHART.Source', ctx.chartPath && lines.some((l) => l.ranks.some((x) => x)) ? ctx.chartPath(lines, marks) : '');
+  return f;
+}
+
 export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
   switch (id) {
     case 'trk_countdown': return countdownFields(s, ctx);
@@ -393,6 +420,7 @@ export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | n
     case 'trk_progress': return progressFields(s, ctx);
     case 'trk_h2h': return h2hFields(s, ctx);
     case 'trk_stats': return statsFields(s, ctx);
+    case 'trk_chart': return chartFields(s, ctx);
     case 'trk_marks': return marksFields(s, ctx);
     case 'trk_results': return resultsFields(s, ctx);
   }
