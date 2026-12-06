@@ -91,4 +91,29 @@ describe('TRACKING GFX engine', () => {
     await new Promise((r) => setTimeout(r, 600));
     expect(await show.trackingOnAir()).toBe(true);
   });
+  it('BOARD + POINTS on a leaderboard on air: the bar slides out (Page1), its points roll up from 0, and back (Page2)', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const xml = '<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip"><text index="0" name="GAP 1.Text"></text><text index="1" name="CODE 1.Text"></text><text index="2" name="TOT 1.Text"></text><text index="3" name="TOT 2.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>';
+    const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    show.rollMs = 70;
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId });
+    const engine = new TrackingEngine(s.ctx, show);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    engine.control({ fromStartS: 300 });
+    await engine.feed.tick();
+    const want = engine.fields('trk_leader')!.get('TOT 1.Text')!;
+    expect(want).toMatch(/^\d+$/);
+    expect(await show.run('show:trk_points')).toMatchObject({ in: 'trk_points' });
+    expect(calls.some((c) => c.includes('SelectedName=TOT 1.Text&Value=0'))).toBe(true);
+    await new Promise((r) => setTimeout(r, 600));
+    expect(calls.some((c) => c.includes('TitleBeginAnimation&Input=k1&Value=Page1'))).toBe(true);
+    const tot1 = calls.filter((c) => c.includes('SelectedName=TOT 1.Text')).map((c) => c.split('Value=')[1]);
+    expect(tot1.at(-1)).toBe(want);
+    expect(tot1.length).toBeGreaterThan(2); // it rolled
+    expect(calls.some((c) => c.includes('OverlayInput7'))).toBe(false); // the board stayed on air
+    expect(await show.run('show:trk_points')).toMatchObject({ out: 'trk_points' });
+    expect(calls.some((c) => c.includes('TitleBeginAnimation&Input=k1&Value=Page2'))).toBe(true);
+  });
 });
