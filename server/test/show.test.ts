@@ -1302,6 +1302,9 @@ describe('show control', () => {
     const bra = teamKeyColours(null, 'BRA')!;
     expect(bra.onAir.bg).toBe('#fdc900');
     expect(bra.onAir.fg).toBe(textOn('#fdc900'));
+    // the 1/8 Finals shirts: GBR and GER white with red, CAN black with red, BRA yellow with green, ITA light blue with white
+    expect(['GBR', 'CAN', 'BRA', 'ITA', 'GER'].map((c) => teamKeyColours(null, c)!.normal)).toEqual([
+      { bg: '#ffffff', fg: '#c8102e' }, { bg: '#000000', fg: '#d80621' }, { bg: '#ffdf00', fg: '#009c3b' }, { bg: '#6cb4ee', fg: '#ffffff' }, { bg: '#ffffff', fg: '#dd0000' }]);
     const show = new Show(s.ctx, new LowerThirds(s.ctx));
     const pages = show.pages();
     const espKey = await show.keyLook(pages[2].keys[0][1]!); // TEAMS: ESP
