@@ -94,6 +94,13 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'cbvela', label: 'CB Vela', kind: 'bug', overlay: 7, inputs: ['CBVela'] },
   // the Race Committee graphic (a video with alpha, its voice waves moving): on every page but TEAMS, over the DSK key
   { id: 'racecommittee', label: 'Race Committee', kind: 'bug', overlay: 1, inputs: ['ssl_race_committee', 'race_committee', 'Race Committee'], aliases: ['Race Committee audio 1920x1080 (alpha)', 'Race Committee audio 1920x1080 (alpha).mov', 'Race Committee audio', 'race-committee_audio', 'RaceCommittee'] },
+  // TRACKING GFX (GeoRacing): kept current every second by the tracking engine, on their own overlay channel
+  // (tracking.config → layer, default 7) so boards and lower thirds on channel 1 never take them off
+  { id: 'trk_countdown', label: 'Tracking: counter start', kind: 'bug', overlay: 7, inputs: ['ssl_trk_countdown'] },
+  { id: 'trk_leader', label: 'Tracking: distance to leader', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader'] },
+  { id: 'trk_points', label: 'Tracking: distance + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_points'] },
+  { id: 'trk_marks', label: 'Tracking: timing at marks', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks'] },
+  { id: 'trk_results', label: 'Tracking: race results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
 ];
 /** Actions of keys taken off the decks: a key edit that set one is left out (the key keeps its built-in action). */
 const REMOVED_ACTIONS = new Set(['show:lcrinfo', 'panic']);
@@ -465,6 +472,25 @@ export class Show {
   invalidate() { this.memo.clear(); }
   constructor(readonly ctx: AssetCtx, readonly lt: LowerThirds, private fetcher: Fetch = fetch as unknown as Fetch, private log: (m: string) => void = () => {}) {}
 
+  // ---------- TRACKING GFX (services/tracking/engine.ts) ----------
+  /** the tracking titles' overlay channel (tracking.config → layer) */
+  get trackingLayer() {
+    try { return Math.min(8, Math.max(1, Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').layer) || 7)); } catch { return 7; }
+  }
+  /** set by the tracking engine: the fields of a tracking title now */
+  trackingFields?: (id: string) => Map<string, string> | null;
+  /**
+   * The tracking engine's once-a-second write: the fields into the title (and its copies), diff only.
+   * A title missing in vMix is no error (0 fields): not every show loads every tracking graphic.
+   */
+  async pushTracking(id: string, fields: Map<string, string>) {
+    const g = this.graphic(id);
+    const { inputs } = await this.snapshot();
+    const input = this.resolve(g, inputs);
+    if (!input || !input.fields.length) return 0;
+    return this.set(input, fields);
+  }
+
   /** the bottom ticker translated onto the streaming PCs (Show control → Ticker languages) */
   private langsV?: TickerLangs;
   get langs() { return (this.langsV ??= new TickerLangs(this.ctx.db, () => this.tickerSource(), undefined, undefined, this.log)); }
@@ -504,6 +530,7 @@ export class Show {
     const overlay: Record<string, number> = { tickertop: cfg.tickerTopLayer };
     return DEFAULT_GRAPHICS.map((g) => {
       const x = over[g.id]?.trim() ? { ...g, inputs: over[g.id].split(',').map((s) => s.trim()).filter(Boolean) } : g;
+      if (g.id.startsWith('trk_')) return { ...x, overlay: this.trackingLayer };
       return overlay[g.id] ? { ...x, overlay: overlay[g.id] } : x;
     });
   }
@@ -913,6 +940,9 @@ export class Show {
       // BUG key without a version: the announcement shown last, else the first one
       const a = (this.state.bugId && this.announcement(this.state.bugId)) || this.announcements()[0];
       if (a) { await this.setOrExplain(input, g, this.bugFields(input, a.data), () => this.bugBlind(a.data)); this.patchState({ bug: (a.data.text || a.name).toUpperCase(), bugId: a.id }); }
+    } else if (g.id.startsWith('trk_')) {
+      const f = this.trackingFields?.(g.id);
+      if (f) await this.set(input, f);
     } else {
       // General graphics straight into the title, so a change made a moment ago is on air without waiting for Excel
       const e = activeEvent(this.ctx.db);

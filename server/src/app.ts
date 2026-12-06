@@ -24,6 +24,8 @@ import { buildXlsx, zipStore } from './services/xlsx.js';
 import * as pngGen from './services/generator/generator.js';
 import { GtzipService } from './services/gtzip/gtzip.js';
 import { registerGtzipRoutes } from './services/gtzip/routes.js';
+import { TrackingEngine } from './services/tracking/engine.js';
+import { registerTrackingRoutes } from './services/tracking/routes.js';
 import { registerBroadcastRoutes } from './services/broadcastRoutes.js';
 import { LowerThirds } from './services/lowerthirds.js';
 import { Show } from './services/show.js';
@@ -46,7 +48,7 @@ import { SiteTarget, StaticSitePublisher } from './services/staticSite.js';
 import { assignDetails, ignoreDetails, importSailorDetails, unmatchedDetails } from './services/sailorDetails.js';
 import { CommentatorSnapshot, INTERNAL_KEY } from './services/commentatorSnapshot.js';
 
-export interface AppDeps { db: DB; assetsDir: string; sync: SyncService; workbook?: WorkbookWriter; webDist?: string; dbPath?: string; maxUploadBytes?: number; password?: string; generator?: pngGen.GeneratorExporter; matchboard?: mb.MatchboardExporter; lowerThirds?: LowerThirds; show?: Show; draw?: Draw; siteDir?: string; siteTarget?: (db: DB, folder: string) => SiteTarget }
+export interface AppDeps { db: DB; assetsDir: string; sync: SyncService; workbook?: WorkbookWriter; webDist?: string; dbPath?: string; maxUploadBytes?: number; password?: string; generator?: pngGen.GeneratorExporter; matchboard?: mb.MatchboardExporter; lowerThirds?: LowerThirds; show?: Show; draw?: Draw; siteDir?: string; siteTarget?: (db: DB, folder: string) => SiteTarget; tracking?: TrackingEngine }
 
 const str = (max = 500) => z.string().max(max);
 const id = z.string().min(1).max(64);
@@ -566,6 +568,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const show = deps.show ?? new Show(ctx, lt);
   registerShowRoutes(app, ctx, show);
   registerFieldOverrideRoutes(app, ctx, show);
+  // TRACKING GFX (GeoRacing): the engine runs only when started (index.ts) and switched on in its settings
+  const tracking = deps.tracking ?? new TrackingEngine(ctx, show);
+  registerTrackingRoutes(app, ctx, tracking);
+  (app as unknown as { tracking: TrackingEngine }).tracking = tracking;
   registerDrawRoutes(app, ctx, deps.draw ?? new Draw(ctx), fetch, matchboard);
   registerGtzipRoutes(app, new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts()));
 
