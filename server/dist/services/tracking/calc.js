@@ -14,14 +14,10 @@ export function fmtGapTime(seconds) {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     return h ? `+${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `+${m}:${String(sec).padStart(2, '0')}`;
 }
-/** Distance gap in metres: "+124 m", under 10 m "+<10 m", over 9.5 km "+9.6 km". */
+/** Distance gap in whole metres, always: "+4 m", "+124 m", "+12345 m". */
 export function fmtGapMeters(m) {
     if (!Number.isFinite(m) || m < 0)
         return '';
-    if (m < 10)
-        return '+<10 m';
-    if (m >= 9950)
-        return `+${(m / 1000).toFixed(1)} km`;
     return `+${Math.round(m)} m`;
 }
 /**

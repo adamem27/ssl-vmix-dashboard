@@ -1,8 +1,14 @@
 {
-  "version": "1.0.315",
-  "commit": "68f4e18",
-  "date": "2026-12-06T20:08:02Z",
+  "version": "1.0.316",
+  "commit": "2c44447",
+  "date": "2026-12-06T20:28:54Z",
   "changes": [
+    {
+      "version": "1.0.316",
+      "commit": "2c44447",
+      "date": "2026-12-06T20:28:54Z",
+      "text": "TRACKING: distance to leader in whole metres, no '<10 m' and no km (#36)"
+    },
     {
       "version": "1.0.315",
       "commit": "68f4e18",
@@ -476,12 +482,6 @@
       "commit": "1378354",
       "date": "2026-11-19T12:29:41Z",
       "text": "Line-up partners strip fits each line-up title"
-    },
-    {
-      "version": "1.0.236",
-      "commit": "cf3236c",
-      "date": "2026-11-19T12:13:14Z",
-      "text": "Team partners on the line-up panel and the sponsor tab on the sailor lower third"
     }
   ]
 }
