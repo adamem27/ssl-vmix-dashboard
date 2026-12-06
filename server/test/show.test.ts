@@ -578,8 +578,8 @@ describe('show control', () => {
     const show = new Show(s.ctx, new LowerThirds(s.ctx));
     const f: any = await show.companionPreset('http://10.0.0.5:4310', 'http://10.0.0.5:8088');
     expect(f).toMatchObject({ version: 12, type: 'full' });
-    // deck 1: 1–2, deck 2: 3–6, fallback 8, teams (by code) 9–12; 16 team pages kept, so COMPARE 25 and PEOPLE 26
-    expect(Object.keys(f.pages).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 25, 26]);
+    // deck 1: 1–2 and TRACKING 7, deck 2: 3–6, fallback 8, teams (by code) 9–12; 16 team pages kept, so COMPARE 25 and PEOPLE 26
+    expect(Object.keys(f.pages).map(Number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 25, 26]);
     const url = (c: any) => c.steps[0].action_sets.down[0].options.url.value;
     const text = (c: any) => c.style.layers.find((l: any) => l.type === 'text').text.value;
     const page = (c: any) => c.steps[0].action_sets.down[0].options.page.value;
@@ -610,8 +610,8 @@ describe('show control', () => {
     expect([0, 1, 2, 3].map((c) => page(f.pages[12].controls[3][c]))).toEqual([3, 9, 10, 11]);
     // the other pages go straight to each other page of their deck, FALLBACK last
     const go = (c: any) => c?.steps?.[0]?.action_sets?.down?.[0]?.options?.page?.value ?? null;
-    expect([0, 1, 2].map((c) => go(f.pages[1].controls[3][c]))).toEqual([2, 25, null]);
-    expect([0, 1, 2].map((c) => go(f.pages[2].controls[3][c]))).toEqual([1, 25, null]);
+    expect([0, 1, 2].map((c) => go(f.pages[1].controls[3][c]))).toEqual([2, 25, 7]);
+    expect([0, 1, 2].map((c) => go(f.pages[2].controls[3][c]))).toEqual([1, 25, 7]);
     expect([0, 1, 2, 3, 4].map((c) => go(f.pages[3].controls[3][c]))).toEqual([4, 5, 6, 26, null]);
     expect([0, 1, 2, 3, 4].map((c) => go(f.pages[5].controls[3][c]))).toEqual([3, 4, 6, 26, null]);
     expect(page(f.pages[1].controls[3][5])).toBe(8);

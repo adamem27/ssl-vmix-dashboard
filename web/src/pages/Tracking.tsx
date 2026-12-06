@@ -5,7 +5,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 
 /** What GET /api/tracking answers (server/src/services/tracking/engine.ts view()). */
 interface TrackingConfig {
-  enabled: boolean; base: string; event: string; raceId: string; layer: number; staleAfterS: number;
+  enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; staleAfterS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
@@ -178,9 +178,14 @@ function SettingsCard({ v, save, onToken }: { v: TrackingView; save: (p: Partial
           {v.groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
         </select>
       </Field>
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="vMix overlay">
+      <div className="grid grid-cols-3 gap-3">
+        <Field label="Boards: overlay">
           <select className={input} value={c.layer} onChange={(e) => save({ layer: Number(e.target.value) })}>
+            {[2, 7, 8].map((n) => <option key={n} value={n}>Overlay {n}</option>)}
+          </select>
+        </Field>
+        <Field label="Race clock: overlay">
+          <select className={input} value={c.clockLayer} onChange={(e) => save({ clockLayer: Number(e.target.value) })}>
             {[2, 7, 8].map((n) => <option key={n} value={n}>Overlay {n}</option>)}
           </select>
         </Field>

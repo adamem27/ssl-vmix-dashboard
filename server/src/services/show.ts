@@ -96,7 +96,8 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'racecommittee', label: 'Race Committee', kind: 'bug', overlay: 1, inputs: ['ssl_race_committee', 'race_committee', 'Race Committee'], aliases: ['Race Committee audio 1920x1080 (alpha)', 'Race Committee audio 1920x1080 (alpha).mov', 'Race Committee audio', 'race-committee_audio', 'RaceCommittee'] },
   // TRACKING GFX (GeoRacing): kept current every second by the tracking engine, on their own overlay channel
   // (tracking.config → layer, default 7) so boards and lower thirds on channel 1 never take them off
-  { id: 'trk_countdown', label: 'Tracking: counter start', kind: 'bug', overlay: 7, inputs: ['ssl_trk_countdown'] },
+  { id: 'trk_countdown', label: 'Tracking: start counter', kind: 'bug', overlay: 7, inputs: ['ssl_trk_countdown'] },
+  { id: 'trk_clock', label: 'Tracking: race clock', kind: 'bug', overlay: 8, inputs: ['ssl_trk_clock'] },
   { id: 'trk_leader', label: 'Tracking: distance to leader', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader'] },
   { id: 'trk_points', label: 'Tracking: distance + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_points'] },
   { id: 'trk_projected', label: 'Tracking: projected results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_projected'] },
@@ -237,7 +238,7 @@ const row8 = (...keys: (DeckKey | null)[]) => Array.from({ length: 8 }, (_, i) =
  */
 /** vMix calls sent at once when a title takes many fields. */
 const SET_BATCH = 8;
-export const PRESET_PAGES = { deck1: 1, deck2: 3, fallback: 8, teams: 9, teamPages: 16 } as const;
+export const PRESET_PAGES = { deck1: 1, deck2: 3, tracking: 7, fallback: 8, teams: 9, teamPages: 16 } as const;
 
 /**
  * A team page: the team and its places (slot, place label, the name on the key). A place of a group with no team yet
@@ -295,7 +296,7 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
   const peoplePage = comparePage + teamsPages;
   const teamsName = (n: number) => (n ? `TEAMS ${n + 1}` : 'TEAMS');
   // each deck's pages: the bottom row of a page goes straight to every other page of its deck (HOME first), then FALLBACK
-  const deck1: [number, string][] = [[p1, 'BEFORE'], [p1 + 1, 'AFTER /\\nBREAK'], [comparePage, 'RESULTS /\\nCOMPARE']];
+  const deck1: [number, string][] = [[p1, 'BEFORE'], [p1 + 1, 'AFTER /\\nBREAK'], [comparePage, 'RESULTS /\\nCOMPARE'], [PRESET_PAGES.tracking, 'TRACKING']];
   const deck2: [number, string][] = [[p2, 'TEAMS'], ...Array.from({ length: teamsPages - 1 }, (_, n) => [teamsPage(n + 1), teamsName(n + 1)] as [number, string]),
     [p2 + 1, 'BUGS\\nOFTEN'], [p2 + 2, 'BUGS\\nRARE'], [p2 + 3, 'TICKERS'], [peoplePage, 'PEOPLE']];
   const nav = (self: number) => {
@@ -367,6 +368,18 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
     ...Array.from({ length: teamsPages - 1 }, (_, n) => teamsPageOf(n + 1)),
     // everyone in People (General graphics) on a key of their own, by position: a person added is on the next free key
     slotPage(peoplePage, 'PEOPLE', (n) => `person:${n}`, 3, withPhoto(nav(peoplePage))),
+    {
+      // TRACKING GFX during the race, in the order of the show: start counter, then the clock (its own channel, stays
+      // on), the leaderboard, projected points, timing at each mark, the leaderboard again… results at the finish
+      deck: 1, name: 'TRACKING', page: PRESET_PAGES.tracking, keys: [
+        row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'),
+          k('show:trk_points', 'BOARD +\\nPOINTS', 'bug'), k('show:trk_projected', 'PROJECTED\\nRESULTS', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'),
+          k('show:trk_results', 'RACE\\nRESULTS', 'board')),
+        row8(),
+        row8(),
+        nav(PRESET_PAGES.tracking),
+      ],
+    },
   ];
 }
 
@@ -478,6 +491,10 @@ export class Show {
   get trackingLayer() {
     try { return Math.min(8, Math.max(1, Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').layer) || 7)); } catch { return 7; }
   }
+  /** the race clock's own channel (tracking.config → clockLayer): it stays on while the boards change on `layer` */
+  get trackingClockLayer() {
+    try { return Math.min(8, Math.max(1, Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').clockLayer) || 8)); } catch { return 8; }
+  }
   /** set by the tracking engine: the fields of a tracking title now */
   trackingFields?: (id: string) => Map<string, string> | null;
   /**
@@ -531,7 +548,7 @@ export class Show {
     const overlay: Record<string, number> = { tickertop: cfg.tickerTopLayer };
     return DEFAULT_GRAPHICS.map((g) => {
       const x = over[g.id]?.trim() ? { ...g, inputs: over[g.id].split(',').map((s) => s.trim()).filter(Boolean) } : g;
-      if (g.id.startsWith('trk_')) return { ...x, overlay: this.trackingLayer };
+      if (g.id.startsWith('trk_')) return { ...x, overlay: g.id === 'trk_clock' ? this.trackingClockLayer : this.trackingLayer };
       return overlay[g.id] ? { ...x, overlay: overlay[g.id] } : x;
     });
   }

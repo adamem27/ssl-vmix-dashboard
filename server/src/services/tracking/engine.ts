@@ -30,6 +30,8 @@ export const trackingConfigSchema = z.object({
   raceId: z.string().default(''),
   /** overlay channel of the tracking titles (free in the show's vMix: 2, 7, 8) */
   layer: z.number().int().min(1).max(8).default(7),
+  /** overlay channel of the race clock (bottom right), which stays on under the boards */
+  clockLayer: z.number().int().min(1).max(8).default(8),
   staleAfterS: z.number().int().min(5).max(600).default(30),
   /** points for 1st, 2nd… place in a race (projected points); empty = no race points */
   pointsByPlace: z.array(z.number()).default([4, 3, 2, 1]),

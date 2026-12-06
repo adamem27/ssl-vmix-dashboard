@@ -8,7 +8,8 @@ import { FeedSnapshot } from './feed.js';
 import { distance, midpoint, LatLng } from './geo.js';
 
 export const TRACKING_GRAPHICS = [
-  { id: 'trk_countdown', label: 'Tracking: counter start', input: 'ssl_trk_countdown' },
+  { id: 'trk_countdown', label: 'Tracking: start counter', input: 'ssl_trk_countdown' },
+  { id: 'trk_clock', label: 'Tracking: race clock', input: 'ssl_trk_clock' },
   { id: 'trk_leader', label: 'Tracking: distance to leader', input: 'ssl_trk_leader' },
   { id: 'trk_points', label: 'Tracking: distance + projected points', input: 'ssl_trk_leader_points' },
   { id: 'trk_projected', label: 'Tracking: projected results', input: 'ssl_trk_projected' },
@@ -112,16 +113,27 @@ function blankRows(f: F, from: number, n: number, names: string[]) {
 /** The "[24]" after a team code (the team's ranking in the dashboard). */
 const rankTag = (r?: string) => (r && r.trim() ? `[${r.trim()}]` : '');
 
-/** Counter start: time left to the official start; after the start the race clock. */
+/** Start counter: time left to the official start, as -04:59 (rounded up, so -00:00 is never shown before it). */
 export function countdownFields(s: FeedSnapshot, ctx: FieldContext): F {
   const f: F = new Map();
   header(f, s, ctx);
   const start = Date.parse(s.race?.startTime ?? '');
-  if (!Number.isFinite(start)) { f.set('COUNTDOWN.Text', ''); f.set('STATUS.Text', ''); return f; }
+  const left = Number.isFinite(start) ? (start - s.now) / 1000 : NaN;
+  f.set('COUNTDOWN.Text', !Number.isFinite(left) ? '' : left > 0 ? `-${fmtClock(Math.ceil(left))}` : '00:00');
+  return f;
+}
+
+/** Race clock (bottom right): RACE TIME from the start; before it the time to the start. */
+export function clockFields(s: FeedSnapshot, ctx: FieldContext): F {
+  const f: F = new Map();
+  header(f, s, ctx);
+  const start = Date.parse(s.race?.startTime ?? '');
+  if (!Number.isFinite(start)) { f.set('CLOCK.Text', ''); f.set('STATUS.Text', 'RACE TIME'); return f; }
   const left = (start - s.now) / 1000;
-  // shown as a countdown clock: 04:59 … 00:00 (rounded up, so 00:00 is the start itself)
-  f.set('COUNTDOWN.Text', left > 0 ? fmtClock(Math.ceil(left)) : fmtClock(-left));
-  f.set('STATUS.Text', left > 0 ? 'START IN' : s.phase === 'finished' ? 'FINISHED' : 'RACE TIME');
+  // a finished race stops at the winner's time
+  const winner = s.phase === 'finished' ? board(s, ctx).find((r) => r.finished && r.raceTimeS != null) : undefined;
+  f.set('CLOCK.Text', left > 0 ? `-${fmtClock(Math.ceil(left))}` : fmtClock(winner?.raceTimeS ?? Math.floor(-left)));
+  f.set('STATUS.Text', left > 0 ? 'START IN' : 'RACE TIME');
   return f;
 }
 
@@ -240,6 +252,7 @@ export function resultsFields(s: FeedSnapshot, ctx: FieldContext): F {
 export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
   switch (id) {
     case 'trk_countdown': return countdownFields(s, ctx);
+    case 'trk_clock': return clockFields(s, ctx);
     case 'trk_leader': return leaderFields(s, ctx);
     case 'trk_points': return leaderFields(s, ctx, true);
     case 'trk_projected': return leaderFields(s, ctx, true);
