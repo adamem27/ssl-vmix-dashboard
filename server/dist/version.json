@@ -1,8 +1,14 @@
 {
-  "version": "1.0.316",
-  "commit": "2c44447",
-  "date": "2026-12-06T20:28:54Z",
+  "version": "1.0.317",
+  "commit": "ae666ea",
+  "date": "2026-12-06T20:29:16Z",
   "changes": [
+    {
+      "version": "1.0.317",
+      "commit": "ae666ea",
+      "date": "2026-12-06T20:29:16Z",
+      "text": "Team keys in shirt colours: GBR, CAN, BRA, ITA, GER"
+    },
     {
       "version": "1.0.316",
       "commit": "2c44447",
@@ -476,12 +482,6 @@
       "commit": "0f49706",
       "date": "2026-11-19T12:38:57Z",
       "text": "Line-up BG with sponsors: the generator's Lineup sponsor panel"
-    },
-    {
-      "version": "1.0.237",
-      "commit": "1378354",
-      "date": "2026-11-19T12:29:41Z",
-      "text": "Line-up partners strip fits each line-up title"
     }
   ]
 }

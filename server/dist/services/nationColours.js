@@ -95,6 +95,12 @@ const SHIRTS = {
     HUN: { bg: '#ffffff', fg: '#ce2939' }, // white, red text
     PER: { bg: '#ffffff', fg: '#d91023' }, // white, red text
     CZE: { bg: '#d7141a', fg: '#ffffff' }, // red, white text
+    // 1/8 Finals (2026-12-06)
+    GBR: { bg: '#ffffff', fg: '#c8102e' }, // white, red text
+    CAN: { bg: '#000000', fg: '#d80621' }, // black, red text
+    BRA: { bg: '#ffdf00', fg: '#009c3b' }, // yellow, green text
+    ITA: { bg: '#6cb4ee', fg: '#ffffff' }, // light blue, white text
+    GER: { bg: '#ffffff', fg: '#dd0000' }, // white, red text
 };
 /** The look of a key in the team's colours, with a marker in the text when it is selected (▶) or on air (●). */
 export function teamKeyLook(c, text, state) {
