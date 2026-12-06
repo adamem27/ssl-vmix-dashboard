@@ -317,3 +317,17 @@ describe('tracking: GeoRacing fake live (an old race played again with its old t
     expect(feed.snapshot().phase).toBe('finished');
   });
 });
+
+import { drawProgressBar } from '../src/services/tracking/images.js';
+import { progressOf } from '../src/services/tracking/fields.js';
+describe('tracking: race progress', () => {
+  it('draws a bar picture for a team gradient', () => {
+    const png = drawProgressBar(['#ff0000', '#000000', '#00ff00'], 50);
+    expect(png?.subarray(1, 4).toString()).toBe('PNG');
+  });
+  it('is 0 before the start, 1 at the finish', () => {
+    const s: any = { course: null, splits: [], live: null };
+    expect(progressOf(s, { finished: true } as any)).toBe(1);
+    expect(progressOf(s, { finished: false, startNumber: '1' } as any)).toBe(0);
+  });
+});
