@@ -519,6 +519,8 @@ export class Show {
   }
 
   async pushTracking(id: string, fields: Map<string, string>) {
+    // the points on the leaderboard roll up from 0 for a moment: the 1 s sync leaves them alone meanwhile
+    if (id === 'trk_leader' && Date.now() < this.trkPoints.rollUntil) fields = new Map([...fields].filter(([k]) => !k.startsWith('TOT ')));
     const g = this.graphic(id);
     const { inputs } = await this.snapshot();
     const input = this.resolve(g, inputs);
@@ -1212,8 +1214,73 @@ export class Show {
     return { ok: true };
   }
 
+  /** TRACKING: the points bar of the leaderboard (its Page1 slides it out, Page2 takes it back) and until when its
+   * numbers are rolling. Rolling: from 0 up to each boat's points over rollMs, row after row, like a counter. */
+  private trkPoints = { shown: false, rollUntil: 0 };
+  rollMs = 1100;
+  /** how long the leaderboard's own way in takes before its points bar may come out */
+  pointsAfterInMs = 1300;
+
+  /** BOARD + POINTS: on a leaderboard on air the bar slides out (or back in); with none on air the board comes in
+   * and then the bar. A leaderboard title without the bar (older ssl_trk_leader): null, the separate title is used. */
+  private async leaderPoints(): Promise<Record<string, unknown> | null> {
+    const lg = this.graphic('trk_leader');
+    const snap = await this.snapshot();
+    const li = this.resolve(lg, snap.inputs);
+    if (!li || !li.fields.some((f) => f.toLowerCase() === 'tot 1.text')) return null;
+    const at = encodeURIComponent(li.key || li.number);
+    const onAir = snap.overlays[lg.overlay] === li.number;
+    if (onAir && this.trkPoints.shown) {
+      await this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=Page2`);
+      this.trkPoints = { shown: false, rollUntil: 0 };
+      return { out: 'trk_points' };
+    }
+    const f = this.trackingFields?.('trk_leader') ?? new Map<string, string>();
+    const tot = [...f].filter(([k]) => /^TOT \d+\.Text$/.test(k));
+    // the bar comes out showing 0 (blank where a row has no boat)
+    this.trkPoints = { shown: true, rollUntil: Date.now() + (onAir ? 0 : this.pointsAfterInMs) + this.rollMs + 1500 };
+    const zeros = new Map(tot.map(([k, v]) => [k, v === '' ? '' : '0']));
+    if (!onAir) {
+      await this.set(li, new Map([...f].filter(([k]) => !k.startsWith('TOT ')).concat([...zeros])));
+      await this.bringIn(lg, li, snap);
+    } else await this.set(li, zeros);
+    const run = async () => {
+      if (!onAir) await this.wait(this.pointsAfterInMs);
+      if (!this.trkPoints.shown) return;
+      await this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=Page1`);
+      await this.wait(250); // the bar is half out
+      await this.rollPoints(li, tot);
+    };
+    run().catch(() => { this.trkPoints.rollUntil = 0; });
+    return { in: 'trk_points', input: li.title };
+  }
+
+  /** The points from 0 up to their value: about 14 steps, easing out, each row a little after the one above. */
+  private async rollPoints(input: VmixInput, tot: [string, string][]) {
+    const steps = 14;
+    const stepMs = Math.max(20, Math.round(this.rollMs / steps));
+    for (let i = 1; i <= steps; i++) {
+      if (!this.trkPoints.shown) return;
+      const m = new Map<string, string>();
+      tot.forEach(([k, v], r) => {
+        const n = Number(v);
+        if (v === '' || !Number.isFinite(n)) { m.set(k, v); return; }
+        const p = Math.min(1, Math.max(0, (i / steps) * 1.3 - r * 0.1));
+        m.set(k, String(i === steps ? n : Math.round(n * (1 - (1 - p) ** 3))));
+      });
+      await this.set(input, m);
+      if (i < steps) await this.wait(stepMs);
+    }
+    this.trkPoints.rollUntil = Date.now() + 200;
+  }
+
+  /** the BOARD + POINTS key lit: its own title on air, or the leaderboard with its points bar out */
+  private trkPointsOn(isOn: (id: string) => boolean) { return isOn('trk_points') || (isOn('trk_leader') && this.trkPoints.shown); }
+
   async toggle(id: string) {
     if (id === 'break') return this.toggleBreak();
+    if (id === 'trk_points') { const r = await this.leaderPoints(); if (r) return r; }
+    if (id === 'trk_leader') this.trkPoints = { shown: false, rollUntil: 0 }; // in: the bar comes in hidden; out: gone
     if (id === 'results' && this.config.fleetId) {
       const { inputs } = await this.snapshot();
       if (this.ownResults(this.config.fleetId, inputs)) return this.resultsGroup(this.config.fleetId);
@@ -1971,7 +2038,7 @@ export class Show {
     else if (kind === 'mixloop') { const on = this.config.breakMix >= 2 && this.config.mixLoopOn; text = on ? 'MIX LOOP\\nON' : 'MIX LOOP\\nOFF'; active = on; }
     else if (kind === 'rotate') { text = this.config.breakAuto ? 'AUTO SWITCH\\nON' : 'AUTO SWITCH\\nOFF'; active = this.config.breakAuto; }
     else if (kind === 'panic' && Date.now() - st.armedPanic < 3000) { text = 'PANIC?\\nPRESS AGAIN'; onAir = true; }
-    if (kind === 'show') onAir = isOn(arg);
+    if (kind === 'show') onAir = arg === 'trk_points' ? this.trkPointsOn(isOn) : isOn(arg);
     if (kind === 'results' && ctxt) { const grp = this.allCompareGroups().find((x) => x.key === compareKey(arg)); const i = grp && this.ownResults(grp.fleetId, ctxt.inputs); onAir = !!i && ov[1] === i.number; }
     if (kind === 'compare' && ctxt) { const i = ctxt.inputs.find((x) => x.title.toLowerCase().replace(/\.gtzip$/, '') === compareInput(compareKey(arg)).toLowerCase()); onAir = !!i && ov[1] === i.number; }
     if (kind === 'break') onAir = !!ctxt && this.breakOnAir({ inputs: ctxt.inputs, overlays: ov });
