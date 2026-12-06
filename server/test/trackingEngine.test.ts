@@ -80,4 +80,15 @@ describe('TRACKING GFX engine', () => {
     expect(calls.some((c) => c.includes('OverlayInput7In&Input=k1'))).toBe(true);
     expect(await show.pushTracking('trk_marks', new Map([['MARK.Text', 'X']]))).toBe(0);
   });
+  it('tells when a tracking title is on air, so it is kept current with the switch OFF', async () => {
+    const s = stage();
+    const mk = (ov: string) => `<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_countdown.gtzip"><text index="0" name="COUNTDOWN.Text"></text></input></inputs><overlays><overlay number="7">${ov}</overlay></overlays></vmix>`;
+    let xml = mk('');
+    const fetcher = async (url: string) => ({ ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) });
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    expect(await show.trackingOnAir()).toBe(false);
+    xml = mk('5');
+    await new Promise((r) => setTimeout(r, 600));
+    expect(await show.trackingOnAir()).toBe(true);
+  });
 });
