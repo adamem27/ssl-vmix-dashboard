@@ -51,6 +51,12 @@ export class TrackingFeed {
     history = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 };
     histFrame = NaN;
     histLeader = '';
+    /**
+     * Show everything this many ms late (0–15 s), to match the pictures from the boats, which reach the gallery
+     * a few seconds after the tracking does: the snapshot is the data as it was then, and its clock runs late too.
+     */
+    delayMs = 0;
+    past = [];
     resetHistory() { this.history = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 }; this.histFrame = NaN; this.histLeader = ''; }
     /** Adds a new live frame to the history (a frame older than the last one, e.g. a replay sought back, starts it again). */
     record(f) {
@@ -103,6 +109,33 @@ export class TrackingFeed {
         this.clockOffset = 0;
         this.lastFrame = NaN;
         this.resetHistory();
+        this.past = [];
+    }
+    /** What the race looked like at each tick of the last 20 s (for delayMs). A clock gone back (a replay sought
+     * back) starts it again. */
+    keep() {
+        const at = this.now();
+        if (this.past.length && at < this.past.at(-1).at)
+            this.past = [];
+        this.past.push({ at, live: this.live, ranks: this.ranks, splits: this.splits });
+        while (this.past.length && this.past[0].at < at - 20_000)
+            this.past.shift();
+    }
+    /** The history as it was at `t` (data delay): each boat's track cut at that time. */
+    historyUntil(t) {
+        const tracks = new Map();
+        for (const [id, tr] of this.history.tracks) {
+            let lo = 0, hi = tr.length;
+            while (lo < hi) {
+                const m = (lo + hi) >> 1;
+                if (Date.parse(tr[m].time) <= t)
+                    lo = m + 1;
+                else
+                    hi = m;
+            }
+            tracks.set(id, lo === tr.length ? tr : tr.slice(0, lo));
+        }
+        return { ...this.history, tracks };
     }
     /** The time the feed runs on: the source's, moved by the fake-live offset. */
     now() { return this.source.now() + this.clockOffset; }
@@ -147,6 +180,7 @@ export class TrackingFeed {
                 this.dataAt = NaN;
                 this.lastFrame = NaN;
                 this.resetHistory();
+                this.past = [];
             }
             else if (pick)
                 this.race = pick; // start time may move (postponement)
@@ -180,20 +214,29 @@ export class TrackingFeed {
                         this.splits = [];
                 }));
             await Promise.all(jobs);
+            this.keep();
         }
         finally {
             this.busy = false;
         }
     }
     snapshot() {
-        const now = this.now();
+        const delay = Math.max(0, Math.min(15_000, this.delayMs || 0));
+        const now = this.now() - delay;
+        let live = this.live, ranks = this.ranks, splits = this.splits;
+        if (delay) {
+            // the newest data that was already there at (now − delay); none that old yet: the oldest kept
+            const then = [...this.past].reverse().find((p) => p.at <= now) ?? this.past[0];
+            if (then)
+                ({ live, ranks, splits } = then);
+        }
         return {
             source: this.source.kind, now, races: this.races, race: this.race,
-            phase: racePhase(this.race, now, this.live, this.ranks),
-            actors: this.actors, course: this.course, live: this.live, ranks: this.ranks, splits: this.splits,
+            phase: racePhase(this.race, now, live, ranks),
+            actors: this.actors, course: this.course, live, ranks, splits,
             // the live frame's own time when it has one (a frozen file keeps answering 200 with old data)
-            dataAgeS: Number.isFinite(Date.parse(this.live?.time ?? '')) ? Math.max(0, (now - Date.parse(this.live.time)) / 1000) : Number.isFinite(this.dataAt) ? (now - this.dataAt) / 1000 : null,
-            lastError: this.lastError, requests: this.requests, history: this.history,
+            dataAgeS: Number.isFinite(Date.parse(live?.time ?? '')) ? Math.max(0, (now - Date.parse(live.time)) / 1000) : Number.isFinite(this.dataAt) ? (this.now() - this.dataAt) / 1000 : null,
+            lastError: this.lastError, requests: this.requests, history: delay ? this.historyUntil(now) : this.history,
         };
     }
 }

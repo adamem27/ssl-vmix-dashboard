@@ -18,7 +18,8 @@ import { syntheticRace, SCENARIOS } from './synthetic.js';
 import { loadArchiveRace, listArchiveRaces } from './archive.js';
 import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet } from './mapping.js';
-import { fieldsFor, TRACKING_GRAPHICS } from './fields.js';
+import { fieldsFor, rawBoard, TRACKING_GRAPHICS } from './fields.js';
+import { BoardSmoother } from './calc.js';
 import { positionChartPath, progressBarPath } from './images.js';
 export const trackingConfigSchema = z.object({
     /** off: nothing is polled and nothing is written to vMix */
@@ -36,6 +37,10 @@ export const trackingConfigSchema = z.object({
     /** the two boats of the head to head, by place in the race (1 = leader) */
     h2h: z.tuple([z.number().int().min(1).max(8), z.number().int().min(1).max(8)]).default([1, 2]),
     staleAfterS: z.number().int().min(5).max(600).default(30),
+    /** everything shown this many seconds late, to match the pictures from the water (0 = as it comes) */
+    delayS: z.number().min(0).max(15).default(0),
+    /** the boards' distances refresh this often (s); a change of places shows once it has held this long too */
+    boardRefreshS: z.number().min(1).max(10).default(2),
     /** points for 1st, 2nd… place in a race (projected points); empty = no race points */
     pointsByPlace: z.array(z.number()).default([4, 3, 2, 1]),
     /** double points races (e.g. 10 December): every place's points ×2 in the projection */
@@ -167,12 +172,21 @@ export class TrackingEngine {
     }
     stop() { if (this.timer)
         clearTimeout(this.timer); this.timer = null; }
+    smoother = new BoardSmoother();
+    /** the board as shown (BoardSmoother), worked out once per tick */
+    shownBoard = { rows: [], moved: [] };
+    settle(s, ctx) {
+        this.smoother.refreshMs = this.smoother.settleMs = this.config.boardRefreshS * 1000;
+        this.shownBoard = this.smoother.update(rawBoard(s, ctx), s.now, `${s.source}|${s.race?.id ?? ''}`);
+        return { ...ctx, boardRows: this.shownBoard.rows };
+    }
     async tick(opts = {}) {
         const push = opts.push ?? true;
         this.feed.manualRaceId = this.config.raceId || null;
+        this.feed.delayMs = this.config.delayS * 1000;
         await this.feed.tick();
         const s = this.feed.snapshot();
-        const ctx = this.fieldContext(s);
+        const ctx = this.settle(s, this.fieldContext(s));
         let sent = 0;
         const errors = [];
         let vmixDown = false;
@@ -184,6 +198,9 @@ export class TrackingEngine {
             if (!push || vmixDown)
                 continue; // preview only, or vMix away: the preview still updates, nothing is sent until it answers again
             try {
+                // places changed: the leaderboard on air swaps the rows with its animation and writes them itself
+                if (g.id === 'trk_leader' && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f))
+                    continue;
                 sent += await this.show.pushTracking(g.id, f);
             }
             catch (e) {
@@ -199,7 +216,8 @@ export class TrackingEngine {
     /** The fields of a tracking title now (Show control sets them right before the title comes in). */
     fields(id) {
         const s = this.feed.snapshot();
-        return fieldsFor(id, s, this.fieldContext(s));
+        const ctx = this.fieldContext(s);
+        return fieldsFor(id, s, this.shownBoard.rows.length ? { ...ctx, boardRows: this.shownBoard.rows } : ctx);
     }
     // ---------- dashboard data ----------
     stageFleets() {

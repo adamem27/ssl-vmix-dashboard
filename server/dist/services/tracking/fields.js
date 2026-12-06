@@ -3,7 +3,7 @@
  * matches them loosely (case, spaces, GT's 15-character cut), so "POS 1.Text" also fills "pos1.Text".
  * Rows are numbered from 1 in race order; rows beyond the boats in the race are sent empty.
  */
-import { courseDistance, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, trackStats } from './calc.js';
+import { alongCourse, courseDistance, legAxes, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats } from './calc.js';
 import { distance, midpoint } from './geo.js';
 export const TRACKING_GRAPHICS = [
     { id: 'trk_countdown', label: 'Tracking: start counter', input: 'ssl_trk_countdown' },
@@ -31,7 +31,28 @@ function teamOf(ctx, r) {
     return { code: byCode?.code || r.nationality, name: (byCode?.name || r.name).toUpperCase(), flag: byCode?.flag ?? '', teamId: byCode?.teamId ?? '', ranking: byCode?.ranking ?? '' };
 }
 export function board(s, ctx) {
-    return leaderboard({ ranks: s.ranks, live: s.live, actors: s.actors, startTime: s.race?.startTime, staleAfterS: ctx.staleAfterS, now: s.now });
+    if (ctx.boardRows)
+        return ctx.boardRows; // the engine's board: refreshed every 2 s, places settled (BoardSmoother)
+    return rawBoard(s, ctx);
+}
+/** The board right now: GeoRacing's rows, then, once racing and with the course known, ordered and spaced by
+ * distance along the course (alongCourse: progress on the leg's axis, not straight-line distance). */
+export function rawBoard(s, ctx) {
+    const rows = leaderboard({ ranks: s.ranks, live: s.live, actors: s.actors, startTime: s.race?.startTime, staleAfterS: ctx.staleAfterS, now: s.now });
+    if (s.phase !== 'racing' && s.phase !== 'finished')
+        return rows;
+    const legs = legAxes(courseMarkPositions(s).map((m) => m.pos));
+    if (!legs)
+        return rows;
+    const pos = new Map((s.live?.positions ?? []).filter((p) => p.type === 1 && (p.lat || p.lng)).map((p) => [p.id, p]));
+    const along = new Map();
+    for (const r of rows) {
+        const p = pos.get(r.actorId);
+        if (!p || r.finished || r.stale)
+            continue;
+        along.set(r.actorId, alongCourse(legs, passedBy(s, r.startNumber), { lat: p.lat, lng: p.lng }));
+    }
+    return reorderByCourse(rows, along);
 }
 /** Race number from the GeoRacing race name ("Race 2 - Group A" → 2). */
 export function raceNumber(name) {
@@ -93,6 +114,28 @@ function blankRows(f, from, n, names) {
 }
 /** The "[24]" after a team code (the team's ranking in the dashboard). */
 const rankTag = (r) => (r && r.trim() ? `[${r.trim()}]` : '');
+// General Sans advance widths (em), from the font embedded in the graphics PDF: bold for the codes (24 px),
+// regular for the ranking (14 px). GT titles cannot move a field, so the ranking field starts where the code
+// does and is pushed right with spaces to sit one space after the code, as in the design ("BRN [24]").
+const BOLD = { A: 0.73, B: 0.647, C: 0.786, D: 0.727, E: 0.601, F: 0.568, G: 0.796, H: 0.763, I: 0.299, J: 0.624, K: 0.68, L: 0.568, M: 0.928, N: 0.765, O: 0.799, P: 0.652, Q: 0.799, R: 0.685, S: 0.663, T: 0.639, U: 0.734, V: 0.7, W: 0.97, X: 0.716, Y: 0.674, Z: 0.644 };
+const REGULAR = { '[': 0.306, ']': 0.306, 0: 0.582, 1: 0.306, 2: 0.511, 3: 0.572, 4: 0.561, 5: 0.541, 6: 0.545, 7: 0.486, 8: 0.593, 9: 0.545 };
+const SPACE = 0.209;
+const CODE_PX = 24, RANK_PX = 14;
+const textW = (t, w, px, dflt) => [...t].reduce((a, c) => a + (w[c] ?? dflt), 0) * px;
+const spaces = (px) => ' '.repeat(Math.max(0, Math.round(px / (SPACE * RANK_PX))));
+/** The ranking for the field that starts at the code's left edge: spaces up to one space after the code. */
+export function rankAfter(code, ranking) {
+    const tag = rankTag(ranking);
+    return tag ? spaces(textW(code.toUpperCase(), BOLD, CODE_PX, 0.7) + SPACE * RANK_PX) + tag : '';
+}
+/** Head to head, right side ("[8] IND"): the ranking field starts `span` px left of the code's right edge;
+ * spaces after its left edge so that it ends one space before the code. */
+export function rankBefore(code, ranking, span = 150) {
+    const tag = rankTag(ranking);
+    if (!tag)
+        return '';
+    return spaces(span - textW(code.toUpperCase(), BOLD, CODE_PX, 0.7) - SPACE * RANK_PX - textW(tag, REGULAR, RANK_PX, 0.55)) + tag;
+}
 /** Start counter: time left to the official start, as -04:59 (rounded up, so -00:00 is never shown before it). */
 export function countdownFields(s, ctx) {
     const f = new Map();
@@ -131,7 +174,7 @@ export function leaderFields(s, ctx, withPoints = false) {
         f.set(`POS ${k}.Text`, String(r.position));
         f.set(`TEAM ${k}.Text`, t.name);
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+        f.set(`RANK ${k}.Text`, rankAfter(t.code, t.ranking));
         f.set(`FLAG ${k}.Source`, t.flag);
         let gap;
         if (r.finished)
@@ -161,7 +204,7 @@ export function leaderFields(s, ctx, withPoints = false) {
             f.set(`PPOS ${k}.Text`, String(p.position));
             f.set(`PTEAM ${k}.Text`, (t?.name ?? '').toUpperCase());
             f.set(`PCODE ${k}.Text`, t?.code ?? '');
-            f.set(`PRANK ${k}.Text`, rankTag(t?.ranking));
+            f.set(`PRANK ${k}.Text`, rankAfter(t?.code ?? "", t?.ranking));
             f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
             f.set(`PTS ${k}.Text`, String(p.points));
             f.set(`PROJ ${k}.Text`, String(p.projected));
@@ -198,7 +241,7 @@ export function marksFields(s, ctx) {
         f.set(`POS ${k}.Text`, String(r.rank));
         f.set(`TEAM ${k}.Text`, t.name);
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+        f.set(`RANK ${k}.Text`, rankAfter(t.code, t.ranking));
         f.set(`FLAG ${k}.Source`, t.flag);
         f.set(`TIME ${k}.Text`, r.label);
     });
@@ -252,11 +295,21 @@ export function progressOf(s, r, marks = courseMarkPositions(s)) {
         return 1;
     const prev = marks[passed - 1].pos, next = marks[passed].pos;
     const p = s.live?.positions.find((x) => x.id === r.actorId);
+    // the share of the whole course sailed, by length (a short reach weighs less than a long beat); the next mark
+    // is reached only when the boat rounds it
+    const all = legAxes(marks.map((m) => m.pos));
+    if (all && p && (p.lat || p.lng)) {
+        const total = all.at(-1).before + all.at(-1).len;
+        const leg = all[passed - 1];
+        if (total > 0)
+            return Math.min(leg.before + leg.len * 0.98, alongCourse(all, passed, { lat: p.lat, lng: p.lng })) / total;
+    }
     let inLeg = 0;
     if (prev && next && p && (p.lat || p.lng)) {
-        const len = distance(prev, next);
-        if (len > 0)
-            inLeg = Math.max(0, Math.min(0.98, 1 - distance({ lat: p.lat, lng: p.lng }, next) / len));
+        // how far along the leg's axis (as on the board), not how near the mark in a straight line
+        const leg = legAxes([prev, next]);
+        if (leg && leg[0].len > 0)
+            inLeg = Math.max(0, Math.min(0.98, alongCourse(leg, 1, { lat: p.lat, lng: p.lng }) / leg[0].len));
     }
     return Math.min(1, (passed - 1 + inLeg) / legs);
 }
@@ -272,7 +325,7 @@ export function progressFields(s, ctx) {
         const k = i + 1;
         f.set(`POS ${k}.Text`, String(r.position));
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+        f.set(`RANK ${k}.Text`, rankAfter(t.code, t.ranking));
         f.set(`FLAG ${k}.Source`, t.flag);
         const pct = Math.round(progressOf(s, r, marks) * 100);
         f.set(`PCT ${k}.Text`, `${pct}%`);
@@ -290,7 +343,7 @@ export function h2hFields(s, ctx) {
     for (const [side, r] of [['A', a], ['B', b]]) {
         const t = r ? teamOf(ctx, r) : null;
         f.set(`CODE ${side}.Text`, t?.code ?? '');
-        f.set(`RANK ${side}.Text`, rankTag(t?.ranking));
+        f.set(`RANK ${side}.Text`, t ? (side === 'A' ? rankAfter(t.code, t.ranking) : rankBefore(t.code, t.ranking)) : '');
         f.set(`FLAG ${side}.Source`, t?.flag ?? '');
         f.set(`POS ${side}.Text`, r ? String(r.position) : '');
     }

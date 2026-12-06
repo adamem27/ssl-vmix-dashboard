@@ -1,4 +1,4 @@
-import { bearing, distance, headingDelta } from './geo.js';
+import { bearing, distance, headingDelta, toXY } from './geo.js';
 export const MS_TO_KN = 1.943844;
 // ---------- formatting ----------
 /** 65 → "01:05", 3725 → "1:02:05". */
@@ -76,6 +76,119 @@ export function leaderboard(inp) {
         r.stale = !r.finished && r.secondsSinceData != null && r.secondsSinceData > staleAfter;
     });
     return rows;
+}
+/** The legs between consecutive marks (a gate counts at its middle), each with the course length before it.
+ * null when a mark has no position. */
+export function legAxes(marks) {
+    if (marks.length < 2 || marks.some((m) => !m))
+        return null;
+    const legs = [];
+    let before = 0;
+    for (let i = 1; i < marks.length; i++) {
+        const len = distance(marks[i - 1], marks[i]);
+        legs.push({ from: marks[i - 1], to: marks[i], len, before });
+        before += len;
+    }
+    return legs;
+}
+/**
+ * How far a boat has come along the course, in metres from the start, the way sailors measure it: on its
+ * current leg (after `passed` marks, start included) only its progress along the leg's axis counts, i.e. the
+ * boat's position projected onto the line from the last mark to the next one. Being out to one side of the
+ * course (on a layline, on the other gybe) costs nothing; being nearer the next mark along the axis does. The
+ * legs before it count in full. Course set to the wind: the leg axis is the wind axis on beats and runs.
+ */
+export function alongCourse(legs, passed, pos) {
+    const total = legs.at(-1).before + legs.at(-1).len;
+    if (passed > legs.length)
+        return total;
+    const leg = legs[Math.min(legs.length - 1, Math.max(0, passed - 1))];
+    if (leg.len <= 0)
+        return leg.before;
+    const a = toXY(leg.from, leg.to), p = toXY(leg.from, pos);
+    const along = (p.x * a.x + p.y * a.y) / leg.len;
+    return leg.before + Math.max(0, Math.min(leg.len, along));
+}
+/**
+ * The board again with the boats still racing ordered and spaced by distance along the course (`along`, by
+ * actor id; boats missing from it keep GeoRacing's distance). Finished boats stay first, by finish time.
+ * Gap to the leader = how much further along the course the leader is.
+ */
+export function reorderByCourse(rows, along) {
+    if (!along.size)
+        return rows;
+    const done = rows.filter((r) => r.finished);
+    const measured = rows.filter((r) => !r.finished && along.has(r.actorId)).map((r) => ({ ...r, distance: along.get(r.actorId) }));
+    measured.sort((a, b) => b.distance - a.distance || a.position - b.position);
+    // a boat with no position (no data, NO DATA) goes after the measured ones in its GeoRacing order: its GeoRacing
+    // distance is on another scale (metres sailed), so it is never compared with the along-course ones
+    const unmeasured = rows.filter((r) => !r.finished && !along.has(r.actorId)).map((r) => ({ ...r, gapMeters: r.apiGap ?? r.gapMeters }));
+    const out = [...done, ...measured, ...unmeasured];
+    const lead = measured[0];
+    out.forEach((r, i) => { r.position = i + 1; if (lead && !r.finished && along.has(r.actorId))
+        r.gapMeters = Math.max(0, lead.distance - r.distance); });
+    return out;
+}
+// ---------- the board as shown: refreshed every few seconds, places settled ----------
+/**
+ * Keeps the board steady on air. Distances are refreshed every `refreshMs` (not every second), and a change of
+ * places is shown only once it has held for `settleMs` (two refreshes): in a close fight two boats swapping and
+ * swapping back within seconds do not make the rows jump. A boat finishing is shown at once. `key` (race id,
+ * source) or the clock going back starts it again.
+ */
+export class BoardSmoother {
+    refreshMs;
+    settleMs;
+    shown = null;
+    at = -Infinity;
+    pending = null;
+    key = '';
+    constructor(refreshMs = 2000, settleMs = 2000) {
+        this.refreshMs = refreshMs;
+        this.settleMs = settleMs;
+    }
+    /** rows to show; `moved` = the places (1…) whose boat changed with this update (empty = none) */
+    update(raw, now, key) {
+        const order = (rows) => rows.map((r) => r.actorId).join(',');
+        if (key !== this.key || !this.shown || now < this.at) {
+            this.key = key;
+            this.shown = raw;
+            this.at = now;
+            this.pending = null;
+            return { rows: raw, moved: [] };
+        }
+        if (now - this.at < this.refreshMs)
+            return { rows: this.shown, moved: [] };
+        this.at = now;
+        const prev = this.shown;
+        const rawOrder = order(raw);
+        const finishedNow = raw.filter((r) => r.finished).map((r) => r.actorId).join(',');
+        const finishedBefore = prev.filter((r) => r.finished).map((r) => r.actorId).join(',');
+        const sameBoats = raw.length === prev.length && raw.every((r) => prev.some((p) => p.actorId === r.actorId));
+        let commit = rawOrder === order(prev) || finishedNow !== finishedBefore || !sameBoats;
+        if (!commit) {
+            if (this.pending?.order === rawOrder && now - this.pending.since >= this.settleMs)
+                commit = true;
+            else if (this.pending?.order !== rawOrder)
+                this.pending = { order: rawOrder, since: now };
+        }
+        if (commit) {
+            this.pending = null;
+            this.shown = raw;
+            const moved = sameBoats ? raw.map((r, i) => (prev[i]?.actorId !== r.actorId ? i + 1 : 0)).filter(Boolean) : [];
+            return { rows: raw, moved };
+        }
+        // places as shown before, distances of now; a boat that is ahead of the one shown above it shows no gap
+        const byId = new Map(raw.map((r) => [r.actorId, r]));
+        const rows = prev.map((p, i) => ({ ...(byId.get(p.actorId) ?? p), position: i + 1 }));
+        const lead = rows.find((r) => !r.finished);
+        if (lead)
+            for (const r of rows)
+                if (!r.finished)
+                    r.gapMeters = Math.max(0, lead.distance - r.distance);
+        this.shown = rows;
+        return { rows, moved: [] };
+    }
 }
 /**
  * Group standing if the race finished in the current order. `liveOrder` = team ids in race order,
@@ -195,9 +308,8 @@ export function courseLegs(marks) {
     return { cum, total: cum.at(-1) ?? 0 };
 }
 /**
- * Distance sailed along the course: full legs already completed plus the progress on the current leg,
- * measured as how much closer the boat is to the next mark than the previous mark was (never below 0
- * nor above the leg). `passed` = how many course marks the boat has passed (1 = crossed the start).
+ * Distance sailed along the course: full legs already completed plus the progress on the current leg along
+ * its axis (alongCourse). `passed` = how many course marks the boat has passed (1 = crossed the start).
  */
 export function courseDistance(marks, passed, pos) {
     const { cum, total } = courseLegs(marks);
@@ -205,7 +317,6 @@ export function courseDistance(marks, passed, pos) {
         return 0;
     if (passed >= marks.length)
         return total;
-    const legLen = cum[passed] - cum[passed - 1];
-    const toNext = distance(pos, marks[passed].pos);
-    return cum[passed - 1] + Math.min(legLen, Math.max(0, legLen - toNext));
+    // progress on the leg's axis (alongCourse), not "how much closer to the mark"
+    return alongCourse(legAxes(marks.map((m) => m.pos)), passed, pos);
 }
