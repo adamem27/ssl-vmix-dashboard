@@ -550,6 +550,10 @@ export const TEAM_GRADIENTS_SSL26: Record<string, [number, string][]> = {
   THA: [[0, '#a21a32'], [50, '#9e285e'], [100, '#1b1b49']],
   UKR: [[0, '#0057b7'], [100, '#ffd700']],
   GBR: [[0, '#c5112f'], [50, '#dddddd'], [100, '#022169']],
+  // added to the .ai later (2026-12-06): given to existing installs once (TEAM_GRADIENTS_LATER)
+  GER: [[0, '#000000'], [50, '#db0100'], [100, '#fdcc00']],
+  ITA: [[0, '#0d64cc'], [100, '#002472']],
+  USA: [[0, '#b11942'], [50.4, '#5d2552'], [100, '#0b3161']],
 };
 export const TEAM_GRADIENTS_VERSION = 'team-gradients_ssl26';
 
@@ -569,6 +573,9 @@ export const TEAM_GRADIENTS_PANAM_VERSION = 'color_panam-1';
 const TEAM_GRADIENTS_LATER: Record<string, [[number, string][], string]> = {
   KOR: [TEAM_GRADIENTS_SSL26.KOR, 'kor-1'],
   GRE: [TEAM_GRADIENTS_SSL26.GRE, 'gre-1'],
+  GER: [TEAM_GRADIENTS_SSL26.GER, 'ger-1'],
+  ITA: [TEAM_GRADIENTS_SSL26.ITA, 'ita-1'],
+  USA: [TEAM_GRADIENTS_SSL26.USA, 'usa-1'],
 };
 
 /**

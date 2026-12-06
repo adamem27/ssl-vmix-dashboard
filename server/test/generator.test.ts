@@ -250,6 +250,16 @@ describe('PNG generator export', () => {
     expect(listGradients(db).find((x) => x.teamId === gre)!.gradients[1]!.stops.map((s) => s.color)).toEqual(['#c9b68d', '#0d5eaf']);
   });
 
+  it('gives GER, ITA and USA their bars from the .ai once', async () => {
+    const { applyPanamColours } = await import('../src/services/generator/generator.js');
+    const { db } = gen();
+    const ids = ['GER', 'ITA', 'USA'].map((code) => createTeam(db, { name: code, code }));
+    expect(applyPanamColours(db)).toBe(3);
+    expect(ids.map((id) => listGradients(db).find((x) => x.teamId === id)!.gradients[1]!.stops.map((s) => s.color))).toEqual([
+      ['#000000', '#db0100', '#fdcc00'], ['#0d64cc', '#002472'], ['#b11942', '#5d2552', '#0b3161']]);
+    expect(applyPanamColours(db)).toBe(0);
+  });
+
   it('fills empty team graphic places from the generated PNGs and leaves choices of the operator alone', async () => {
     const { fillTeamSlotsFromGenerator } = await import('../src/services/generatedSlots.js');
     const { listAssets, removeAsset, saveUpload } = await import('../src/services/assets.js');
