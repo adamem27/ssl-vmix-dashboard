@@ -1,8 +1,14 @@
 {
-  "version": "1.0.317",
-  "commit": "ae666ea",
-  "date": "2026-12-06T20:29:16Z",
+  "version": "1.0.318",
+  "commit": "58b24c1",
+  "date": "2026-12-06T20:36:21Z",
   "changes": [
+    {
+      "version": "1.0.318",
+      "commit": "58b24c1",
+      "date": "2026-12-06T20:36:21Z",
+      "text": "Team gradients from team-gradients_ssl26.ai: GER, ITA, USA (given to existing installs once)"
+    },
     {
       "version": "1.0.317",
       "commit": "ae666ea",
@@ -476,12 +482,6 @@
       "commit": "db187ae",
       "date": "2026-11-19T12:43:04Z",
       "text": "Bigger sponsor logo on the lower third tab; line-up logos sized alike and centred"
-    },
-    {
-      "version": "1.0.238",
-      "commit": "0f49706",
-      "date": "2026-11-19T12:38:57Z",
-      "text": "Line-up BG with sponsors: the generator's Lineup sponsor panel"
     }
   ]
 }
