@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { seedTeam, setup } from './helpers.js';
+import { createSet, createFleet, placeTeam } from '../src/services/fleets.js';
+import { saveResults } from '../src/services/results.js';
+import { setTrackingConfig, TrackingEngine } from '../src/services/tracking/engine.js';
+import { Show, DEFAULT_GRAPHICS } from '../src/services/show.js';
+import { LowerThirds } from '../src/services/lowerthirds.js';
+
+function stage() {
+  const s = setup();
+  const teams = ['CAN', 'SWE', 'LTU', 'HUN'].map((c) => seedTeam(s.db, c, []).teamId);
+  const setId = createSet(s.db, s.eventId, '1/8 Finals', 0, 4);
+  const fleetId = createFleet(s.db, setId, 'Group C', 4);
+  teams.forEach((teamId, i) => placeTeam(s.db, setId, { teamId, fleetId, position: i + 1 }));
+  saveResults(s.db, fleetId, { rows: teams.map((teamId, i) => ({ teamId, races: [String(4 - i)] })) });
+  return { ...s, teams, fleetId };
+}
+
+describe('TRACKING GFX engine', () => {
+  it('writes every tracking title once a tick, from a synthetic race of the picked group', async () => {
+    const s = stage();
+    const pushed = new Map<string, Map<string, string>>();
+    const port = { trackingLayer: 7, pushTracking: async (id: string, f: Map<string, string>) => { pushed.set(id, f); return f.size; } };
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId, pointsByPlace: [4, 3, 2, 1] });
+    const engine = new TrackingEngine(s.ctx, port);
+    engine.replay({ kind: 'synthetic', startInS: 90 });
+    await engine.tick();
+    expect([...pushed.keys()]).toEqual(['trk_countdown', 'trk_leader', 'trk_points', 'trk_projected', 'trk_marks', 'trk_results']);
+    const cd = pushed.get('trk_countdown')!;
+    expect(cd.get('STATUS.Text')).toBe('START IN');
+    expect(cd.get('COUNTDOWN.Text')).toMatch(/^01:(29|30)$/);
+    expect(cd.get('GROUP.Text')).toBe('GROUP C');
+
+    engine.control({ fromStartS: 600 });
+    await engine.tick();
+    await engine.tick(); // split times are read every second tick
+    const lead = pushed.get('trk_leader')!;
+    expect(lead.get('GAP 1.Text')).toBe('LEADER');
+    expect(lead.get('GAP 2.Text')).toMatch(/^\+(<10|\d+) m$/);
+    expect(['CAN', 'SWE', 'LTU', 'HUN']).toContain(lead.get('CODE 1.Text'));
+    expect(lead.get('TEAM 1.Text')).toMatch(/^TEAM [A-Z]{3}$/); // the dashboard's own team name, not GeoRacing's
+    expect(lead.get('POS 5.Text')).toBe(''); // rows past the boats are blank
+    const pts = pushed.get('trk_points')!;
+    const leaderCode = lead.get('CODE 1.Text');
+    const before = { CAN: 4, SWE: 3, LTU: 2, HUN: 1 }[leaderCode!]!;
+    const row = [1, 2, 3, 4].find((k) => pts.get(`PCODE ${k}.Text`) === leaderCode)!;
+    expect(Number(pts.get(`PROJ ${row}.Text`))).toBe(before + 4);
+    expect(pushed.get('trk_marks')!.get('MARK.Text')).toMatch(/MARK 1|GATE 2|MARK 3/);
+
+    engine.control({ fromStartS: 4 * 3600 });
+    await engine.tick();
+    const res = pushed.get('trk_results')!;
+    expect(res.get('TIME 1.Text')).toMatch(/^\d\d:\d\d$/);
+    expect(res.get('GAP 2.Text')).toMatch(/^\+\d+:\d\d$/);
+    expect(engine.view().phase).toBe('finished');
+  });
+  it('puts the tracking titles on their own overlay channel, from the tracking settings', () => {
+    const s = setup();
+    const show = new Show(s.ctx, new LowerThirds(s.ctx));
+    expect(show.graphic('trk_leader').overlay).toBe(7);
+    setTrackingConfig(s.db, { layer: 8 });
+    expect(show.graphic('trk_leader').overlay).toBe(8);
+    expect(show.graphic('ticker').overlay).toBe(1);
+    expect(DEFAULT_GRAPHICS.filter((g) => g.id.startsWith('trk_')).every((g) => g.kind === 'bug')).toBe(true);
+  });
+  it('fills a tracking title right before it comes in, and pushes nothing to a vMix without it', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const xml = '<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip"><text index="0" name="GAP 1.Text"></text><text index="1" name="CODE 1.Text"></text></input></inputs><overlays><overlay number="7"></overlay></overlays></vmix>';
+    const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId });
+    const engine = new TrackingEngine(s.ctx, show);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    engine.control({ fromStartS: 300 });
+    await engine.feed.tick();
+    await show.toggle('trk_leader');
+    expect(calls.some((c) => c.includes('SelectedName=GAP 1.Text&Value=LEADER'))).toBe(true);
+    expect(calls.some((c) => c.includes('OverlayInput7In&Input=k1'))).toBe(true);
+    expect(await show.pushTracking('trk_marks', new Map([['MARK.Text', 'X']]))).toBe(0);
+  });
+});

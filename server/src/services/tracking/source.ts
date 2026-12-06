@@ -1,0 +1,147 @@
+/**
+ * Where TRACKING GFX reads GeoRacing data from. One interface, two kinds:
+ * - live: HTTPS to apiv3.georacing.com (or any base URL in the same format);
+ * - replay: a synthetic race, a downloaded archive or a recording, played on a virtual clock.
+ * A replay shifts every timestamp in its answers so the race happens "now" (at 1×), so the rest of the module
+ * (countdown, stale data, phases) runs exactly as during a real race.
+ */
+import { emulate, SimMeta, SimState } from './emulate.js';
+import { RecordedRace } from './recording.js';
+
+export interface ApiQuery { data: string; race?: string | null; raw?: string | null; start_number?: string | null }
+export interface ApiAnswer { status: number; text: string; ms: number; error?: string }
+
+export interface TrackingSource {
+  readonly kind: 'live' | 'synthetic' | 'archive' | 'recording';
+  get(q: ApiQuery): Promise<ApiAnswer>;
+  /** the source's "now" (ms): wall clock for live, the shifted virtual clock for a replay */
+  now(): number;
+}
+
+// ---------- live ----------
+
+export function liveSource(o: { base: string; token: string; event: string; timeoutMs?: number; fetchImpl?: typeof fetch }): TrackingSource {
+  const f = o.fetchImpl ?? fetch;
+  return {
+    kind: 'live',
+    now: () => Date.now(),
+    async get(q) {
+      const url = new URL(o.base || 'https://apiv3.georacing.com/');
+      url.searchParams.set('token', o.token);
+      url.searchParams.set('event', o.event);
+      if (q.race) url.searchParams.set('race', q.race);
+      if (q.raw) url.searchParams.set('raw', q.raw);
+      if (q.start_number) url.searchParams.set('start_number', q.start_number);
+      url.searchParams.set('data', q.data);
+      const t0 = Date.now();
+      try {
+        const res = await f(url, { signal: AbortSignal.timeout(o.timeoutMs ?? 2500), headers: { 'cache-control': 'no-cache' } });
+        return { status: res.status, text: await res.text(), ms: Date.now() - t0 };
+      } catch (e: any) {
+        // never let the token reach a log through an error message
+        const msg = String(e?.cause?.code || e?.name || e?.message || e).split(o.token).join('***');
+        return { status: 0, text: '', ms: Date.now() - t0, error: msg };
+      }
+    },
+  };
+}
+
+// ---------- replay clock ----------
+
+export class ReplayClock {
+  private realAnchor = Date.now();
+  private virtAnchor: number;
+  /** shown = virtual + offset; fixed when a replay is loaded, so the race keeps its place on the wall clock */
+  readonly offset: number;
+  speed = 1;
+  playing = true;
+  constructor(readonly first: number, readonly last: number, startAt: number, opts: { alignTo?: number; speed?: number; playing?: boolean } = {}) {
+    this.virtAnchor = startAt;
+    this.offset = (opts.alignTo ?? Date.now()) - startAt;
+    if (opts.speed) this.speed = opts.speed;
+    if (opts.playing === false) this.playing = false;
+  }
+  virtual(real = Date.now()) {
+    const v = this.playing ? this.virtAnchor + (real - this.realAnchor) * this.speed : this.virtAnchor;
+    return Math.min(Math.max(v, this.first), this.last);
+  }
+  shown(real = Date.now()) { return this.virtual(real) + this.offset; }
+  private rebase(v: number) { this.virtAnchor = Math.min(Math.max(v, this.first), this.last); this.realAnchor = Date.now(); }
+  seek(v: number) { this.rebase(v); }
+  setSpeed(s: number) { this.rebase(this.virtual()); this.speed = Math.max(0.25, Math.min(20, s)); }
+  play() { this.rebase(this.virtual()); this.playing = true; }
+  pause() { this.rebase(this.virtual()); this.playing = false; }
+  state() { return { first: this.first, last: this.last, virtual: this.virtual(), shown: this.shown(), offset: this.offset, speed: this.speed, playing: this.playing }; }
+}
+
+const ISO_RE = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g;
+
+/** Moves every ISO timestamp in a JSON text by `offset` ms. */
+export function shiftTimes(text: string, offset: number): string {
+  if (!offset) return text;
+  return text.replace(ISO_RE, (s) => {
+    const t = Date.parse(s);
+    if (!Number.isFinite(t)) return s;
+    const out = new Date(t + offset).toISOString();
+    return s.includes('.') ? out : out.replace(/\.\d{3}Z$/, 'Z');
+  });
+}
+
+const minuteName = (ms: number) => {
+  const d = new Date(ms);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}_${p(d.getUTCMonth() + 1)}_${p(d.getUTCDate())}__${p(d.getUTCHours())}_${p(d.getUTCMinutes())}`;
+};
+const minuteFromName = (name: string) => {
+  const m = name.match(/(\d{4})_(\d\d)_(\d\d)__(\d\d)_(\d\d)/);
+  return m ? Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z`) : NaN;
+};
+
+// ---------- replay of a simulated / archived race ----------
+
+export function simSource(kind: 'synthetic' | 'archive', race: { meta: SimMeta; at(t: number): SimState }, clock: ReplayClock): TrackingSource {
+  return {
+    kind,
+    now: () => clock.shown(),
+    async get(q) {
+      const v = clock.virtual();
+      let body: unknown;
+      if (q.data.startsWith('positions/')) {
+        const shownMinute = minuteFromName(q.data);
+        const vMinute = shownMinute - clock.offset;
+        if (!Number.isFinite(shownMinute) || vMinute + 60_000 > v) body = [];
+        else {
+          const frames: unknown[] = [];
+          for (let t = vMinute; t < vMinute + 60_000; t += 1000) {
+            const raw = emulate(race.meta, race.at(t), { data: 'live', raw: '1' }) as any[];
+            frames.push(...(raw ?? []));
+          }
+          body = frames;
+        }
+      } else {
+        body = emulate(race.meta, race.at(v), q);
+      }
+      if (body === null) return { status: 404, text: '', ms: 0 };
+      return { status: 200, text: shiftTimes(JSON.stringify(body), clock.offset), ms: 0 };
+    },
+  };
+}
+
+// ---------- replay of a recording ----------
+
+export function recordingSource(rec: RecordedRace, clock: ReplayClock): TrackingSource {
+  return {
+    kind: 'recording',
+    now: () => clock.shown(),
+    async get(q) {
+      if (q.data.startsWith('positions/')) return { status: 200, text: '[]', ms: 0 };
+      const key = q.data === 'live' && q.raw === '1' ? 'live_raw' : q.data;
+      let body = rec.bodyAt(key === 'races' ? 'race' : key, clock.virtual());
+      if (key === 'races' && body != null) body = `[${body}]`; // the recorder keeps races per event, the race per race
+      if (body == null) return { status: 200, text: q.data === 'live' || q.data === 'ranks' || q.data === 'splittimes' ? '[]' : '', ms: 0 };
+      return { status: 200, text: shiftTimes(body, clock.offset), ms: 0 };
+    },
+  };
+}
+
+export { minuteName };

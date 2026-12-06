@@ -22,6 +22,7 @@ import { ShowControlPage } from './pages/ShowControl';
 import { GraphicsEditorPage } from './pages/GraphicsEditor';
 import { DrawPage } from './pages/Draw';
 import { DrawOutputPage } from './pages/DrawOutput';
+import { TrackingPage } from './pages/Tracking';
 
 export function useMeta() {
   return useQuery({ queryKey: ['meta'], queryFn: () => api.get<Meta>('/api/meta'), staleTime: 60_000 });
@@ -90,6 +91,7 @@ const ICON: Record<string, string> = {
   gtzip: 'M6 3h9l4 4v14H6zM14 3v5h5M10 10h2M10 13h2M10 16h2',
   editor: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
   json: 'M8 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1M16 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1',
+  tracking: 'M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10zM12 11m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   settings: 'M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1',
 };
 function NavIcon({ name }: { name: string }) {
@@ -104,6 +106,7 @@ function NavIcon({ name }: { name: string }) {
 const NAV_GROUPS = [
   { label: 'On air', tone: { head: 'text-rose-400', bar: 'bg-rose-400', icon: 'text-rose-400', active: 'bg-rose-500/15 text-rose-100 border-rose-400' }, items: [
     { to: '/vmix/show', label: 'Show control', icon: 'live' },
+    { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'tracking' },
   ] },
   { label: 'Data', tone: { head: 'text-sky-400', bar: 'bg-sky-400', icon: 'text-sky-400', active: 'bg-sky-500/15 text-sky-100 border-sky-400' }, items: [
     { to: '/vmix/overview', label: 'Teams & crews', icon: 'teams' },
@@ -191,6 +194,7 @@ function MainApp() {
           <Route path="general" element={<GeneralPage />} />
           <Route path="results" element={<ResultsPage />} />
           <Route path="show" element={<ShowControlPage />} />
+          <Route path="tracking" element={<TrackingPage />} />
           <Route path="lowerthirds" element={<Navigate to="/vmix/show" replace />} />
           <Route path="json" element={<JsonPage />} />
           <Route path="generator" element={<GeneratorPage />} />
