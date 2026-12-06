@@ -415,7 +415,7 @@ export function fieldsFor(id, s, ctx) {
     switch (id) {
         case 'trk_countdown': return countdownFields(s, ctx);
         case 'trk_clock': return clockFields(s, ctx);
-        case 'trk_leader': return leaderFields(s, ctx);
+        case 'trk_leader': return leaderFields(s, ctx, true); // with TOT n: the points bar folded behind the board
         case 'trk_points': return leaderFields(s, ctx, true);
         case 'trk_projected': return leaderFields(s, ctx, true);
         case 'trk_progress': return progressFields(s, ctx);

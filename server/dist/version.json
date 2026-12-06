@@ -1,8 +1,14 @@
 {
-  "version": "1.0.318",
-  "commit": "58b24c1",
-  "date": "2026-12-06T20:36:21Z",
+  "version": "1.0.319",
+  "commit": "612fac9",
+  "date": "2026-12-06T22:28:34Z",
   "changes": [
+    {
+      "version": "1.0.319",
+      "commit": "612fac9",
+      "date": "2026-12-06T22:28:34Z",
+      "text": "TRACKING: BOARD + POINTS slides the points bar out of the leaderboard on air and rolls the points up from 0 (#37)"
+    },
     {
       "version": "1.0.318",
       "commit": "58b24c1",
@@ -476,12 +482,6 @@
       "commit": "0d9f581",
       "date": "2026-11-19T13:01:42Z",
       "text": "Line-up: only teams with sponsors get the Lineup sponsor BG; logos straight on the panel"
-    },
-    {
-      "version": "1.0.239",
-      "commit": "db187ae",
-      "date": "2026-11-19T12:43:04Z",
-      "text": "Bigger sponsor logo on the lower third tab; line-up logos sized alike and centred"
     }
   ]
 }
