@@ -101,6 +101,7 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'trk_leader', label: 'Tracking: distance to leader', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader'] },
   { id: 'trk_points', label: 'Tracking: distance + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_points'] },
   { id: 'trk_projected', label: 'Tracking: projected results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_projected'] },
+  { id: 'trk_progress', label: 'Tracking: race progress', kind: 'bug', overlay: 7, inputs: ['ssl_trk_progress'] },
   { id: 'trk_marks', label: 'Tracking: timing at marks', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks'] },
   { id: 'trk_results', label: 'Tracking: race results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
 ];
@@ -375,7 +376,7 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
         row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'),
           k('show:trk_points', 'BOARD +\\nPOINTS', 'bug'), k('show:trk_projected', 'PROJECTED\\nRESULTS', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'),
           k('show:trk_results', 'RACE\\nRESULTS', 'board')),
-        row8(),
+        row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug')),
         row8(),
         nav(PRESET_PAGES.tracking),
       ],

@@ -13,6 +13,7 @@ export const TRACKING_GRAPHICS = [
   { id: 'trk_leader', label: 'Tracking: distance to leader', input: 'ssl_trk_leader' },
   { id: 'trk_points', label: 'Tracking: distance + projected points', input: 'ssl_trk_leader_points' },
   { id: 'trk_projected', label: 'Tracking: projected results', input: 'ssl_trk_projected' },
+  { id: 'trk_progress', label: 'Tracking: race progress', input: 'ssl_trk_progress' },
   { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
   { id: 'trk_results', label: 'Tracking: race results', input: 'ssl_trk_results' },
 ] as const;
@@ -27,6 +28,8 @@ export interface FieldContext {
   standing: { teamId: string; points: number; races?: string[] }[];
   pointsByPlace: number[];
   groupLabel: string;
+  /** the picture of a team's progress bar filled to pct (images.ts); none in tests */
+  barPath?: (code: string, pct: number) => string;
   /** the event as the titles' top line shows it, e.g. SSL GOLD CUP RIO 2026 */
   eventTitle?: string;
   rows?: number;
@@ -108,7 +111,7 @@ function header(f: F, s: FeedSnapshot, ctx: FieldContext, rows?: BoardRow[]) {
 }
 
 function blankRows(f: F, from: number, n: number, names: string[]) {
-  for (let i = from; i <= n; i++) for (const k of names) f.set(`${k} ${i}.${/FLAG$/.test(k) ? 'Source' : 'Text'}`, '');
+  for (let i = from; i <= n; i++) for (const k of names) f.set(`${k} ${i}.${/FLAG$|^BAR$/.test(k) ? 'Source' : 'Text'}`, '');
 }
 /** The "[24]" after a team code (the team's ranking in the dashboard). */
 const rankTag = (r?: string) => (r && r.trim() ? `[${r.trim()}]` : '');
@@ -249,6 +252,49 @@ export function resultsFields(s: FeedSnapshot, ctx: FieldContext): F {
   return f;
 }
 
+/**
+ * How far round the course a boat is, 0–1, with every leg the same share (the bar's S · M1 · G · M2 · F are evenly
+ * spaced, as in the design): legs done plus how much of the current leg is behind it (by distance to the next mark).
+ */
+export function progressOf(s: FeedSnapshot, r: BoardRow, marks = courseMarkPositions(s)): number {
+  const legs = marks.length - 1;
+  if (r.finished) return 1;
+  if (legs < 1) return 0;
+  const passed = passedBy(s, r.startNumber);
+  if (passed <= 0) return 0;
+  if (passed >= marks.length) return 1;
+  const prev = marks[passed - 1].pos, next = marks[passed].pos;
+  const p = s.live?.positions.find((x) => x.id === r.actorId);
+  let inLeg = 0;
+  if (prev && next && p && (p.lat || p.lng)) {
+    const len = distance(prev, next);
+    if (len > 0) inLeg = Math.max(0, Math.min(0.98, 1 - distance({ lat: p.lat, lng: p.lng }, next) / len));
+  }
+  return Math.min(1, (passed - 1 + inLeg) / legs);
+}
+
+/** Race progress: the boats in race order, each with a bar filled as far as it has come round the course. */
+export function progressFields(s: FeedSnapshot, ctx: FieldContext): F {
+  const f: F = new Map();
+  const rows = board(s, ctx);
+  header(f, s, ctx, rows);
+  const n = ctx.rows ?? ROWS;
+  const marks = courseMarkPositions(s);
+  rows.slice(0, n).forEach((r, i) => {
+    const t = teamOf(ctx, r);
+    const k = i + 1;
+    f.set(`POS ${k}.Text`, String(r.position));
+    f.set(`CODE ${k}.Text`, t.code);
+    f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+    f.set(`FLAG ${k}.Source`, t.flag);
+    const pct = Math.round(progressOf(s, r, marks) * 100);
+    f.set(`PCT ${k}.Text`, `${pct}%`);
+    f.set(`BAR ${k}.Source`, ctx.barPath ? ctx.barPath(t.code, pct) : '');
+  });
+  blankRows(f, rows.length + 1, n, ['POS', 'CODE', 'RANK', 'FLAG', 'PCT', 'BAR']);
+  return f;
+}
+
 export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
   switch (id) {
     case 'trk_countdown': return countdownFields(s, ctx);
@@ -256,6 +302,7 @@ export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | n
     case 'trk_leader': return leaderFields(s, ctx);
     case 'trk_points': return leaderFields(s, ctx, true);
     case 'trk_projected': return leaderFields(s, ctx, true);
+    case 'trk_progress': return progressFields(s, ctx);
     case 'trk_marks': return marksFields(s, ctx);
     case 'trk_results': return resultsFields(s, ctx);
   }
