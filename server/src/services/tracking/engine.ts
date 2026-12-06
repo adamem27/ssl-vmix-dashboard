@@ -32,7 +32,9 @@ export const trackingConfigSchema = z.object({
   layer: z.number().int().min(1).max(8).default(7),
   staleAfterS: z.number().int().min(5).max(600).default(30),
   /** points for 1st, 2nd… place in a race (projected points); empty = no race points */
-  pointsByPlace: z.array(z.number()).default([]),
+  pointsByPlace: z.array(z.number()).default([4, 3, 2, 1]),
+  /** double points races (e.g. 10 December): every place's points ×2 in the projection */
+  doublePoints: z.boolean().default(false),
   /** GeoRacing actor id or country code → dashboard team code */
   overrides: z.record(z.string(), z.string()).default({}),
   /** group (fleet id) by hand; '' = found from the race's teams */
@@ -150,7 +152,9 @@ export class TrackingEngine {
   start() {
     if (this.timer) return;
     const loop = async () => {
-      if (this.config.enabled) await this.tick().catch((e) => { this.lastPush.error = String(e?.message ?? e); });
+      // ON: read and write to vMix. OFF: read only while the TRACKING GFX tab is open (its preview), write nothing
+      const enabled = this.config.enabled;
+      if (enabled || Date.now() - this.viewedAt < 10_000) await this.tick({ push: enabled }).catch((e) => { this.lastPush.error = String(e?.message ?? e); });
       // next run on the next whole second (+30 ms), so clocks on air change in step with the wall clock
       const wait = 1030 - (Date.now() % 1000);
       this.timer = setTimeout(loop, wait);
@@ -159,7 +163,8 @@ export class TrackingEngine {
   }
   stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
 
-  async tick() {
+  async tick(opts: { push?: boolean } = {}) {
+    const push = opts.push ?? true;
     this.feed.manualRaceId = this.config.raceId || null;
     await this.feed.tick();
     const s = this.feed.snapshot();
@@ -171,14 +176,14 @@ export class TrackingEngine {
       const f = fieldsFor(g.id, s, ctx);
       if (!f) continue;
       this.lastFields.set(g.id, f);
-      if (vmixDown) continue; // vMix away: the preview still updates, nothing is sent until it answers again
+      if (!push || vmixDown) continue; // preview only, or vMix away: the preview still updates, nothing is sent until it answers again
       try { sent += await this.show.pushTracking(g.id, f); } catch (e: any) {
         const msg = String(e?.message ?? e);
         errors.push(`${g.input}: ${msg}`);
         if (/vMix|ECONNREFUSED|abort|timeout/i.test(msg)) vmixDown = true;
       }
     }
-    this.lastPush = { at: Date.now(), sent, error: errors.join(' · ') };
+    if (push) this.lastPush = { at: Date.now(), sent, error: errors.join(' · ') };
   }
 
   /** The fields of a tracking title now (Show control sets them right before the title comes in). */
@@ -221,12 +226,14 @@ export class TrackingEngine {
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0 })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { teams: info, standing, pointsByPlace: c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+    const v: FieldContext = { teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
     this.memo = { key, v };
     return v;
   }
 
+  private viewedAt = 0;
   view() {
+    this.viewedAt = Date.now();
     const s = this.feed.snapshot();
     const c = this.config;
     const ctx = this.fieldContext(s);
@@ -237,6 +244,9 @@ export class TrackingEngine {
       group: ctx.groupLabel, mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
       graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),
       push: this.lastPush,
+      // for the TRACKING GFX tab: the groups of the stage and the teams (mapping by hand)
+      groups: this.stageFleets().map((f) => ({ id: f.id, label: groupLabel(f.name) })),
+      teams: listTeams(this.ctx).map((t) => ({ code: t.code, name: t.name })).filter((t) => t.code),
     };
   }
 }
