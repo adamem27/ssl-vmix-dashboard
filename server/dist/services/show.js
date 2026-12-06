@@ -88,10 +88,16 @@ export const DEFAULT_GRAPHICS = [
     { id: 'racecommittee', label: 'Race Committee', kind: 'bug', overlay: 1, inputs: ['ssl_race_committee', 'race_committee', 'Race Committee'], aliases: ['Race Committee audio 1920x1080 (alpha)', 'Race Committee audio 1920x1080 (alpha).mov', 'Race Committee audio', 'race-committee_audio', 'RaceCommittee'] },
     // TRACKING GFX (GeoRacing): kept current every second by the tracking engine, on their own overlay channel
     // (tracking.config → layer, default 7) so boards and lower thirds on channel 1 never take them off
-    { id: 'trk_countdown', label: 'Tracking: counter start', kind: 'bug', overlay: 7, inputs: ['ssl_trk_countdown'] },
+    { id: 'trk_countdown', label: 'Tracking: start counter', kind: 'bug', overlay: 7, inputs: ['ssl_trk_countdown'] },
+    { id: 'trk_clock', label: 'Tracking: race clock', kind: 'bug', overlay: 8, inputs: ['ssl_trk_clock'] },
     { id: 'trk_leader', label: 'Tracking: distance to leader', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader'] },
     { id: 'trk_points', label: 'Tracking: distance + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_points'] },
     { id: 'trk_projected', label: 'Tracking: projected results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_projected'] },
+    { id: 'trk_progress', label: 'Tracking: race progress', kind: 'bug', overlay: 7, inputs: ['ssl_trk_progress'] },
+    { id: 'trk_h2h', label: 'Tracking: head to head', kind: 'bug', overlay: 2, inputs: ['ssl_trk_h2h'] },
+    { id: 'trk_stats', label: 'Tracking: race stats', kind: 'bug', overlay: 7, inputs: ['ssl_trk_stats'] },
+    { id: 'trk_chart', label: 'Tracking: position chart', kind: 'bug', overlay: 7, inputs: ['ssl_trk_chart'] },
+    { id: 'trk_finish', label: 'Tracking: result + points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_finish'] },
     { id: 'trk_marks', label: 'Tracking: timing at marks', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks'] },
     { id: 'trk_results', label: 'Tracking: race results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
 ];
@@ -212,7 +218,7 @@ const row8 = (...keys) => Array.from({ length: 8 }, (_, i) => keys[i] ?? null);
  */
 /** vMix calls sent at once when a title takes many fields. */
 const SET_BATCH = 8;
-export const PRESET_PAGES = { deck1: 1, deck2: 3, fallback: 8, teams: 9, teamPages: 16 };
+export const PRESET_PAGES = { deck1: 1, deck2: 3, tracking: 7, fallback: 8, teams: 9, teamPages: 16 };
 /** The team a page's keys act on: its code, or @<place> while the place is empty (a key press then says so). */
 const teamArg = (t) => t.code || `@${t.place ?? ''}`;
 const pageName = (t) => t.code || t.place || '—';
@@ -263,7 +269,7 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
     const peoplePage = comparePage + teamsPages;
     const teamsName = (n) => (n ? `TEAMS ${n + 1}` : 'TEAMS');
     // each deck's pages: the bottom row of a page goes straight to every other page of its deck (HOME first), then FALLBACK
-    const deck1 = [[p1, 'BEFORE'], [p1 + 1, 'AFTER /\\nBREAK'], [comparePage, 'RESULTS /\\nCOMPARE']];
+    const deck1 = [[p1, 'BEFORE'], [p1 + 1, 'AFTER /\\nBREAK'], [comparePage, 'RESULTS /\\nCOMPARE'], [PRESET_PAGES.tracking, 'TRACKING']];
     const deck2 = [[p2, 'TEAMS'], ...Array.from({ length: teamsPages - 1 }, (_, n) => [teamsPage(n + 1), teamsName(n + 1)]),
         [p2 + 1, 'BUGS\\nOFTEN'], [p2 + 2, 'BUGS\\nRARE'], [p2 + 3, 'TICKERS'], [peoplePage, 'PEOPLE']];
     const nav = (self) => {
@@ -334,6 +340,17 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
         ...Array.from({ length: teamsPages - 1 }, (_, n) => teamsPageOf(n + 1)),
         // everyone in People (General graphics) on a key of their own, by position: a person added is on the next free key
         slotPage(peoplePage, 'PEOPLE', (n) => `person:${n}`, 3, withPhoto(nav(peoplePage))),
+        {
+            // TRACKING GFX during the race, in the order of the show: start counter, then the clock (its own channel, stays
+            // on), the leaderboard, projected points, timing at each mark, the leaderboard again… results at the finish
+            deck: 1, name: 'TRACKING', page: PRESET_PAGES.tracking, keys: [
+                row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'), k('show:trk_points', 'BOARD +\\nPOINTS', 'bug'), k('show:trk_projected', 'PROJECTED\\nRESULTS', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'), k('show:trk_results', 'RACE\\nRESULTS', 'board'), k('show:trk_finish', 'RESULT +\\nPOINTS', 'board')),
+                row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board')),
+                // head to head (its own channel): on and off, or straight to a pair of places
+                row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt')),
+                nav(PRESET_PAGES.tracking),
+            ],
+        },
     ];
 }
 const TEAMS_PER_PAGE = 16;
@@ -460,6 +477,24 @@ export class Show {
             return 7;
         }
     }
+    /** the race clock's own channel (tracking.config → clockLayer): it stays on while the boards change on `layer` */
+    get trackingClockLayer() {
+        try {
+            return Math.min(8, Math.max(1, Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').clockLayer) || 8));
+        }
+        catch {
+            return 8;
+        }
+    }
+    /** the head-to-head lower third's channel (tracking.config → h2hLayer): on air with the clock and a board */
+    get trackingH2hLayer() {
+        try {
+            return Math.min(8, Math.max(1, Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').h2hLayer) || 2));
+        }
+        catch {
+            return 2;
+        }
+    }
     /** set by the tracking engine: the fields of a tracking title now */
     trackingFields;
     /**
@@ -518,7 +553,7 @@ export class Show {
         return DEFAULT_GRAPHICS.map((g) => {
             const x = over[g.id]?.trim() ? { ...g, inputs: over[g.id].split(',').map((s) => s.trim()).filter(Boolean) } : g;
             if (g.id.startsWith('trk_'))
-                return { ...x, overlay: this.trackingLayer };
+                return { ...x, overlay: g.id === 'trk_clock' ? this.trackingClockLayer : g.id === 'trk_h2h' ? this.trackingH2hLayer : this.trackingLayer };
             return overlay[g.id] ? { ...x, overlay: overlay[g.id] } : x;
         });
     }
@@ -1232,6 +1267,30 @@ export class Show {
     /** The rolling titles (a video) come in at once, held on their first frame, and play this long after the TITLES key. */
     titlesDelayMs = 3000;
     titlesTimer = null;
+    /** TRACKING head to head of places "a-b" (e.g. 1-2): the pair is set, the lower third comes in (stays if on air). */
+    async trackingH2h(arg) {
+        const m = arg.match(/^(\d)-(\d)$/);
+        if (!m)
+            throw new Error('trkh2h: give two places, e.g. trkh2h:1-2');
+        const cfg = (() => { try {
+            return JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}');
+        }
+        catch {
+            return {};
+        } })();
+        setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...cfg, h2h: [Number(m[1]), Number(m[2])] }));
+        const g = this.graphic('trk_h2h');
+        const snap = await this.snapshot();
+        const input = this.need(g, snap.inputs);
+        const f = this.trackingFields?.('trk_h2h');
+        if (f)
+            await this.set(input, f);
+        if (snap.overlays[g.overlay] !== input.number) {
+            this.pushUndo(snap.overlays);
+            await this.bringIn(g, input, snap);
+        }
+        return { ok: true };
+    }
     async toggle(id) {
         if (id === 'break')
             return this.toggleBreak();
@@ -1978,6 +2037,7 @@ export class Show {
             case 'lult': return this.lineupLt(arg);
             case 'lultswap': return this.lineupLtSwap();
             case 'show': return arg === 'lineup5' ? this.lineupLt() : arg === 'compare' && this.config.fleetId && this.compareGroups().some((g) => g.fleetId === this.config.fleetId) ? this.compareGroup(this.config.fleetId) : this.toggle(arg);
+            case 'trkh2h': return this.trackingH2h(arg);
             case 'compare': return this.compareGroup(arg);
             case 'results': return this.resultsGroup(arg);
             case 'qualified': return this.qualified(arg);

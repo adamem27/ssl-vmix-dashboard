@@ -48,6 +48,42 @@ export class TrackingFeed {
      */
     clockOffset = 0;
     lastFrame = NaN;
+    history = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 };
+    histFrame = NaN;
+    histLeader = '';
+    resetHistory() { this.history = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 }; this.histFrame = NaN; this.histLeader = ''; }
+    /** Adds a new live frame to the history (a frame older than the last one, e.g. a replay sought back, starts it again). */
+    record(f) {
+        const t = Date.parse(f.time);
+        if (!Number.isFinite(t) || t === this.histFrame)
+            return;
+        if (Number.isFinite(this.histFrame) && t < this.histFrame)
+            this.resetHistory();
+        const prevT = this.histFrame;
+        this.histFrame = t;
+        const start = Date.parse(this.race?.startTime ?? '');
+        const boats = f.positions.filter((p) => p.type === 1);
+        for (const b of boats) {
+            if (!(b.lat || b.lng))
+                continue;
+            const tr = this.history.tracks.get(b.id) ?? [];
+            tr.push({ id: b.id, type: 1, time: f.time, lat: b.lat, lng: b.lng, speed: b.speed, heading: b.heading });
+            if (tr.length > 20_000)
+                tr.shift();
+            this.history.tracks.set(b.id, tr);
+        }
+        // the lead counts from the start, by the calculated rank (1 = first), until a boat finishes
+        if (!(t >= start) || boats.some((b) => b.finishTime))
+            return;
+        const lead = boats.filter((b) => b.rank >= 1 && b.rank < 9999).sort((a, b) => a.rank - b.rank)[0];
+        if (!lead)
+            return;
+        if (this.histLeader && lead.id !== this.histLeader)
+            this.history.leadChanges++;
+        if (this.histLeader && Number.isFinite(prevT) && t - prevT <= 10_000)
+            this.history.leadMs.set(this.histLeader, (this.history.leadMs.get(this.histLeader) ?? 0) + (t - prevT));
+        this.histLeader = lead.id;
+    }
     constructor(source) {
         this.source = source;
     }
@@ -66,6 +102,7 @@ export class TrackingFeed {
         this.lastError = '';
         this.clockOffset = 0;
         this.lastFrame = NaN;
+        this.resetHistory();
     }
     /** The time the feed runs on: the source's, moved by the fake-live offset. */
     now() { return this.source.now() + this.clockOffset; }
@@ -109,6 +146,7 @@ export class TrackingFeed {
                 this.splits = [];
                 this.dataAt = NaN;
                 this.lastFrame = NaN;
+                this.resetHistory();
             }
             else if (pick)
                 this.race = pick; // start time may move (postponement)
@@ -125,6 +163,7 @@ export class TrackingFeed {
             jobs.push(this.fetch('live', id).then((t) => { const f = t != null ? parseLive(t) : null; if (f) {
                 this.seeFrame(f);
                 this.live = f;
+                this.record(f);
                 this.dataAt = this.now();
             } }));
             jobs.push(this.fetch('ranks', id).then((t) => { const r = t != null ? parseRanks(t) : []; if (r.length) {
@@ -154,7 +193,7 @@ export class TrackingFeed {
             actors: this.actors, course: this.course, live: this.live, ranks: this.ranks, splits: this.splits,
             // the live frame's own time when it has one (a frozen file keeps answering 200 with old data)
             dataAgeS: Number.isFinite(Date.parse(this.live?.time ?? '')) ? Math.max(0, (now - Date.parse(this.live.time)) / 1000) : Number.isFinite(this.dataAt) ? (now - this.dataAt) / 1000 : null,
-            lastError: this.lastError, requests: this.requests,
+            lastError: this.lastError, requests: this.requests, history: this.history,
         };
     }
 }

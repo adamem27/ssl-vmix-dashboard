@@ -19,6 +19,7 @@ import { loadArchiveRace, listArchiveRaces } from './archive.js';
 import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet } from './mapping.js';
 import { fieldsFor, TRACKING_GRAPHICS } from './fields.js';
+import { positionChartPath, progressBarPath } from './images.js';
 export const trackingConfigSchema = z.object({
     /** off: nothing is polled and nothing is written to vMix */
     enabled: z.boolean().default(false),
@@ -28,6 +29,12 @@ export const trackingConfigSchema = z.object({
     raceId: z.string().default(''),
     /** overlay channel of the tracking titles (free in the show's vMix: 2, 7, 8) */
     layer: z.number().int().min(1).max(8).default(7),
+    /** overlay channel of the race clock (bottom right), which stays on under the boards */
+    clockLayer: z.number().int().min(1).max(8).default(8),
+    /** overlay channel of the head-to-head lower third */
+    h2hLayer: z.number().int().min(1).max(8).default(2),
+    /** the two boats of the head to head, by place in the race (1 = leader) */
+    h2h: z.tuple([z.number().int().min(1).max(8), z.number().int().min(1).max(8)]).default([1, 2]),
     staleAfterS: z.number().int().min(5).max(600).default(30),
     /** points for 1st, 2nd… place in a race (projected points); empty = no race points */
     pointsByPlace: z.array(z.number()).default([4, 3, 2, 1]),
@@ -229,7 +236,7 @@ export class TrackingEngine {
             }
             catch { /* no results yet */ }
         }
-        const v = { eventTitle: activeEvent(this.ctx.db).name, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), eventTitle: activeEvent(this.ctx.db).name, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
         this.memo = { key, v };
         return v;
     }
