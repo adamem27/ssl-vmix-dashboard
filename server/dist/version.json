@@ -1,8 +1,14 @@
 {
-  "version": "1.0.333",
-  "commit": "15da07f",
-  "date": "2026-12-07T21:29:46Z",
+  "version": "1.0.334",
+  "commit": "7f6f562",
+  "date": "2026-12-07T21:33:03Z",
   "changes": [
+    {
+      "version": "1.0.334",
+      "commit": "7f6f562",
+      "date": "2026-12-07T21:33:03Z",
+      "text": "Graphics editor: pick the overlay each graphic comes in on (Show control, Stream Deck); lower thirds set their own; tracking titles keep TRACKING GFX's"
+    },
     {
       "version": "1.0.333",
       "commit": "15da07f",
@@ -476,12 +482,6 @@
       "commit": "87e6dbb",
       "date": "2026-11-21T20:36:18Z",
       "text": "Companion navigation: no HOME key on the home pages (BEFORE, TEAMS)"
-    },
-    {
-      "version": "1.0.254",
-      "commit": "dbe489d",
-      "date": "2026-11-21T20:27:10Z",
-      "text": "Companion navigation: each page goes straight to the other pages of its deck; team pages to the other teams of their group"
     }
   ]
 }

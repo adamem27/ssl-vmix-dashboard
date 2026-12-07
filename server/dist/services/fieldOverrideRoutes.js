@@ -4,9 +4,9 @@ import { z } from 'zod';
 import { getSetting } from '../db/db.js';
 import { badRequest } from './errors.js';
 import { beforeOf, clearOverrides, getOverrides, inputKey, isTitleInput, OVERRIDES_DIR, saveOverrideImage, setOverride } from './fieldOverrides.js';
-import { getLtConfig } from './lowerthirds.js';
+import { getLtConfig, setLtConfig } from './lowerthirds.js';
 import { localCandidate } from './paths.js';
-import { compareInput, resultsInput } from './show.js';
+import { compareInput, resultsInput, setShowConfig } from './show.js';
 import { TEAM_SLOTS } from './slots.js';
 import { listTeams } from './teams.js';
 const TEAM_PICS = ['flag_small', 'flag_big', 'emblem_dark', 'emblem_light', 'background_1', 'background_2'];
@@ -46,6 +46,20 @@ export function registerFieldOverrideRoutes(app, ctx, show) {
         }
         return null;
     };
+    /**
+     * The overlay channel a graphic comes in on: its own (set here), the default, the highest it can take, and where it
+     * is set instead when not here (the tracking titles: TRACKING GFX). Lower thirds: the Lower thirds overlay (1–4).
+     */
+    const overlayOf = (graphics, base, id) => {
+        if (!id)
+            return null;
+        if (id === 'lt')
+            return { value: getLtConfig(db).overlay, default: 1, max: 4, setIn: '' };
+        const g = graphics.find((x) => x.id === id);
+        if (!g)
+            return null;
+        return { value: g.overlay, default: base.find((x) => x.id === id)?.overlay ?? g.overlay, max: 8, setIn: id.startsWith('trk_') ? 'TRACKING GFX' : '' };
+    };
     app.get('/api/vmix/editor', async () => {
         let inputs = [];
         let error = '';
@@ -56,13 +70,15 @@ export function registerFieldOverrideRoutes(app, ctx, show) {
             error = e.message;
         }
         const graphics = show.graphics();
+        const base = show.graphics(false);
         const order = new Map([...graphics.map((g, i) => [g.id, i]), ['lt', graphics.length]]);
         const over = getOverrides(db);
         const seen = new Set();
         const row = (title, number, fields, values, inVmix) => {
             const ov = over[inputKey(title)] ?? {};
+            const graphic = graphicOf(graphics, title);
             return {
-                title, number, inVmix, graphic: graphicOf(graphics, title),
+                title, number, inVmix, graphic, overlay: overlayOf(graphics, base, graphic?.id),
                 edited: Object.keys(ov).length,
                 fields: [...new Set([...fields, ...Object.keys(ov)])].map((name) => {
                     const image = name.endsWith('.Source');
@@ -88,6 +104,27 @@ export function registerFieldOverrideRoutes(app, ctx, show) {
                 rows.push(row(k, '', [], {}, false));
         rows.sort((a, b) => (order.get(a.graphic?.id ?? '') ?? 999) - (order.get(b.graphic?.id ?? '') ?? 999) || Number(a.number || 9999) - Number(b.number || 9999));
         return { inputs: rows, error };
+    });
+    // the overlay channel of a graphic (null: back to its default); lower thirds: the Lower thirds overlay
+    app.put('/api/vmix/editor/overlay', async (req) => {
+        const b = z.object({ graphic: z.string().min(1).max(60), overlay: z.number().int().min(1).max(8).nullable() }).parse(req.body);
+        if (b.graphic === 'lt') {
+            if (b.overlay !== null && b.overlay > 4)
+                throw badRequest('Lower thirds go on overlay 1–4.');
+            setLtConfig(db, { overlay: b.overlay ?? 1 });
+            return { ok: true, overlay: getLtConfig(db).overlay };
+        }
+        if (b.graphic.startsWith('trk_'))
+            throw badRequest('The tracking graphics take their overlays from TRACKING GFX.');
+        if (!show.graphics().some((g) => g.id === b.graphic))
+            throw badRequest(`No graphic ${b.graphic}.`);
+        const overlays = { ...(show.config.overlays ?? {}) };
+        if (b.overlay === null)
+            delete overlays[b.graphic];
+        else
+            overlays[b.graphic] = b.overlay;
+        setShowConfig(db, { overlays });
+        return { ok: true, overlay: show.graphic(b.graphic).overlay };
     });
     const push = async (title, fields) => {
         try {
