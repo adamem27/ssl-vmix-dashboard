@@ -34,6 +34,8 @@ export interface FieldContext {
   groupLabel: string;
   /** the picture of a team's progress bar filled to pct (images.ts); none in tests */
   barPath?: (code: string, pct: number) => string;
+  /** a piece of the split times board's background (images.ts marksPiecePath: strip1–4, cap); none in tests */
+  piecePath?: (name: string) => string;
   /** the position chart's picture (images.ts); none in tests */
   chartPath?: (lines: { code: string; ranks: (number | null)[] }[], marks: number) => string;
   /** head to head: the two places compared (1 = leader) */
@@ -314,8 +316,15 @@ export function marksFields(s: FeedSnapshot, ctx: FieldContext): F {
     f.set(`TIME ${k}.Text`, r.label);
   });
   blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME']);
+  // the board as tall as its rows (titles with GROWS): a strip per row shown, the rounded bottom under the last one
+  const shown = Math.min(GROW_ROWS, rows.length);
+  const piece = (name: string) => (ctx.piecePath ? ctx.piecePath(name) : name);
+  for (let k = 1; k <= GROW_ROWS; k++) f.set(`SB ${k}.Source`, k <= shown ? piece(`strip${k}`) : '');
+  for (let k = 0; k <= GROW_ROWS; k++) f.set(`CAP ${k}.Source`, k === shown ? piece('cap') : '');
   return f;
 }
+/** rows of the split times board that grows (ssl_trk_marks) */
+export const GROW_ROWS = 4;
 
 /** Race results with times: finished boats in finish order, race time and gap to the winner. */
 export function resultsFields(s: FeedSnapshot, ctx: FieldContext): F {

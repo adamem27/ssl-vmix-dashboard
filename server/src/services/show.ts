@@ -1296,6 +1296,23 @@ export class Show {
     return true;
   }
 
+  /**
+   * A boat rounded the mark: the split times board on air grows to `rows` rows. Page1–Page4 of the title wipe the
+   * new row's background and its rounded bottom down from the row above, the row follows and the wrap glints; the
+   * fields (the strips, the bottom, the row) are written as it starts. false: not on air, or an older title (no GROWS).
+   */
+  async trackingGrow(rows: number, fields: Map<string, string>) {
+    const g = this.graphic('trk_marks');
+    const snap = await this.snapshot();
+    const input = this.resolve(g, snap.inputs);
+    if (!input || snap.overlays[g.overlay] !== input.number || rows < 1 || rows > 4 || !input.fields.some((f) => f.toLowerCase() === 'grows.text')) return false;
+    await this.vmix(`?Function=TitleBeginAnimation&Input=${encodeURIComponent(input.key || input.number)}&Value=Page${rows}`);
+    await this.pushTracking('trk_marks', fields);
+    return true;
+  }
+  /** after the split times board has come in, the wrap's turn round it (Page5 + its rows: its height is known only now) */
+  marksWrapAfterMs = 950;
+
   /** the BOARD + POINTS key lit: its own title on air, or the leaderboard with its points bar out */
   private trkPointsOn(isOn: (id: string) => boolean) { return isOn('trk_points') || (isOn('trk_leader') && this.trkPoints.shown); }
 
@@ -1340,6 +1357,13 @@ export class Show {
       return { in: g.id, input: input.title, playInMs: this.titlesDelayMs };
     }
     await this.bringIn(g, input, snap);
+    if (id === 'trk_marks' && input.fields.some((f) => f.toLowerCase() === 'grows.text')) {
+      let rows = 0;
+      const f = this.trackingFields?.('trk_marks');
+      while (rows < 4 && f?.get(`CODE ${rows + 1}.Text`)) rows++;
+      const at = encodeURIComponent(input.key || input.number);
+      setTimeout(() => { this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=Page${5 + rows}`).catch(() => { /* vMix away */ }); }, this.marksWrapAfterMs);
+    }
     return { in: g.id, input: input.title };
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, legAxes, reorderByCourse } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { rankAfter, rankAfterName, rankBefore } from '../src/services/tracking/fields.js';
+import { marksFields, rankAfter, rankAfterName, rankBefore } from '../src/services/tracking/fields.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
 import { TrackingFeed } from '../src/services/tracking/feed.js';
@@ -90,6 +90,16 @@ describe('the ranking after a full name', () => {
     // INDIA in General Sans Bold 40 px ≈ 112.6 px, + 5.2 px space → 22.7 spaces of 5.2 px
     expect(n(rankAfterName('INDIA', '8', 400))).toBe(23);
     expect(n(rankAfterName('UNITED STATES VIRGIN ISLANDS', '8', 400))).toBe(Math.round((400 + 5.225) / 5.225));
+  });
+});
+
+describe('the split times board grows a row per boat', () => {
+  it('shows a strip per row and the rounded bottom under the last one only', () => {
+    const snap: any = { splits: [], race: null, live: null, ranks: [], actors: [], course: null, phase: 'racing', now: 0, races: [], history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0 } };
+    const f = marksFields(snap, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' });
+    expect(f.get('SB 1.Source')).toBe('');
+    expect(f.get('CAP 0.Source')).toBe('cap'); // no boat yet: the bottom right under the band
+    expect(f.get('CAP 1.Source')).toBe('');
   });
 });
 
