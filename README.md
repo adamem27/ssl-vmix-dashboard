@@ -73,11 +73,11 @@ Bieżąca baza i katalog plików są przed odtworzeniem zachowywane z sufiksem `
 Paczka `ssl-dashboard-windows.zip` (GitHub → Releases → "Windows package (latest)") ma w środku przenośny Node i gotową aplikację. GitHub Actions buduje ją i testuje na Windows po każdej zmianie na `main`.
 
 1. Rozpakuj do np. `C:\SSL-Dashboard` i uruchom `SSL Dashboard.bat`.
-2. Przy pierwszym starcie pyta o klucz aktualizacji (GitHub fine-grained token: tylko to repo, Contents: Read-only) i gdzie jest baza:
+2. Przy pierwszym starcie pyta, gdzie jest baza (aktualizacje nie potrzebują klucza: repo jest publiczne; stary, nieważny klucz z `config.json` jest pomijany):
    - adres panelu online (np. `https://sslgfx.em27code.com`) + hasło: dane edytujesz z dowolnego komputera, a ten PC tylko zapisuje lokalnie obrazy, `ssl-vmix.xlsx` i `ssl-vmix.json`,
    - Enter: panel i baza działają na tym PC (inne komputery w tej samej sieci: `http://<IP tego PC>:4310`).
 3. Przy każdym starcie sprawdza i pobiera nową wersję; dane w `data\` zostają. Plik dla vMix: `C:\SSL-Dashboard\data\assets\ssl-vmix.xlsx`.
-4. `Autostart ON.bat` / `Autostart OFF.bat` – start razem z Windows. Ustawienia (klucz, adres, hasło) są w `config.json`; usuń go, żeby odpowiedzieć na pytania od nowa.
+4. `Autostart ON.bat` / `Autostart OFF.bat` – start razem z Windows. Ustawienia (adres, hasło) są w `config.json`; usuń go, żeby odpowiedzieć na pytania od nowa.
 
 ## Dashboard online, pliki na komputerze z vMixem
 
