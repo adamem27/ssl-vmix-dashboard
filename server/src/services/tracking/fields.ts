@@ -72,7 +72,7 @@ export interface FieldContext {
   /** the group's teams from the dashboard, in its order: the boards show them while GeoRacing has no boats */
   roster?: TeamInfo[];
   /** a row of a large board in the team's gradient (rowGradients.ts); none in tests */
-  rowBg?: (kind: 'finish' | 'results' | 'chart', code: string) => string;
+  rowBg?: (kind: 'finish' | 'results' | 'chart' | 'small' | 'wide', code: string) => string;
   /** the long sponsor bar's picture with the logos set in the tab (sponsors.ts); none in tests */
   sponsorBar?: (kind: 'wide' | 'narrow') => string;
   /** a piece of the split times board's background (images.ts marksPiecePath: strip1–4, cap); none in tests */
@@ -126,8 +126,8 @@ export function rosterRows(ctx: Pick<FieldContext, 'roster'>): BoardRow[] {
 /** The finished boats, or the group's teams while there are no boats at all (the board is never empty). */
 const finishedOrRoster = (rows: BoardRow[]) => (rows.length && rows.every((r) => r.roster) ? rows : rows.filter((r) => r.finished));
 /** ROWBG k: the row in its team's gradient on the large boards */
-function rowBg(f: F, ctx: FieldContext, kind: 'finish' | 'results' | 'chart', k: number, code: string) {
-  if (ctx.rowBg) f.set(`ROWBG ${k}.Source`, code ? ctx.rowBg(kind, code) : '');
+function rowBg(f: F, ctx: FieldContext, kind: 'finish' | 'results' | 'chart' | 'small' | 'wide', k: number, code: string, prefix = '') {
+  if (ctx.rowBg) f.set(`${prefix}ROWBG ${k}.Source`, code ? ctx.rowBg(kind, code) : '');
 }
 
 /** The board right now: GeoRacing's rows, then, once racing and with the course known, ordered and spaced by
@@ -330,6 +330,7 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     f.set(`CODE ${k}.Text`, t.code);
     setRank(f, `RANK ${k}`, t.ranking, afterCode(t.code));
     f.set(`FLAG ${k}.Source`, t.flag);
+    rowBg(f, ctx, 'small', k, t.code);
     let gap: string;
     if (r.roster) gap = '';
     else if (r.finished) gap = i === 0 || r.gapToWinnerS == null ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : 'FINISHED') : fmtGapTime(r.gapToWinnerS);
@@ -341,6 +342,7 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     f.set(`SPEED ${k}.Text`, r.finished || r.stale || r.roster || !started ? '' : `${r.speedKn.toFixed(1)} KN`);
   });
   blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'GAP', 'GAPN', 'GAPU', 'GAPW', 'GAPT', 'SPEED']);
+  for (let k = rows.length + 1; k <= 4; k++) rowBg(f, ctx, 'small', k, '');
   if (withPoints) {
     // the race's order counts only once boats are racing (the group's own order and the pre-start order are no result)
     const order = started ? rows.filter((r) => !r.roster).map((r) => teamOf(ctx, r).teamId).filter(Boolean) : [];
@@ -363,6 +365,7 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
       f.set(`PCODE ${k}.Text`, t?.code ?? '');
       setRank(f, `PRANK ${k}`, t?.ranking, afterCode(t?.code ?? ""));
       f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
+      rowBg(f, ctx, 'wide', k, t?.code ?? '', 'P');
       f.set(`PTS ${k}.Text`, String(p.points));
       f.set(`PROJ ${k}.Text`, String(p.projected));
       f.set(`MOVE ${k}.Text`, p.move > 0 ? `▲${p.move}` : p.move < 0 ? `▼${-p.move}` : '–');
@@ -373,6 +376,7 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
         f.set(`R${j} ${k}.Text`, j === RACE_COLS ? String(p.projected - p.points) : race >= 1 ? String(past[race - 1] ?? '') : '');
       }
     });
+    for (let k = proj.length + 1; k <= 4; k++) rowBg(f, ctx, 'wide', k, '', 'P');
     blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PRANKH', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
     const now = raceNo ?? (ctx.standing[0]?.races?.length ?? 0) + 1;
     for (let j = 1; j <= RACE_COLS; j++) { const race = now - (RACE_COLS - j); f.set(`RH ${j}.Text`, race >= 1 ? `R${race}` : ''); }
@@ -452,7 +456,9 @@ export function marksFields(s: FeedSnapshot, ctx: FieldContext): F {
     setRank(f, `RANK ${k}`, t.ranking, afterCode(t.code));
     f.set(`FLAG ${k}.Source`, t.flag);
     f.set(`TIME ${k}.Text`, r.label);
+    rowBg(f, ctx, 'small', k, t.code);
   });
+  for (let k = Math.min(rows.length, n) + 1; k <= 4; k++) rowBg(f, ctx, 'small', k, '');
   blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME']);
   // the board as tall as its rows (titles with GROWS): a strip per row shown, the rounded bottom under the last one
   const shown = Math.min(GROW_ROWS, rows.length);

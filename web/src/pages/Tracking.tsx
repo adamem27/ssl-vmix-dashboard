@@ -7,7 +7,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; texts: Record<string, string>; sponsors: string[];
-  marksMark: string;
+  marksMark: string; gradLarge: boolean; gradSmall: boolean;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -269,6 +269,13 @@ function OutputCard({ v, save }: { v: TrackingView; save: Save }) {
           <select className="rounded-md border border-ink-700 bg-ink-950 px-1.5 py-1 text-xs" value={c.h2h[1]} onChange={(e) => save({ h2h: [c.h2h[0], Number(e.target.value)] })}>
             {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}.</option>)}
           </select>
+        </div>
+      </div>
+      <div>
+        <div className="label">Team colours on the rows<span className="ml-1 font-normal normal-case tracking-normal text-ink-500">· each row in its team's gradient (PNG generator)</span></div>
+        <div className="flex gap-1">
+          <Seg wide on={v.config.gradSmall} onClick={() => save({ gradSmall: !v.config.gradSmall })}>Small boards {v.config.gradSmall ? 'ON' : 'OFF'}</Seg>
+          <Seg wide on={v.config.gradLarge} onClick={() => save({ gradLarge: !v.config.gradLarge })}>Large boards {v.config.gradLarge ? 'ON' : 'OFF'}</Seg>
         </div>
       </div>
       <Stepper label="Data delay" unit="s" value={c.delayS} min={0} max={15} step={0.5} presets={[0, 2, 4]}

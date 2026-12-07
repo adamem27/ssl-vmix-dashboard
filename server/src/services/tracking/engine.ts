@@ -38,6 +38,9 @@ export const trackingConfigSchema = z.object({
   clockLayer: z.number().int().min(1).max(8).default(8),
   /** overlay channel of the head-to-head lower third */
   h2hLayer: z.number().int().min(1).max(8).default(2),
+  /** rows in their teams' gradients: on the large boards (results, stats, chart, finish), on the small ones (leaderboards, projected, timing at mark) */
+  gradLarge: z.boolean().default(true),
+  gradSmall: z.boolean().default(true),
   /** timing at mark: the mark shown (course object id); '' = by itself, the mark the leader sails to */
   marksMark: z.string().max(80).default(''),
   /** the two boats of the head to head, by place in the race (1 = leader) */
@@ -308,7 +311,7 @@ export class TrackingEngine {
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => rowGradientPath(this.ctx, kind, code), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => ((kind === 'small' || kind === 'wide' ? c.gradSmall : c.gradLarge) ? rowGradientPath(this.ctx, kind, code) : ''), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
     this.memo = { key, v };
     return v;
   }
