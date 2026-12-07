@@ -21,12 +21,12 @@ export interface GraphicField {
 export interface GraphicPreset { id: string; name: string; data: Record<string, string> }
 export interface GraphicKind { kind: string; label: string; sheet: string; description: string; fields: GraphicField[]; defaults: { name: string; data: Record<string, string> }[]; presets?: GraphicPreset[] }
 
-/** The Race officials panel: its roles, each with the names under it (NAME 1–11 in order), as in the officials list. */
+/** The Race officials panel: its roles, each with the names under it (NAME 1–12 in order), as in the officials list. */
 export const OFFICIAL_ROLES: { role: string; names: { i: number; name: string }[] }[] = (() => {
   const list: [string, string[]][] = [
     ['REGATTA DIRECTOR', ['Paul Hutton-Ashkenny (GBR)']], ['PRINCIPAL RACE OFFICER', ['Ricardo Navarro (BRA)']],
     ['RACE OFFICERS', ['Walter Boddener (BRA)', 'Alejandro Martin (ESP)']], ['TECHNICAL COMMITTEE', ['Simon Bovay (SUI)', 'Oscar Alonso Rodriguez (ESP)']],
-    ['CHIEF UMPIRE', ['Gonzalo Heredia (ARG)']], ['INTERNATIONAL JURY', ['Ilha Nelson (BRA)']],
+    ['CHIEF UMPIRE', ['Gonzalo Heredia (ARG)']], ['INTERNATIONAL JURY', ['Ilha Nelson (BRA)', '']],
     ['JURY CHAIRMAN (REMOTE)', ['Andrus Poksi (EST)']], ['JURY (REMOTE)', ['Neven Baren (CRO)', 'Johanna Poksi (EST)']],
   ];
   let n = 0;
@@ -96,7 +96,7 @@ export const GRAPHIC_KINDS: GraphicKind[] = [
   },
   {
     kind: 'officials', label: 'Race officials', sheet: 'Race officials',
-    description: 'The officials panel (Race_officials_PanAm.gtzip): a title, 8 roles and 11 names, each name under its role as the panel shows it. An empty line stays empty.',
+    description: 'The officials panel (Race_officials_PanAm.gtzip): a title, 8 roles and 12 names, each name under its role as the panel shows it. An empty line stays empty.',
     fields: [
       { key: 'title', label: 'Title', default: 'RACE OFFICIALS', wide: true },
       ...OFFICIAL_ROLES.flatMap((r, i) => [
@@ -291,8 +291,22 @@ export function ensurePresets(db: DB, eventId: string) {
     sortAnnouncements(db, eventId);
     setSetting(db, flags2, '1');
   }
-  // Race officials: the panel's fields (title, roles, names), filled from the officials list once where empty
+  // Race officials: a second name under INTERNATIONAL JURY (NAME 9), so the names after it move one down, once
   const off = `graphicSets.officials2.${eventId}`;
+  const off3 = `graphicSets.officials3.${eventId}`;
+  if (!getSetting(db, off3)) {
+    if (getSetting(db, off)) {
+      const upd = db.prepare('UPDATE graphic_sets SET data = ? WHERE id = ?');
+      for (const o of listGraphicSets(db, eventId, 'officials')) {
+        const d = { ...o.data };
+        for (let i = 11; i >= 9; i--) d[`name_${i + 1}`] = d[`name_${i}`] ?? '';
+        d.name_9 = '';
+        upd.run(JSON.stringify(d), o.id);
+      }
+    }
+    setSetting(db, off3, '1');
+  }
+  // Race officials: the panel's fields (title, roles, names), filled from the officials list once where empty
   if (!getSetting(db, off)) {
     const k = GRAPHIC_KINDS.find((x) => x.kind === 'officials')!;
     const upd = db.prepare('UPDATE graphic_sets SET data = ? WHERE id = ?');

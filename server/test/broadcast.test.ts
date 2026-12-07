@@ -59,6 +59,24 @@ describe('general graphics versions', () => {
     expect(ann.filter((a) => !gs.isOften(a)).length).toBeLessThanOrEqual(24); // one BUGS RARE page
   });
 
+  it('adds a second name under INTERNATIONAL JURY and moves the later names one down, once', async () => {
+    const { db, eventId } = setup();
+    const { setSetting } = await import('../src/db/db.js');
+    gs.seedGraphicSets(db, eventId);
+    const o = gs.listGraphicSets(db, eventId, 'officials')[0];
+    // a fresh event: NAME 9 empty, the remote jury from NAME 10
+    expect([o.data.name_8, o.data.name_9, o.data.name_10, o.data.name_12]).toEqual(['Ilha Nelson (BRA)', '', 'Andrus Poksi (EST)', 'Johanna Poksi (EST)']);
+    // as an earlier version left it: NAME 9 to 11 the remote jury
+    const old = { ...o.data, name_9: 'Chair X', name_10: 'Jury Y', name_11: 'Jury Z' };
+    delete (old as Record<string, string>).name_12;
+    db.prepare('UPDATE graphic_sets SET data = ? WHERE id = ?').run(JSON.stringify(old), o.id);
+    setSetting(db, `graphicSets.officials3.${eventId}`, '');
+    gs.seedGraphicSets(db, eventId);
+    gs.seedGraphicSets(db, eventId);
+    const d = gs.listGraphicSets(db, eventId, 'officials')[0].data;
+    expect([d.name_8, d.name_9, d.name_10, d.name_11, d.name_12]).toEqual(['Ilha Nelson (BRA)', '', 'Chair X', 'Jury Y', 'Jury Z']);
+  });
+
   it('gives an event made before the combinations of flags those, once, and sorts its list again', async () => {
     const { db, eventId } = setup();
     const { getSetting, setSetting } = await import('../src/db/db.js');
