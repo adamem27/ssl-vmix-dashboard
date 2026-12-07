@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
 import { PNG } from 'pngjs';
 import { drawSponsorBar, sponsorSlots, SPONSOR_BARS } from '../src/services/tracking/sponsors.js';
 import { normalizeLogo } from '../src/services/logo.js';
@@ -66,17 +68,45 @@ describe('sponsor logos in the TRACKING GFX tab', () => {
   });
 });
 
-describe('row gradients of the large boards', () => {
-  it('draws the team gradient the size of the row, with the chart\'s gap for the F pill', async () => {
+describe('row gradients of the boards', () => {
+  it('draws the element the size of the row, with the chart\'s gap for the F pill', async () => {
     const { drawRowGradient, ROW_BARS, ROW_H } = await import('../src/services/tracking/rowGradients.js');
     const g = { angle: 0, stops: [{ pos: 0, color: '#ff0000', opacity: 100 }, { pos: 100, color: '#0000ff', opacity: 100 }] };
     const im = PNG.sync.read(drawRowGradient('chart', g));
-    expect([im.width, im.height]).toEqual([Math.round(ROW_BARS.chart.w * 2), ROW_H * 2]);
-    const at = (xPt: number) => im.data[(10 * im.width + Math.round((xPt - ROW_BARS.chart.x) * 2)) * 4 + 3];
+    expect([im.width, im.height]).toEqual([Math.round(ROW_BARS.chart.w), ROW_H]);
+    const at = (xPt: number) => im.data[(10 * im.width + Math.round(xPt - ROW_BARS.chart.x)) * 4 + 3];
     expect(at(1449)).toBe(0);   // the F pill shows through
     expect(at(800)).toBe(255);
     const left = im.data[(10 * im.width + 2) * 4], right = im.data[(10 * im.width + im.width - 3) * 4];
     expect(left).toBeGreaterThan(200); expect(right).toBeLessThan(40);   // red on the left, blue on the right
+  });
+
+  it('the rows are the PNG generator\'s elements: its own Bar small file on the small boards, Bar long drawn to the chart\'s row', async () => {
+    const { rowGradientPath } = await import('../src/services/tracking/rowGradients.js');
+    const { GeneratorExporter, seedGenerator, setNeutral, listTemplates, updateTemplate } = await import('../src/services/generator/generator.js');
+    const { createTeam } = await import('../src/services/teams.js');
+    const { setGradientsFromColors } = await import('../src/services/generator/generator.js');
+    const { db, ctx } = setup();
+    const team = createTeam(db, { name: 'Poland', code: 'POL' });
+    seedGenerator(db);   // the starter elements (Bar small 289 × 40, Bar long 1130 × 75…)
+    setNeutral(db, { enabled: false });
+    setGradientsFromColors(db, team, ['#ff0000', '#ffffff']);
+    new GeneratorExporter(ctx).flush();
+    const own = path.join(ctx.assetsDir, 'PNG generator', 'POL', 'POL_bar_small.png');
+    expect(fs.existsSync(own)).toBe(true);
+    expect(rowGradientPath(ctx, 'small', 'POL')).toBe(own);
+    // a board whose rows are another size: the element drawn to it (waves and all), not stretched
+    const chart = rowGradientPath(ctx, 'chart', 'POL');
+    expect(chart).toContain(path.join('Tracking', 'rows'));
+    const im = PNG.sync.read(fs.readFileSync(chart));
+    expect([im.width, im.height]).toEqual([1130, 75]);
+    // the element changed in the generator and not yet written: drawn from its new settings until the generator catches up
+    const bar = listTemplates(db).find((t) => t.fileName === 'bar_small')!;
+    updateTemplate(db, bar.id, { radius: 8 });
+    const drawn = rowGradientPath(ctx, 'small', 'POL');
+    expect(drawn).not.toBe(own);
+    expect(PNG.sync.read(fs.readFileSync(drawn)).data[3]).toBe(0);   // the new rounded corner
+    expect(rowGradientPath(ctx, 'small', '')).toBe('');
   });
 });
 

@@ -186,6 +186,35 @@ describe('TRACKING GFX engine', () => {
     expect(out).toBeLessThan(write);
     expect(write).toBeLessThan(inn);
   });
+  it('places change on a leaderboard with swap copies: only the rows that changed move, the new boat from the side it came from', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const row = (k: number, code: string) => ['', 'X', 'U', 'D'].map((p) => `<text name="${p}CODE ${k}.Text">${p ? '' : code}</text><image name="${p}FLAG ${k}.Source">${p ? '' : `${code}.png`}</image>`).join('');
+    const xml = `<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip">${row(1, 'BRN')}${row(2, 'IND')}${row(3, 'KAZ')}<text name="SWAP3.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>`;
+    const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    show.swapLoadMs = 5; show.swapDoneMs = 40;
+    const now = new Map([['CODE 1.Text', 'BRN'], ['FLAG 1.Source', 'BRN.png'], ['CODE 2.Text', 'KAZ'], ['FLAG 2.Source', 'KAZ.png'], ['CODE 3.Text', 'IND'], ['FLAG 3.Source', 'IND.png']]);
+    show.trackingFields = () => now;
+    // KAZ (3rd) passes IND: rows 2 and 3 change, KAZ came up into 2
+    expect(await show.trackingSwap([2, 3], now, 'trk_leader', [2])).toBe(true);
+    // the 1 s sync meanwhile leaves rows 2–3 alone
+    await show.pushTracking('trk_leader', now);
+    await show.swapRun;
+    const at = (part: string) => calls.findIndex((c) => (part.endsWith('Value=') ? c.endsWith(part) : c.includes(part)));
+    const page = at('TitleBeginAnimation&Input=k1&Value=Page3');
+    expect(at('SelectedName=XCODE 2.Text&Value=IND')).toBeLessThan(page);   // the row as it was, into its OLD copy first
+    expect(at('SelectedName=XCODE 3.Text&Value=KAZ')).toBeLessThan(page);
+    expect(page).toBeLessThan(at('SelectedName=UCODE 2.Text&Value=KAZ'));  // KAZ came from below: UP
+    expect(page).toBeLessThan(at('SelectedName=DCODE 3.Text&Value=IND'));  // IND from above: DOWN
+    expect(at('SelectedName=CODE 2.Text&Value=')).toBeGreaterThan(page);   // the row under OLD blanked
+    // after the page: the rows themselves, then the copies blanked
+    const rowBack = at('SelectedName=CODE 2.Text&Value=KAZ');
+    expect(rowBack).toBeGreaterThan(at('SelectedName=UCODE 2.Text&Value=KAZ'));
+    expect(at('SelectedName=UCODE 2.Text&Value=')).toBeGreaterThan(rowBack);
+    expect(calls.some((c) => /SelectedName=[XUD]?CODE 1\.Text/.test(c))).toBe(false);   // row 1 never moved
+    expect(calls.some((c) => c.includes('SelectedName=DCODE 2.Text&Value=K'))).toBe(false);
+  });
   it('a title with the old one-page swaps (SWAP only) gets the rows written straight, no storyboard', async () => {
     const s = stage();
     const xml = '<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip"><text index="0" name="CODE 1.Text"></text><text index="2" name="SWAP.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>';

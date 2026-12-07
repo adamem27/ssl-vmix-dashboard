@@ -64,6 +64,7 @@ describe('the board on air', () => {
     u = sm.update(AB(640, 655), 8000, 'r');
     expect(u.rows.map((r) => r.actorId)).toEqual(['B', 'A']);
     expect(u.moved).toEqual([1, 2]);
+    expect(u.rose).toEqual([1]);   // B came up into 1 (the board brings it in from below), A went down into 2
   });
   it('shows a finish at once', () => {
     const sm = new BoardSmoother();

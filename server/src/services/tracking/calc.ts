@@ -175,14 +175,15 @@ export class BoardSmoother {
   private key = '';
   constructor(public refreshMs = 2000, public settleMs = 2000) {}
 
-  /** rows to show; `moved` = the places (1…) whose boat changed with this update (empty = none) */
-  update(raw: BoardRow[], now: number, key: string): { rows: BoardRow[]; moved: number[] } {
+  /** rows to show; `moved` = the places (1…) whose boat changed with this update (empty = none), `rose` = those of
+   * them whose new boat came up from a place lower down (it gained places; the others' new boat lost places) */
+  update(raw: BoardRow[], now: number, key: string): { rows: BoardRow[]; moved: number[]; rose: number[] } {
     const order = (rows: BoardRow[]) => rows.map((r) => r.actorId).join(',');
     if (key !== this.key || !this.shown || now < this.at) {
       this.key = key; this.shown = raw; this.at = now; this.pending = null;
-      return { rows: raw, moved: [] };
+      return { rows: raw, moved: [], rose: [] };
     }
-    if (now - this.at < this.refreshMs) return { rows: this.shown, moved: [] };
+    if (now - this.at < this.refreshMs) return { rows: this.shown, moved: [], rose: [] };
     this.at = now;
     const prev = this.shown;
     const rawOrder = order(raw);
@@ -198,7 +199,8 @@ export class BoardSmoother {
       this.pending = null;
       this.shown = raw;
       const moved = sameBoats ? raw.map((r, i) => (prev[i]?.actorId !== r.actorId ? i + 1 : 0)).filter(Boolean) : [];
-      return { rows: raw, moved };
+      const rose = moved.filter((k) => prev.findIndex((p) => p.actorId === raw[k - 1].actorId) > k - 1);
+      return { rows: raw, moved, rose };
     }
     // places as shown before, distances of now; a boat that is ahead of the one shown above it shows no gap
     const byId = new Map(raw.map((r) => [r.actorId, r]));
@@ -206,7 +208,7 @@ export class BoardSmoother {
     const lead = rows.find((r) => !r.finished);
     if (lead) for (const r of rows) if (!r.finished) r.gapMeters = Math.max(0, lead.distance - r.distance);
     this.shown = rows;
-    return { rows, moved: [] };
+    return { rows, moved: [], rose: [] };
   }
 }
 
