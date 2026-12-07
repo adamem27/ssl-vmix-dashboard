@@ -138,4 +138,16 @@ describe('TRACKING GFX engine', () => {
     expect(await show.trackingSwap([1, 2, 3], new Map())).toBe(true);
     expect(calls.some((c) => c.includes('Value=Page6'))).toBe(true);
   });
+  it('a boat rounds with the split times board on air: it grows a row (Page n), then the row and its pieces are written', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const xml = '<vmix><inputs><input key="m1" number="6" type="GT" title="ssl_trk_marks.gtzip"><text index="0" name="CODE 1.Text"></text><text index="1" name="CODE 2.Text"></text><text index="2" name="GROWS.Text"></text><image index="3" name="SB 2.Source"></image><image index="4" name="CAP 2.Source"></image><image index="5" name="CAP 1.Source"></image></input></inputs><overlays><overlay number="7">6</overlay></overlays></vmix>';
+    const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    const f = new Map([['CODE 1.Text', 'BRN'], ['CODE 2.Text', 'IND'], ['SB 2.Source', 'strip2'], ['CAP 2.Source', 'cap'], ['CAP 1.Source', '']]);
+    expect(await show.trackingGrow(2, f)).toBe(true);
+    const page = calls.findIndex((c) => c.includes('TitleBeginAnimation&Input=m1&Value=Page2'));
+    expect(page).toBeGreaterThanOrEqual(0);
+    expect(page).toBeLessThan(calls.findIndex((c) => c.includes('CODE 2.Text&Value=IND')));
+  });
 });

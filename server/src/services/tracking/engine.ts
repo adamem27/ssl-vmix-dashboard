@@ -19,9 +19,9 @@ import { syntheticRace, Scenario, SCENARIOS } from './synthetic.js';
 import { loadArchiveRace, listArchiveRaces } from './archive.js';
 import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet, FleetRef } from './mapping.js';
-import { FieldContext, fieldsFor, rawBoard, TeamInfo, TRACKING_GRAPHICS } from './fields.js';
+import { FieldContext, fieldsFor, GROW_ROWS, rawBoard, TeamInfo, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardRow, BoardSmoother } from './calc.js';
-import { positionChartPath, progressBarPath } from './images.js';
+import { marksPiecePath, positionChartPath, progressBarPath } from './images.js';
 
 export const trackingConfigSchema = z.object({
   /** off: nothing is polled and nothing is written to vMix */
@@ -51,6 +51,8 @@ export const trackingConfigSchema = z.object({
   overrides: z.record(z.string(), z.string()).default({}),
   /** group (fleet id) by hand; '' = found from the race's teams */
   fleetId: z.string().default(''),
+  /** the titles' fixed words changed in the tab (fields.ts TRACKING_TEXTS key → text); missing = the default */
+  texts: z.record(z.string(), z.string().max(80)).default({}),
 });
 export type TrackingConfig = z.infer<typeof trackingConfigSchema>;
 const CFG = 'tracking.config';
@@ -74,6 +76,8 @@ export interface TrackingShowPort {
   trackingFields?: (id: string) => Map<string, string> | null;
   /** a tracking title is on air in vMix now */
   trackingOnAir?: () => Promise<boolean>;
+  /** a boat rounded: the split times board on air grows to `rows` rows with its animation (false = push as usual) */
+  trackingGrow?: (rows: number, fields: Map<string, string>) => Promise<boolean>;
   /** places changed on the leaderboard: its rows swap on air with their animation (false = not on air, push as usual) */
   trackingSwap?: (moved: number[], fields: Map<string, string>) => Promise<boolean>;
 }
@@ -180,6 +184,18 @@ export class TrackingEngine {
   }
   stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
 
+  /** the split times board's rows last sent, for its mark (a new mark starts again without the animation) */
+  private marksShown = { mark: '', rows: 0 };
+  /** the row count the board grows to now, or 0 (no new row, another mark) */
+  private marksGrow(f: Map<string, string>) {
+    const mark = f.get('MARK.Text') ?? '';
+    let rows = 0;
+    while (rows < GROW_ROWS && f.get(`CODE ${rows + 1}.Text`)) rows++;
+    const was = this.marksShown;
+    this.marksShown = { mark, rows };
+    return mark && mark === was.mark && rows > was.rows ? rows : 0;
+  }
+
   private smoother = new BoardSmoother();
   /** the board as shown (BoardSmoother), worked out once per tick */
   private shownBoard: { rows: BoardRow[]; moved: number[] } = { rows: [], moved: [] };
@@ -207,6 +223,11 @@ export class TrackingEngine {
       try {
         // places changed: the leaderboard on air swaps the rows with its animation and writes them itself
         if (g.id === 'trk_leader' && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f)) continue;
+        // a boat rounded the mark: the split times board grows a row on air
+        if (g.id === 'trk_marks') {
+          const grow = this.marksGrow(f);
+          if (grow && this.show.trackingGrow && await this.show.trackingGrow(grow, f)) continue;
+        }
         sent += await this.show.pushTracking(g.id, f);
       } catch (e: any) {
         const msg = String(e?.message ?? e);
@@ -258,7 +279,7 @@ export class TrackingEngine {
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), eventTitle: activeEvent(this.ctx.db).name, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
     this.memo = { key, v };
     return v;
   }
@@ -274,6 +295,7 @@ export class TrackingEngine {
       source: s.source, replay: this.replayInfo, clock: this.clock?.state() ?? null,
       now: s.now, clockOffsetS: Math.round(this.feed.clockOffset / 1000), phase: s.phase, race: s.race, races: s.races, dataAgeS: s.dataAgeS, lastError: s.lastError, requests: s.requests,
       group: ctx.groupLabel, mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
+      texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt, label })),
       graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),
       push: this.lastPush,
       // for the TRACKING GFX tab: the groups of the stage and the teams (mapping by hand)
