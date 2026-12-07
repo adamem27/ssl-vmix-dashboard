@@ -26,11 +26,8 @@ function Say($msg) { Write-Host ("{0}  {1}" -f (Get-Date -Format 'HH:mm:ss'), $m
 
 $config = @{}
 if (Test-Path $ConfigFile) { (Get-Content $ConfigFile -Raw | ConvertFrom-Json).psobject.Properties | ForEach-Object { $config[$_.Name] = $_.Value } }
-if (-not $config.token) {
-  Write-Host 'Paste the update key (GitHub token) and press Enter. Leave empty to skip updates.'
-  $config.token = (Read-Host 'Update key').Trim()
-  $config | ConvertTo-Json | Set-Content $ConfigFile -Encoding UTF8
-}
+# The repository is public: updates need no key. An old "update key" (GitHub token) in config.json is still sent
+# first; when GitHub refuses it (expired: 401), the check goes on without it.
 if ($null -eq $config.server) {
   Write-Host ''
   Write-Host 'Where is the database?'
@@ -42,13 +39,25 @@ if ($null -eq $config.server) {
 }
 
 function Update-App {
-  if (-not $config.token) { return }
-  $h = @{ Authorization = "Bearer $($config.token)"; 'User-Agent' = 'ssl-dashboard-launcher'; Accept = 'application/vnd.github+json' }
+  $h = @{ 'User-Agent' = 'ssl-dashboard-launcher'; Accept = 'application/vnd.github+json' }
+  if ($config.token) { $h.Authorization = "Bearer $($config.token)" }
+  $uri = "https://api.github.com/repos/$Repo/releases/tags/$Tag"
   try {
-    $rel = Invoke-RestMethod -Headers $h -Uri "https://api.github.com/repos/$Repo/releases/tags/$Tag" -TimeoutSec 15
+    $rel = Invoke-RestMethod -Headers $h -Uri $uri -TimeoutSec 15
   } catch {
-    Say "Update check skipped ($($_.Exception.Message)). Starting the current version."
-    return
+    $first = $_.Exception.Message
+    if (-not $h.Authorization) { Say "Update check skipped ($first). Starting the current version."; return }
+    # an expired or revoked key: the public release without it
+    $h.Remove('Authorization')
+    try {
+      $rel = Invoke-RestMethod -Headers $h -Uri $uri -TimeoutSec 15
+      Say 'The saved update key is no longer valid (not needed any more): checking without it.'
+      $config.token = ''
+      $config | ConvertTo-Json | Set-Content $ConfigFile -Encoding UTF8
+    } catch {
+      Say "Update check skipped ($($_.Exception.Message)). Starting the current version."
+      return
+    }
   }
   $a = $rel.assets | Where-Object { $_.name -eq $Asset } | Select-Object -First 1
   if (-not $a) { Say 'No build published yet.'; return }
