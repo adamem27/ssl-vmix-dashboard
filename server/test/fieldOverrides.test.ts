@@ -128,6 +128,26 @@ describe('graphics editor overrides', () => {
     await a.close();
   });
 
+  it('API: picks the overlay a graphic comes in on, and back to its default', async () => {
+    const s = race();
+    const v = fakeVmix(TITLES);
+    const show = new Show(s.ctx, new LowerThirds(s.ctx, v.fetcher), v.fetcher);
+    const a = await buildApp({ db: s.db, assetsDir: s.ctx.assetsDir, sync: s.sync, show });
+    const course = async () => (await a.inject({ method: 'GET', url: '/api/vmix/editor' })).json().inputs.find((i: any) => i.title === 'ssl_course');
+    expect((await course()).overlay).toEqual({ value: 1, default: 1, max: 8, setIn: '' });
+    const r = await a.inject({ method: 'PUT', url: '/api/vmix/editor/overlay', payload: { graphic: 'course', overlay: 5 } });
+    expect(r.json()).toMatchObject({ ok: true, overlay: 5 });
+    expect((await course()).overlay).toMatchObject({ value: 5, default: 1 });
+    // Show control brings it in on that overlay
+    await show.run('show:course');
+    expect(v.calls.some((c) => c.startsWith('?Function=OverlayInput5In'))).toBe(true);
+    // the tracking titles keep their overlays from TRACKING GFX
+    expect((await a.inject({ method: 'PUT', url: '/api/vmix/editor/overlay', payload: { graphic: 'trk_clock', overlay: 3 } })).statusCode).toBe(400);
+    await a.inject({ method: 'PUT', url: '/api/vmix/editor/overlay', payload: { graphic: 'course', overlay: null } });
+    expect((await course()).overlay.value).toBe(1);
+    await a.close();
+  });
+
   it('an input whose last edit is cleared leaves the list; the Pan-Am results inputs go once', async () => {
     const { openDb } = await import('../src/db/db.js');
     const { setOverride, getOverrides, dropRetiredInputsOnStart } = await import('../src/services/fieldOverrides.js');

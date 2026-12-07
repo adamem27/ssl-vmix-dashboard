@@ -5,7 +5,8 @@ import { Badge, Button, cx, ErrorBox, Loading, useConfirm, useToast } from '../c
 import { SaveInput } from '../components/fields';
 
 interface EditorField { name: string; image: boolean; current: string; override: string | null; preview: string }
-interface EditorInput { title: string; number: string; inVmix: boolean; graphic: { id: string; label: string } | null; edited: number; fields: EditorField[] }
+interface EditorOverlay { value: number; default: number; max: number; setIn: string }
+interface EditorInput { title: string; number: string; inVmix: boolean; graphic: { id: string; label: string } | null; overlay?: EditorOverlay | null; edited: number; fields: EditorField[] }
 interface EditorView { inputs: EditorInput[]; error: string }
 interface PickImage { value: string; label: string; group: string }
 
@@ -80,7 +81,8 @@ function InputRow({ input, open, onToggle }: { input: EditorInput; open: boolean
         {!input.inVmix && <Badge tone="warn" title="vMix has not loaded this input now; its edits are kept">Not in vMix</Badge>}
         <span className="text-xs text-ink-500">{input.fields.length} field{input.fields.length === 1 ? '' : 's'}</span>
         {input.edited > 0 && <Badge tone="info">{input.edited} edited</Badge>}
-        <span className="ml-auto flex gap-1">
+        <span className="ml-auto flex items-center gap-1">
+          {input.graphic && input.overlay && <OverlayPick graphic={input.graphic} overlay={input.overlay} />}
           {input.edited > 0 && <Button size="sm" variant="ghost" onClick={resetAll} title={input.inVmix ? undefined : 'Its edits go and it leaves this list'}>{input.inVmix ? 'Reset all' : 'Remove'}</Button>}
           <Button size="sm" variant={open ? 'primary' : 'secondary'} onClick={onToggle} aria-expanded={open}>{open ? 'Close' : 'Edit'}</Button>
         </span>
@@ -88,6 +90,39 @@ function InputRow({ input, open, onToggle }: { input: EditorInput; open: boolean
       {open && <FieldList input={input} />}
       {dialog}
     </li>
+  );
+}
+
+/**
+ * The overlay channel the graphic comes in on (Show control, Stream Deck), as the TRACKING GFX overlay buttons. It
+ * belongs to the graphic, so every title of it (each group's results, each crew's line-up) takes it.
+ */
+function OverlayPick({ graphic, overlay }: { graphic: { id: string; label: string }; overlay: EditorOverlay }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const set = async (n: number | null) => {
+    try {
+      await api.put('/api/vmix/editor/overlay', { graphic: graphic.id, overlay: n });
+      await qc.invalidateQueries({ queryKey: ['vmix-editor'] });
+      toast.ok(`${graphic.label}: overlay ${n ?? overlay.default}`);
+    } catch (e) { toast.error(e); }
+  };
+  if (overlay.setIn) return <span className="mr-1 text-xs text-ink-500" title={`Set in ${overlay.setIn}`}>Overlay {overlay.value} · in {overlay.setIn}</span>;
+  return (
+    <span className="mr-2 flex items-center gap-1">
+      <span className="text-[11px] font-bold uppercase tracking-wide text-ink-500">Overlay</span>
+      <span className="flex gap-0.5" role="radiogroup" aria-label={`${graphic.label} overlay`}>
+        {Array.from({ length: overlay.max }, (_, i) => i + 1).map((n) => (
+          <button key={n} role="radio" aria-checked={overlay.value === n} onClick={() => { if (n !== overlay.value) void set(n); }}
+            title={`${graphic.label} on overlay ${n}${n === overlay.default ? ' (default)' : ''}`}
+            className={cx('w-6 rounded border py-0.5 text-xs font-bold tabular-nums transition',
+              overlay.value === n ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500 hover:text-ink-100',
+              n === overlay.default && overlay.value !== n && 'underline')}>
+            {n}
+          </button>
+        ))}
+      </span>
+    </span>
   );
 }
 

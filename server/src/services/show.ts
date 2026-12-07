@@ -116,6 +116,8 @@ const REMOVED_ACTIONS = new Set(['show:lcrinfo', 'panic']);
 export const showConfigSchema = z.object({
   /** input names per graphic id (comma separated alternatives), overriding the defaults */
   inputs: z.record(z.string(), z.string()).default({}),
+  /** the overlay channel per graphic id, set in the Graphics editor (the tracking titles keep TRACKING GFX's) */
+  overlays: z.record(z.string(), z.number().int().min(1).max(8)).default({}),
   /** the fleet (group) racing now: its teams are teams 1–4 on the keys, in fleet order */
   fleetId: z.string().default(''),
   /** the race of that group whose times at the marks the Race results board shows */
@@ -564,14 +566,15 @@ export class Show {
   }
 
   // ---------- data the keys need ----------
-  graphics(): Graphic[] {
-    const cfg = this.config, over = cfg.inputs;
+  graphics(own = true): Graphic[] {
+    const cfg = this.config, over = cfg.inputs, mine = own ? cfg.overlays ?? {} : {};
     // TICKER ON / OFF and the ticker keys put the bottom ticker on channel 1 (the break scene's channels 3 and 4 are
     // cut to the room beside the L-bar, so they serve only with the L-bar); the top ticker on its channel from Show control
     const overlay: Record<string, number> = { tickertop: cfg.tickerTopLayer };
     return DEFAULT_GRAPHICS.map((g) => {
       const x = over[g.id]?.trim() ? { ...g, inputs: over[g.id].split(',').map((s) => s.trim()).filter(Boolean) } : g;
       if (g.id.startsWith('trk_')) return { ...x, overlay: g.id === 'trk_clock' ? this.trackingClockLayer : g.id === 'trk_h2h' ? this.trackingH2hLayer : this.trackingLayer };
+      if (mine[g.id]) return { ...x, overlay: mine[g.id] };
       return overlay[g.id] ? { ...x, overlay: overlay[g.id] } : x;
     });
   }
