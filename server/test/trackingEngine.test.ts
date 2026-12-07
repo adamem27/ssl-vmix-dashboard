@@ -25,7 +25,7 @@ describe('TRACKING GFX engine', () => {
     const engine = new TrackingEngine(s.ctx, port);
     engine.replay({ kind: 'synthetic', startInS: 90 });
     await engine.tick();
-    expect([...pushed.keys()]).toEqual(['trk_countdown', 'trk_clock', 'trk_leader', 'trk_points', 'trk_projected', 'trk_progress', 'trk_h2h', 'trk_stats', 'trk_chart', 'trk_finish', 'trk_marks', 'trk_results']);
+    expect([...pushed.keys()]).toEqual(['trk_countdown', 'trk_clock', 'trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_progress', 'trk_h2h', 'trk_stats', 'trk_chart', 'trk_finish', 'trk_marks', 'trk_results']);
     const cd = pushed.get('trk_countdown')!;
     expect(cd.get('COUNTDOWN.Text')).toMatch(/^-01:(29|30)$/);
     const ck = pushed.get('trk_clock')!;
@@ -124,6 +124,52 @@ describe('TRACKING GFX engine', () => {
     expect(calls.some((c) => c.includes('OverlayInput7'))).toBe(false); // the board stayed on air
     expect(await show.run('show:trk_points')).toMatchObject({ out: 'trk_points' });
     expect(calls.some((c) => c.includes('TitleBeginAnimation&Input=k1&Value=Page2'))).toBe(true);
+  });
+  it('NAMES ⇄ METRES: the names board comes in with full names, rolls them up into codes + distances (Page1) and back (Page2)', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    let onAir = false;
+    // a vMix that remembers what was written (the dashboard writes only what differs from what vMix holds)
+    const held: Record<string, string> = {};
+    const names = ['TEAM 1.Text', 'CODE 1.Text', 'GAPN 1.Text', 'GAPW 1.Text'];
+    const xml = () => `<vmix><inputs><input key="n1" number="6" type="GT" title="ssl_trk_leader_names.gtzip">${names.map((n, i) => `<text index="${i}" name="${n}">${held[n] ?? ''}</text>`).join('')}</input></inputs><overlays><overlay number="7">${onAir ? 6 : ''}</overlay></overlays></vmix>`;
+    const fetcher = async (url: string) => {
+      const u = decodeURIComponent(url);
+      calls.push(u);
+      if (url.includes('OverlayInput7In')) onAir = true;
+      const m = u.match(/Function=SetText&Input=[^&]+&SelectedName=([^&]+)&Value=(.*)$/);
+      if (m) held[m[1]] = m[2];
+      return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml()) };
+    };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    show.flipMs = 60;
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId });
+    const engine = new TrackingEngine(s.ctx, show);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    engine.control({ fromStartS: 300 });
+    await engine.feed.tick();
+    const f = engine.fields('trk_names')!;
+    expect(f.get('TEAM 1.Text')).toMatch(/^[A-Z ]{3,}$/);
+    const last = (name: string) => calls.filter((c) => c.includes(`SelectedName=${name}&`)).map((c) => c.split('Value=')[1]).at(-1) ?? '';
+    // in: the names, no codes or distances
+    await show.run('trknames:flip');
+    expect(calls.some((c) => c.includes('OverlayInput7'))).toBe(true);
+    expect(last('TEAM 1.Text')).toBe(f.get('TEAM 1.Text'));
+    expect(last('CODE 1.Text')).toBe('');
+    // flip: Page1, then the codes + distances, the names blanked once it is over
+    calls.length = 0;
+    expect(await show.run('trknames:flip')).toMatchObject({ names: 'codes' });
+    expect(calls.findIndex((c) => c.includes('Value=Page1'))).toBeLessThan(calls.findIndex((c) => c.includes('SelectedName=CODE 1.Text')));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(last('CODE 1.Text')).toBe(f.get('CODE 1.Text'));
+    expect(last('TEAM 1.Text')).toBe('');
+    // and back
+    calls.length = 0;
+    expect(await show.run('trknames:flip')).toMatchObject({ names: 'names' });
+    expect(calls.some((c) => c.includes('Value=Page2'))).toBe(true);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(last('TEAM 1.Text')).toBe(f.get('TEAM 1.Text'));
+    expect(last('CODE 1.Text')).toBe('');
   });
   it('an overtake on the leaderboard on air: the rows swap with the pair\'s storyboard, the new boats written while the old are out', async () => {
     const s = stage();

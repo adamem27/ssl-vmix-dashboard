@@ -83,7 +83,7 @@ export interface TrackingShowPort {
   /** a boat rounded: the split times board on air grows to `rows` rows with its animation (false = push as usual) */
   trackingGrow?: (rows: number, fields: Map<string, string>) => Promise<boolean>;
   /** places changed on the leaderboard: its rows swap on air with their animation (false = not on air, push as usual) */
-  trackingSwap?: (moved: number[], fields: Map<string, string>) => Promise<boolean>;
+  trackingSwap?: (moved: number[], fields: Map<string, string>, id?: 'trk_leader' | 'trk_names') => Promise<boolean>;
 }
 
 export type ReplayRequest =
@@ -226,7 +226,7 @@ export class TrackingEngine {
       if (!push || vmixDown) continue; // preview only, or vMix away: the preview still updates, nothing is sent until it answers again
       try {
         // places changed: the leaderboard on air swaps the rows with its animation and writes them itself
-        if (g.id === 'trk_leader' && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f)) continue;
+        if ((g.id === 'trk_leader' || g.id === 'trk_names') && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f, g.id)) continue;
         // a boat rounded the mark: the split times board grows a row on air
         if (g.id === 'trk_marks') {
           const grow = this.marksGrow(f);
