@@ -171,23 +171,32 @@ describe('TRACKING GFX engine', () => {
     expect(last('TEAM 1.Text')).toBe(f.get('TEAM 1.Text'));
     expect(last('CODE 1.Text')).toBe('');
   });
-  it('an overtake on the leaderboard on air: the rows swap with the pair\'s storyboard, the new boats written while the old are out', async () => {
+  it('an overtake on the leaderboard on air: the rows turn out, get the new boats and turn in again (two storyboards)', async () => {
     const s = stage();
     const calls: string[] = [];
-    const xml = '<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip"><text index="0" name="CODE 1.Text"></text><text index="1" name="CODE 2.Text"></text><text index="2" name="SWAP.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>';
+    const xml = '<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip"><text index="0" name="CODE 1.Text"></text><text index="1" name="CODE 2.Text"></text><text index="2" name="SWAP2.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>';
     const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
     const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
     show.swapAtMs = 10;
     expect(await show.trackingSwap([2, 3], new Map([['CODE 2.Text', 'IND'], ['CODE 3.Text', 'BRN']]))).toBe(true);
-    expect(calls.some((c) => c.includes('TitleBeginAnimation&Input=k1&Value=Page4'))).toBe(true);
-    expect(calls.findIndex((c) => c.includes('Value=Page4'))).toBeLessThan(calls.findIndex((c) => c.includes('SelectedName=CODE 2.Text&Value=IND')));
-    expect(await show.trackingSwap([1, 2, 3], new Map())).toBe(true);
-    expect(calls.some((c) => c.includes('Value=Page6'))).toBe(true);
+    const out = calls.findIndex((c) => c.includes('TitleBeginAnimation&Input=k1&Value=Page3'));
+    const write = calls.findIndex((c) => c.includes('SelectedName=CODE 2.Text&Value=IND'));
+    const inn = calls.findIndex((c) => c.includes('TitleBeginAnimation&Input=k1&Value=Page4'));
+    expect(out).toBeGreaterThanOrEqual(0);
+    expect(out).toBeLessThan(write);
+    expect(write).toBeLessThan(inn);
+  });
+  it('a title with the old one-page swaps (SWAP only) gets the rows written straight, no storyboard', async () => {
+    const s = stage();
+    const xml = '<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip"><text index="0" name="CODE 1.Text"></text><text index="2" name="SWAP.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>';
+    const fetcher = async (url: string) => ({ ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) });
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    expect(await show.trackingSwap([1, 2], new Map())).toBe(false);
   });
   it('a boat rounds with the split times board on air: it grows a row (Page n), then the row and its pieces are written', async () => {
     const s = stage();
     const calls: string[] = [];
-    const xml = '<vmix><inputs><input key="m1" number="6" type="GT" title="ssl_trk_marks.gtzip"><text index="0" name="CODE 1.Text"></text><text index="1" name="CODE 2.Text"></text><text index="2" name="GROWS.Text"></text><image index="3" name="SB 2.Source"></image><image index="4" name="CAP 2.Source"></image><image index="5" name="CAP 1.Source"></image></input></inputs><overlays><overlay number="7">6</overlay></overlays></vmix>';
+    const xml = '<vmix><inputs><input key="m1" number="6" type="GT" title="ssl_trk_marks.gtzip"><text index="0" name="CODE 1.Text"></text><text index="1" name="CODE 2.Text"></text><text index="2" name="GROWS.Text"></text><image index="3" name="SB 2.Source"></image><image index="4" name="CAP 2.Source"></image><image index="5" name="CAP 1.Source">cap</image></input></inputs><overlays><overlay number="7">6</overlay></overlays></vmix>';
     const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
     const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
     const f = new Map([['CODE 1.Text', 'BRN'], ['CODE 2.Text', 'IND'], ['SB 2.Source', 'strip2'], ['CAP 2.Source', 'cap'], ['CAP 1.Source', '']]);
@@ -195,5 +204,8 @@ describe('TRACKING GFX engine', () => {
     const page = calls.findIndex((c) => c.includes('TitleBeginAnimation&Input=m1&Value=Page2'));
     expect(page).toBeGreaterThanOrEqual(0);
     expect(page).toBeLessThan(calls.findIndex((c) => c.includes('CODE 2.Text&Value=IND')));
+    // the pictures before the texts; the old bottom (CAP 1) only once the new strip has covered it
+    expect(calls.findIndex((c) => c.includes('SB 2.Source&Value=strip2'))).toBeLessThan(calls.findIndex((c) => c.includes('CODE 2.Text&Value=IND')));
+    expect(calls.some((c) => c.includes('CAP 1.Source'))).toBe(false);
   });
 });

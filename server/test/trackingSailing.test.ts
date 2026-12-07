@@ -238,3 +238,33 @@ describe('the boards before GeoRacing has boats', () => {
     expect(fieldsFor('trk_leader', snap, ctx)!.has('ROWBG 1.Source')).toBe(false);
   });
 });
+
+describe('timing at mark: which mark', () => {
+  const t0 = Date.parse('2026-12-07T18:00:00Z');
+  const ctx = { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' };
+  const obj = (id: string, name: string, role: string, order: number) => ({ id, name, order, type: '', role, lap: 1, elements: [] });
+  const course = { id: 'c', name: 'c', active: true, objects: [obj('s', 'START', 'start', 1), obj('m1', 'MARK 1', 'none', 2), obj('g2', 'GATE 2', 'none', 3), obj('f', 'FINISH', 'finish', 4)] };
+  const sp = (no: string, rank: number, at: number) => ({ name: no, startNumber: no, nationality: no === '1' ? 'FRA' : 'ITA', actorId: no, rank, gap: rank * 10, gapFormatted: '', time: new Date(at).toISOString() });
+  const ranks = parseRanks(JSON.stringify([
+    { id: '1', name: 'FRANCE', nationality: 'FRA', start_number: '1', rank: 1, distance: 3000, gap_last_data: '0', finish_time: '' },
+    { id: '2', name: 'ITALY', nationality: 'ITA', start_number: '2', rank: 2, distance: 2900, gap_last_data: '0', finish_time: '' },
+  ]));
+  const snap = (now: number, splits: any[]): any => ({ splits, race: { id: 'r', name: 'Race 1', startTime: new Date(t0).toISOString() }, live: null, ranks, actors: [], course, phase: 'racing', now, races: [],
+    history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: t0 } });
+  const start = { id: 's', name: 'START', role: 'start', lap: 0, splits: [sp('1', 1, t0), sp('2', 2, t0)] };
+  const m1 = (who: string[], at: number) => ({ id: 'm1', name: 'MARK 1', role: 'none', lap: 1, splits: who.map((w, i) => sp(w, i + 1, at + i * 10_000)) });
+  it('before the first mark: the board is on MARK 1, no rows yet', () => {
+    const f = marksFields(snap(t0 + 300_000, [start]), ctx);
+    expect([f.get('SPLIT.Text'), f.get('MARKNO.Text'), f.get('CODE 1.Text'), f.get('CAP 0.Source')]).toEqual(['SPLIT AT MARK 1', '1/3', '', 'cap']);
+  });
+  it('stays on the mark while the others round it, then moves to the next one', () => {
+    const at = t0 + 400_000;
+    expect(marksFields(snap(at + 30_000, [start, m1(['1'], at)]), ctx).get('MARK.Text')).toBe('MARK 1');
+    expect(marksFields(snap(at + 240_000, [start, m1(['1'], at)]), ctx).get('MARK.Text')).toBe('GATE 2');
+    expect(marksFields(snap(at + 30_000, [start, m1(['1', '2'], at)]), ctx).get('MARK.Text')).toBe('GATE 2');
+  });
+  it('shows any mark picked in the panel', () => {
+    const f = marksFields(snap(t0 + 900_000, [start, m1(['1', '2'], t0 + 400_000)]), { ...ctx, marksMark: 'm1' });
+    expect([f.get('SPLIT.Text'), f.get('MARKNO.Text'), f.get('CODE 2.Text')]).toEqual(['SPLIT AT MARK 1', '1/3', 'ITA']);
+  });
+});

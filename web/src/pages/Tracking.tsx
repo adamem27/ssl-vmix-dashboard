@@ -7,6 +7,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; texts: Record<string, string>; sponsors: string[];
+  marksMark: string;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -15,6 +16,7 @@ interface TrackingView {
   source: 'live' | 'synthetic' | 'archive' | 'recording'; replay: { kind: string; name: string } | null; clock: ClockState | null;
   now: number; clockOffsetS: number; phase: 'none' | 'before' | 'prestart' | 'racing' | 'finishing' | 'finished';
   race: GrRace | null; races: GrRace[]; dataAgeS: number | null; lastError: string; requests: number;
+  marks: { choices: { key: string; name: string; no: number }[]; shown: string; auto: string };
   group: string; mapped: { actorId: string; name: string; nationality: string; team: string }[];
   graphics: { id: string; input: string; label: string; fields: Record<string, string> }[];
   push: { at: number; sent: number; error: string };
@@ -93,7 +95,9 @@ export function TrackingPage() {
                 }} onFlip={g.id === 'trk_names' ? async () => {
                   // full names ⇄ codes + distances (comes in with the names when it is not on air)
                   try { await api.post(`/api/show/do?a=${encodeURIComponent('trknames:flip')}`); } catch (e) { toast.error(e); } finally { show.refetch(); }
-                } : undefined} />
+                } : undefined}>
+                  {g.id === 'trk_marks' && <MarkPick v={v} save={save} />}
+                </GraphicTile>
               ))}
             </div>
           </section>
@@ -316,7 +320,7 @@ function Stepper({ label, unit, value, min, max, step, presets, hint, onChange }
 }
 
 /** One graphic: name, on air or not, IN/OUT; the live field values folded away. */
-function GraphicTile({ g, show, onToggle, onFlip }: { g: TrackingView['graphics'][number]; show?: ShowGraphic; onToggle: () => void; onFlip?: () => void }) {
+function GraphicTile({ g, show, onToggle, onFlip, children }: { g: TrackingView['graphics'][number]; show?: ShowGraphic; onToggle: () => void; onFlip?: () => void; children?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const fields = Object.entries(g.fields);
   const missing = show && !show.input;
@@ -343,6 +347,7 @@ function GraphicTile({ g, show, onToggle, onFlip }: { g: TrackingView['graphics'
           {air ? 'OUT' : 'IN'}
         </button>
       </div>
+      {children}
       {open && (
         <div className="max-h-56 overflow-auto border-t border-ink-800 px-2.5 py-2 font-mono text-[11px] leading-5">
           {fields.length ? fields.map(([k, val]) => (
@@ -350,6 +355,26 @@ function GraphicTile({ g, show, onToggle, onFlip }: { g: TrackingView['graphics'
           )) : <div className="text-ink-500">No data yet.</div>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Timing at mark: which mark the board shows. AUTO = the mark the leader sails to (held while the boats round it). */
+function MarkPick({ v, save }: { v: TrackingView; save: Save }) {
+  const { choices, shown, auto } = v.marks;
+  const picked = choices.some((c) => c.key === v.config.marksMark) ? v.config.marksMark : '';
+  const name = (key: string) => choices.find((c) => c.key === key)?.name.toUpperCase() ?? '';
+  if (!choices.length) return <div className="border-t border-ink-800 px-2.5 py-2 text-[11px] text-ink-500">Marks: no course from GeoRacing yet.</div>;
+  return (
+    <div className="border-t border-ink-800 px-2.5 py-2">
+      <div className="mb-1.5 text-[11px] text-ink-400">
+        Split at: <b className="text-ink-100">{name(shown) || '—'}</b>
+        {!picked && shown !== auto && <span className="text-amber-400"> (held while on air; next: {name(auto)})</span>}
+      </div>
+      <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Timing at mark">
+        <Seg on={!picked} onClick={() => save({ marksMark: '' })}>AUTO{!picked ? '' : ` · ${name(auto)}`}</Seg>
+        {choices.map((c) => <Seg key={c.key} on={picked === c.key} onClick={() => save({ marksMark: c.key })}>{c.name.toUpperCase()}</Seg>)}
+      </div>
     </div>
   );
 }

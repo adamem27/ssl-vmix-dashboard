@@ -517,10 +517,11 @@ export class Show {
    * A title missing in vMix is no error (0 fields): not every show loads every tracking graphic.
    */
   /** Is any ssl_trk_* title on an overlay now? (then TRACKING GFX keeps it current even when its ON switch is off) */
-  async trackingOnAir() {
+  /** a tracking title (or the one with this id) is on air in vMix now */
+  async trackingOnAir(id?: string) {
     const { inputs, overlays } = await this.snapshot();
     const on = new Set(Object.values(overlays).filter(Boolean));
-    return this.graphics().some((g) => { if (!g.id.startsWith('trk_')) return false; const i = this.resolve(g, inputs); return !!i && on.has(i.number); });
+    return this.graphics().some((g) => { if (!g.id.startsWith('trk_') || (id && g.id !== id)) return false; const i = this.resolve(g, inputs); return !!i && on.has(i.number); });
   }
 
   async pushTracking(id: string, fields: Map<string, string>) {
@@ -1281,25 +1282,27 @@ export class Show {
     this.trkPoints.rollUntil = Date.now() + 200;
   }
 
-  /** when, after its swap storyboard starts, the leaderboard's rows get their new boats (the old ones are out) */
+  /** when, after its out storyboard starts, the leaderboard's rows get their new boats and turn in again */
   swapAtMs = 300;
   /**
-   * Places changed on the leaderboard on air: its rows swap with an animation instead of a cut. The title's
-   * Page3–Page5 swap rows 1–2, 2–3, 3–4 (the boat that moved up comes in from below, the other from above),
-   * Page6 turns every row; Page7–Page10 are the same with the points bar out. The new boats are written while
-   * the old ones are out. false: not on air, or an older title without the swaps (field SWAP): push as usual.
+   * Places changed on the leaderboard on air: its rows turn out and in again with the new boats instead of a cut.
+   * Page3 turns the rows out, Page4 in (Page5/Page6 on the distance board with its points bar out); the new boats
+   * are written while the rows are out. Two storyboards: vMix plays only one animation of a kind per object in one,
+   * so a row out and in again in the same page stayed hidden (7 Dec). false: not on air, or a title without these
+   * pages (field SWAP2): push as usual.
    */
   async trackingSwap(moved: number[], fields: Map<string, string>, id: 'trk_leader' | 'trk_names' = 'trk_leader') {
     const g = this.graphic(id);
     const snap = await this.snapshot();
     const input = this.resolve(g, snap.inputs);
     const rows = moved.filter((k) => k >= 1 && k <= 4);
-    if (!input || snap.overlays[g.overlay] !== input.number || !rows.length || !input.fields.some((f) => f.toLowerCase() === 'swap.text')) return false;
-    const pair = rows.length === 2 && rows[1] === rows[0] + 1 ? rows[0] : 0;
-    const page = (pair ? 2 + pair : 6) + (id === 'trk_leader' && this.trkPoints.shown ? 4 : 0);
-    await this.vmix(`?Function=TitleBeginAnimation&Input=${encodeURIComponent(input.key || input.number)}&Value=Page${page}`);
+    if (!input || snap.overlays[g.overlay] !== input.number || !rows.length || !input.fields.some((f) => f.toLowerCase() === 'swap2.text')) return false;
+    const out = id === 'trk_leader' && this.trkPoints.shown ? 5 : 3;
+    const at = encodeURIComponent(input.key || input.number);
+    await this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=Page${out}`);
     await this.wait(this.swapAtMs);
     await this.pushTracking(id, fields);
+    await this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=Page${out + 1}`);
     return true;
   }
 
@@ -1314,9 +1317,17 @@ export class Show {
     const input = this.resolve(g, snap.inputs);
     if (!input || snap.overlays[g.overlay] !== input.number || rows < 1 || rows > 4 || !input.fields.some((f) => f.toLowerCase() === 'grows.text')) return false;
     await this.vmix(`?Function=TitleBeginAnimation&Input=${encodeURIComponent(input.key || input.number)}&Value=Page${rows}`);
-    await this.pushTracking('trk_marks', fields);
+    // the board's pictures first, straight away (the page waits a moment before its wipe so vMix has them loaded and
+    // the glint runs round the board as it grows); the old bottom stays until the new strip has covered it
+    const oldCap = `CAP ${rows - 1}.Source`;
+    const now = new Map([...fields].filter(([k]) => k !== oldCap));
+    await this.set(input, new Map([...now].filter(([k]) => /^(SB|CAP) \d+\.Source$/.test(k))));
+    await this.set(input, now);
+    setTimeout(() => { void this.set(input, new Map([[oldCap, fields.get(oldCap) ?? '']])).catch(() => { /* vMix away */ }); }, this.capClearMs);
     return true;
   }
+  /** when the old rounded bottom of the split times board goes, after the new row's strip has wiped down over it */
+  capClearMs = 900;
   /** after the split times board has come in, the wrap's turn round it (Page5 + its rows: its height is known only now) */
   marksWrapAfterMs = 950;
 
