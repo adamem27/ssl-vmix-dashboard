@@ -1,8 +1,14 @@
 {
-  "version": "1.0.335",
-  "commit": "52bcdd0",
-  "date": "2026-12-07T21:33:11Z",
+  "version": "1.0.336",
+  "commit": "04f51ac",
+  "date": "2026-12-07T21:55:06Z",
   "changes": [
+    {
+      "version": "1.0.336",
+      "commit": "04f51ac",
+      "date": "2026-12-07T21:55:06Z",
+      "text": "Tracking: leaderboard rows no longer vanish on air (#50)"
+    },
     {
       "version": "1.0.335",
       "commit": "52bcdd0",
@@ -476,12 +482,6 @@
       "commit": "e3d82b1",
       "date": "2026-11-22T12:53:30Z",
       "text": "Day schedule: DOUBLE PTS label, ticked per day in General graphics → Schedule"
-    },
-    {
-      "version": "1.0.256",
-      "commit": "27b5150",
-      "date": "2026-11-21T21:17:34Z",
-      "text": "TITLES: the rolling titles come in at once on their first frame and play 3 seconds later"
     }
   ]
 }
