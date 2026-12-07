@@ -23,7 +23,7 @@ import { sponsorBarPath } from './sponsors.js';
 import { rowGradientPath } from './rowGradients.js';
 import { FieldContext, fieldsFor, GROW_ROWS, rawBoard, TeamInfo, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardRow, BoardSmoother } from './calc.js';
-import { marksPiecePath, positionChartPath, progressBarPath } from './images.js';
+import { countdownGoPath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
 
 export const trackingConfigSchema = z.object({
   /** off: nothing is polled and nothing is written to vMix */
@@ -290,7 +290,7 @@ export class TrackingEngine {
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => rowGradientPath(this.ctx, kind, code), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => rowGradientPath(this.ctx, kind, code), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
     this.memo = { key, v };
     return v;
   }

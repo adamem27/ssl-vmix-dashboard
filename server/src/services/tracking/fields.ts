@@ -77,6 +77,8 @@ export interface FieldContext {
   sponsorBar?: (kind: 'wide' | 'narrow') => string;
   /** a piece of the split times board's background (images.ts marksPiecePath: strip1–4, cap); none in tests */
   piecePath?: (name: string) => string;
+  /** the start counter's green time pill, shown from the start (images.ts countdownGoPath); none in tests */
+  goPath?: () => string;
   /** the position chart's picture (images.ts); none in tests */
   chartPath?: (lines: { code: string; ranks: (number | null)[] }[], marks: number) => string;
   /** head to head: the two places compared (1 = leader) */
@@ -282,13 +284,18 @@ function raceStarted(s: FeedSnapshot): boolean {
   return !Number.isFinite(start) || s.now >= start;
 }
 
-/** Start counter: time left to the official start, as -04:59 (rounded up, so -00:00 is never shown before it). */
+/**
+ * Start counter: time left to the official start on red, as -04:59 (rounded up, so -00:00 is never shown before
+ * it); from the start the time since it on green (GO, the green pill over the red one): 00:00, 00:01, …
+ */
 export function countdownFields(s: FeedSnapshot, ctx: FieldContext): F {
   const f: F = new Map();
   header(f, s, ctx);
   const start = Date.parse(s.race?.startTime ?? '');
   const left = Number.isFinite(start) ? (start - s.now) / 1000 : NaN;
-  f.set('COUNTDOWN.Text', !Number.isFinite(left) ? '' : left > 0 ? `-${fmtClock(Math.ceil(left))}` : '00:00');
+  const go = Number.isFinite(left) && left <= 0;
+  f.set('COUNTDOWN.Text', !Number.isFinite(left) ? '' : go ? fmtClock(Math.floor(-left)) : `-${fmtClock(Math.ceil(left))}`);
+  f.set('GO.Source', go ? (ctx.goPath ? ctx.goPath() : 'go') : '');
   return f;
 }
 

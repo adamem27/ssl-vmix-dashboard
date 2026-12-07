@@ -147,6 +147,14 @@ describe('before the start and at the finish', () => {
     ]);
     expect(fieldsFor('trk_clock', s, ctx)!.get('CLOCK.Text')).toBe('35:13');
   });
+  it('start counter: counts down on red, at the start turns green and counts up', () => {
+    const at = (ms: number) => fieldsFor('trk_countdown', snap(t0 + ms, ms < 0 ? 'prestart' : 'racing', []), ctx)!;
+    expect([at(-61_500).get('COUNTDOWN.Text'), at(-61_500).get('GO.Source')]).toEqual(['-01:02', '']);
+    expect([at(-200).get('COUNTDOWN.Text'), at(-200).get('GO.Source')]).toEqual(['-00:01', '']);
+    expect([at(0).get('COUNTDOWN.Text'), at(0).get('GO.Source')]).toEqual(['00:00', 'go']);
+    expect([at(1_400).get('COUNTDOWN.Text'), at(65_000).get('COUNTDOWN.Text')]).toEqual(['00:01', '01:05']);
+    expect(at(65_000).get('GO.Source')).toBe('go');
+  });
 });
 
 describe('data delay', () => {
