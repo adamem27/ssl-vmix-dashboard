@@ -68,6 +68,8 @@ export interface FieldContext {
   groupLabel: string;
   /** the picture of a team's progress bar filled to pct (images.ts); none in tests */
   barPath?: (code: string, pct: number) => string;
+  /** the long sponsor bar's picture with the logos set in the tab (sponsors.ts); none in tests */
+  sponsorBar?: (kind: 'wide' | 'narrow') => string;
   /** a piece of the split times board's background (images.ts marksPiecePath: strip1–4, cap); none in tests */
   piecePath?: (name: string) => string;
   /** the position chart's picture (images.ts); none in tests */
@@ -596,6 +598,8 @@ export function textFields(id: string, ctx: FieldContext): F {
     ['LPROJ', 'projected'], ['LSPLIT', 'splitAt'], ['LPROGRESS', 'progress'], ['LTIME', 'time'], ['LFINISH', 'finish']];
   for (const [field, k] of labels) f.set(`${field}.Text`, txt(ctx, k));
   f.set('LPTS.Text', txt(ctx, id === 'trk_finish' ? 'points' : 'pts'));
+  // the long sponsor bar: the logos spread evenly round the emblem (result + points has the narrower bar)
+  if (big && ctx.sponsorBar) f.set('SPONSORS.Source', ctx.sponsorBar(id === 'trk_finish' ? 'narrow' : 'wide'));
   return f;
 }
 
