@@ -79,3 +79,16 @@ describe('row gradients of the large boards', () => {
     expect(left).toBeGreaterThan(200); expect(right).toBeLessThan(40);   // red on the left, blue on the right
   });
 });
+
+describe('tracking settings', () => {
+  it('a save changes only the fields sent (the overlays, LIVE and the rest stay as set)', async () => {
+    const { db, ctx, sync } = setup();
+    const app = await buildApp({ db, assetsDir: ctx.assetsDir, sync });
+    await app.inject({ method: 'PUT', url: '/api/tracking/config', payload: { layer: 3, enabled: true, delayS: 2 } });
+    await app.inject({ method: 'PUT', url: '/api/tracking/config', payload: { clockLayer: 5 } });
+    const r = await app.inject({ method: 'PUT', url: '/api/tracking/config', payload: { h2hLayer: 6 } });
+    const c = r.json();
+    expect([c.layer, c.clockLayer, c.h2hLayer, c.enabled, c.delayS]).toEqual([3, 5, 6, true, 2]);
+    await app.close();
+  });
+});
