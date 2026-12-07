@@ -23,6 +23,40 @@ export const TRACKING_GRAPHICS = [
 ] as const;
 export type TrackingGraphicId = (typeof TRACKING_GRAPHICS)[number]['id'];
 
+/**
+ * The fixed words of the titles (headers, labels, column heads), editable in the TRACKING GFX tab: key → default,
+ * where it shows. The dashboard writes them into every title that has the field, so one change reaches every board.
+ */
+export const TRACKING_TEXTS = {
+  header: ['SSL GOLD CUP RIO 2026', 'Header: the top line of the boards, start counter and chart'],
+  headerBig: ['SSL GOLD CUP 2026', 'Header of the large boards (result, results, stats, chart small line): empty = the header above'],
+  location: ['RIO DE JANEIRO, BRAZIL', 'Place, after the header on the large boards'],
+  group: ['GROUP', 'GROUP (boards, start counter)'],
+  race: ['RACE', 'RACE (boards, start counter; "Race 2" on the large boards)'],
+  leg: ['LEG', 'LEG (boards)'],
+  start: ['START', 'START (start counter)'],
+  startIn: ['START IN', 'START IN (race clock before the start)'],
+  raceTime: ['RACE TIME', 'RACE TIME (race clock)'],
+  distanceToMark: ['DISTANCE TO MARK', 'DISTANCE TO MARK (distance board)'],
+  projected: ['PROJECTED RESULTS', 'PROJECTED RESULTS (projected board)'],
+  pts: ['Pts', 'Pts (projected board)'],
+  splitAt: ['SPLIT AT', 'SPLIT AT (timing at marks)'],
+  progress: ['RACE PROGRESS', 'RACE PROGRESS (progress panel)'],
+  time: ['Time', 'Time (result + points)'],
+  points: ['Points', 'Points (result + points)'],
+  finish: ['FINISH', 'FINISH (race results)'],
+  stats: ['RACE STATS', 'RACE STATS (race stats title)'],
+  manoeuvres: ['MANOEUVRES', 'MANOEUVRES (race stats column)'],
+  inLead: ['IN LEAD', 'IN LEAD (race stats column)'],
+  gained: ['GAINED', 'GAINED (race stats column)'],
+  efficiency: ['EFFICIENCY', 'EFFICIENCY (race stats column)'],
+  sailed: ['SAILED', 'SAILED (race stats column)'],
+} as const satisfies Record<string, readonly [string, string]>;
+export type TextKey = keyof typeof TRACKING_TEXTS;
+/** A text of the titles: as set in the tab, else its default. */
+export const txt = (ctx: Pick<FieldContext, 'texts'>, k: TextKey): string => ctx.texts?.[k] ?? TRACKING_TEXTS[k][0];
+const bigHeader = (ctx: FieldContext) => txt(ctx, 'headerBig') || txt(ctx, 'header');
+
 /** What the dashboard knows about the teams of the race. */
 export interface TeamInfo { teamId: string; code: string; name: string; flag: string; ranking?: string }
 export interface FieldContext {
@@ -42,6 +76,8 @@ export interface FieldContext {
   h2h?: [number, number];
   /** the event as the titles' top line shows it, e.g. SSL GOLD CUP RIO 2026 */
   eventTitle?: string;
+  /** the fixed words of the titles as set in the TRACKING GFX tab (TRACKING_TEXTS keys); missing = the default */
+  texts?: Partial<Record<TextKey, string>>;
   rows?: number;
   staleAfterS?: number;
   /** the board as the engine shows it (refreshed every 2 s, places settled); none = worked out from the snapshot */
@@ -130,7 +166,8 @@ function header(f: F, s: FeedSnapshot, ctx: FieldContext, rows?: BoardRow[]) {
   f.set('GROUPNO.Text', ctx.groupLabel.replace(/^group\s*/i, '').toUpperCase());
   const no = raceNumber(s.race?.name);
   f.set('RACENO.Text', String(no ?? ''));
-  f.set('RACETITLE.Text', no ? `Race ${no}` : s.race?.name ?? '');
+  const raceWord = txt(ctx, 'race');
+  f.set('RACETITLE.Text', no ? `${raceWord.charAt(0).toUpperCase()}${raceWord.slice(1).toLowerCase()} ${no}` : s.race?.name ?? '');
   const li = legInfo(s, rows ?? board(s, ctx));
   // four leg places: the current leg bright (LEGON n), the others dim (LEGOFF n)
   for (let n = 1; n <= LEG_SLOTS; n++) {
@@ -200,13 +237,17 @@ export function rankBefore(code: string, ranking: string | undefined, span = 150
  * (RANKH n, PRANKH n…): the one whose spaces land nearer is filled, the other blanked. Off by 0.7 px at most.
  */
 function setRank(f: F, field: string, ranking: string | undefined, offsetPx: number, rankPx = RANK_PX) {
-  const tag = rankTag(ranking);
-  const q = SPACE * rankPx, n = Math.max(0, offsetPx / q);
+  setPadded(f, field, rankTag(ranking), offsetPx, rankPx);
+}
+/** `text` `offsetPx` right of where its field starts (spaces), in the field or its twin half a space further right
+ * ("RANK 1" → "RANKH 1", "LOCATION" → "LOCATIONH"), whichever lands nearer. */
+function setPadded(f: F, field: string, text: string, offsetPx: number, px: number) {
+  const q = SPACE * px, n = Math.max(0, offsetPx / q);
   const full = Math.round(n), half = Math.max(0, Math.round(n - 0.5));
-  const useHalf = !!tag && Math.abs(half + 0.5 - n) < Math.abs(full - n);
-  const twin = field.replace(/^(\S+) /, '$1H ');
-  f.set(`${field}.Text`, tag && !useHalf ? ' '.repeat(full) + tag : '');
-  f.set(`${twin}.Text`, useHalf ? ' '.repeat(half) + tag : '');
+  const useHalf = !!text && Math.abs(half + 0.5 - n) < Math.abs(full - n);
+  const twin = field.includes(' ') ? field.replace(/^(\S+) /, '$1H ') : `${field}H`;
+  f.set(`${field}.Text`, text && !useHalf ? ' '.repeat(full) + text : '');
+  f.set(`${twin}.Text`, useHalf ? ' '.repeat(half) + text : '');
 }
 const afterCode = (code: string) => textW(code.toUpperCase(), BOLD, CODE_PX, 0.7) + SPACE * RANK_PX;
 const afterName = (name: string, maxW: number) => Math.min(maxW, textW(name.toUpperCase(), BOLD, 40, 0.7)) + SPACE * 25;
@@ -227,12 +268,12 @@ export function clockFields(s: FeedSnapshot, ctx: FieldContext): F {
   const f: F = new Map();
   header(f, s, ctx);
   const start = Date.parse(s.race?.startTime ?? '');
-  if (!Number.isFinite(start)) { f.set('CLOCK.Text', ''); f.set('STATUS.Text', 'RACE TIME'); return f; }
+  if (!Number.isFinite(start)) { f.set('CLOCK.Text', ''); f.set('STATUS.Text', txt(ctx, 'raceTime')); return f; }
   const left = (start - s.now) / 1000;
   // a finished race stops at the winner's time
   const winner = s.phase === 'finished' ? board(s, ctx).find((r) => r.finished && r.raceTimeS != null) : undefined;
   f.set('CLOCK.Text', left > 0 ? `-${fmtClock(Math.ceil(left))}` : fmtClock(winner?.raceTimeS ?? Math.floor(-left)));
-  f.set('STATUS.Text', left > 0 ? 'START IN' : 'RACE TIME');
+  f.set('STATUS.Text', txt(ctx, left > 0 ? 'startIn' : 'raceTime'));
   return f;
 }
 
@@ -453,9 +494,9 @@ export function statsFields(s: FeedSnapshot, ctx: FieldContext): F {
   const rows = board(s, ctx);
   header(f, s, ctx, rows);
   const n = ctx.rows ?? ROWS;
-  f.set('TITLE.Text', 'RACE STATS');
-  ['MANOEUVRES', 'IN LEAD', 'GAINED', 'EFFICIENCY'].forEach((h, j) => f.set(`MK${j + 1}.Text`, h));
-  f.set('H5.Text', 'SAILED');
+  f.set('TITLE.Text', txt(ctx, 'stats'));
+  (['manoeuvres', 'inLead', 'gained', 'efficiency'] as const).forEach((h, j) => f.set(`MK${j + 1}.Text`, txt(ctx, h)));
+  f.set('H5.Text', txt(ctx, 'sailed'));
   const stats = boatStats(s);
   const marks = courseMarkPositions(s);
   const startMark = s.splits.find((m) => m.role === 'start');
@@ -538,7 +579,32 @@ export function finishFields(s: FeedSnapshot, ctx: FieldContext): F {
   return f;
 }
 
+/** The gap between the header and the place on the large boards as designed (791.9 − 535.0 pt less the header). */
+const PLACE_GAP = 9.7;
+/**
+ * The fixed words of a title (TRACKING_TEXTS) as set in the tab. On the large boards the place follows the header,
+ * one field from the header's left edge pushed right with spaces (the header's length changes with its text).
+ */
+export function textFields(id: string, ctx: FieldContext): F {
+  const f: F = new Map();
+  const big = ['trk_finish', 'trk_results', 'trk_stats', 'trk_chart'].includes(id);
+  const line = big ? bigHeader(ctx) : txt(ctx, 'header');
+  f.set('EVENT.Text', id === 'trk_chart' ? txt(ctx, 'header') : line);
+  if (id === 'trk_chart') f.set('LEVENT.Text', line);
+  if (big) setPadded(f, 'LOCATION', txt(ctx, 'location'), (line ? textW(line.toUpperCase(), BOLD, 25, 0.7) : 0) + PLACE_GAP, 25);
+  const labels: [string, TextKey][] = [['LGROUP', 'group'], ['LRACE', 'race'], ['LLEG', 'leg'], ['LSTART', 'start'], ['LDTM', 'distanceToMark'],
+    ['LPROJ', 'projected'], ['LSPLIT', 'splitAt'], ['LPROGRESS', 'progress'], ['LTIME', 'time'], ['LFINISH', 'finish']];
+  for (const [field, k] of labels) f.set(`${field}.Text`, txt(ctx, k));
+  f.set('LPTS.Text', txt(ctx, id === 'trk_finish' ? 'points' : 'pts'));
+  return f;
+}
+
 export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
+  const f = graphicFields(id, s, ctx);
+  return f && new Map([...textFields(id, ctx), ...f]);
+}
+
+function graphicFields(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
   switch (id) {
     case 'trk_countdown': return countdownFields(s, ctx);
     case 'trk_clock': return clockFields(s, ctx);

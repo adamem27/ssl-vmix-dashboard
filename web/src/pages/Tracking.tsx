@@ -6,7 +6,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 /** What GET /api/tracking answers (server/src/services/tracking/engine.ts view()). */
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
-  pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string;
+  pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; texts: Record<string, string>;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -18,6 +18,7 @@ interface TrackingView {
   group: string; mapped: { actorId: string; name: string; nationality: string; team: string }[];
   graphics: { id: string; input: string; label: string; fields: Record<string, string> }[];
   push: { at: number; sent: number; error: string };
+  texts: { key: string; dflt: string; label: string }[];
   groups: { id: string; label: string }[]; teams: { code: string; name: string }[];
 }
 interface Replays {
@@ -88,6 +89,7 @@ export function TrackingPage() {
           <MappingCard v={v} save={save} />
         </div>
         <div className="space-y-4">
+          <TextsCard v={v} save={save} />
           <SettingsCard v={v} save={save} onToken={refresh} />
           <ReplayCard v={v} onChange={refresh} />
         </div>
@@ -227,6 +229,42 @@ function SettingsCard({ v, save, onToken }: { v: TrackingView; save: (p: Partial
         <input type="checkbox" checked={c.doublePoints} onChange={(e) => save({ doublePoints: e.target.checked })} />
         Double points race{c.doublePoints && ` (${c.pointsByPlace.map((p) => p * 2).join(', ')})`}
       </label>
+    </section>
+  );
+}
+
+/** The fixed words of the titles (header, place, labels): one change reaches every TRACKING GFX title within a second. */
+function TextsCard({ v, save }: { v: TrackingView; save: (p: Partial<TrackingConfig>) => void }) {
+  const [more, setMore] = useState(false);
+  const texts = v.config.texts ?? {};
+  const set = (key: string, value: string) => {
+    const t = { ...texts };
+    const dflt = v.texts.find((x) => x.key === key)?.dflt ?? '';
+    if (value.trim() === dflt || (!value.trim() && !dflt)) delete t[key]; else t[key] = value.trim();
+    if (JSON.stringify(t) !== JSON.stringify(texts)) save({ texts: t });
+  };
+  const input = 'w-full rounded-md border border-ink-700 bg-ink-950 px-2.5 py-1.5 text-sm';
+  const main = ['header', 'headerBig', 'location'];
+  const row = (x: TrackingView['texts'][number]) => {
+    const value = texts[x.key] ?? x.dflt;
+    return (
+      <Field key={x.key} label={x.label}>
+        <div className="flex gap-2">
+          <input className={cx(input, texts[x.key] !== undefined && 'border-amber-600')} defaultValue={value} key={`${x.key}:${value}`} maxLength={80}
+            placeholder={x.key === 'headerBig' ? texts.header ?? v.texts.find((y) => y.key === 'header')?.dflt : x.dflt}
+            onBlur={(e) => set(x.key, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+          {texts[x.key] !== undefined && <Button size="sm" onClick={() => set(x.key, x.dflt)} title={`Default: ${x.dflt || '(empty)'}`}>Reset</Button>}
+        </div>
+      </Field>
+    );
+  };
+  return (
+    <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+      <h2 className="text-sm font-bold uppercase tracking-widest text-ink-300">Texts on the graphics</h2>
+      <p className="text-xs text-ink-400">Written into every tracking title that has them, on air within a second. Changed texts are outlined.</p>
+      {v.texts.filter((x) => main.includes(x.key)).map(row)}
+      <button className="text-xs font-semibold text-ink-300 underline" onClick={() => setMore(!more)}>{more ? 'Hide labels' : 'Labels and column heads…'}</button>
+      {more && v.texts.filter((x) => !main.includes(x.key)).map(row)}
     </section>
   );
 }

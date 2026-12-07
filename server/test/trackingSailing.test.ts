@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, legAxes, reorderByCourse } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { marksFields, rankAfter, rankAfterName, rankBefore } from '../src/services/tracking/fields.js';
+import { fieldsFor, marksFields, rankAfter, rankAfterName, rankBefore } from '../src/services/tracking/fields.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
 import { TrackingFeed } from '../src/services/tracking/feed.js';
@@ -116,5 +116,33 @@ describe('data delay', () => {
     const now = feed.snapshot();
     expect(now.now - late.now).toBe(3000);
     expect(Date.parse(now.live!.time) - Date.parse(late.live!.time)).toBe(3000);
+  });
+});
+
+describe('the texts on the graphics', () => {
+  const ctx = (texts = {}) => ({ teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '', texts });
+  const snap: any = { splits: [], race: null, live: null, ranks: [], actors: [], course: null, phase: 'racing', now: 0, races: [], history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0 } };
+  it('writes the header set in the tab into every title, and the place after it on the large boards', () => {
+    for (const id of ['trk_leader', 'trk_countdown', 'trk_marks', 'trk_finish', 'trk_results', 'trk_chart']) {
+      expect(fieldsFor(id, snap, ctx({ header: 'QUARTERFINALS', headerBig: '' }))!.get('EVENT.Text')).toBe('QUARTERFINALS');
+    }
+    const f = fieldsFor('trk_finish', snap, ctx({ header: 'QUARTERFINALS', headerBig: '' }))!;
+    const place = (f.get('LOCATION.Text') || f.get('LOCATIONH.Text'))!;
+    expect(place.trim()).toBe('RIO DE JANEIRO, BRAZIL');
+    // the place moved left by the difference of the headers' widths (QUARTERFINALS is narrower than SSL GOLD CUP 2026)
+    const d = fieldsFor('trk_finish', snap, ctx())!;
+    expect(d.get('EVENT.Text')).toBe('SSL GOLD CUP 2026');
+    const pad = (m: Map<string, string>) => (m.get('LOCATION.Text') ? 0 : 0.5) + ((m.get('LOCATION.Text') || m.get('LOCATIONH.Text'))!.length - 'RIO DE JANEIRO, BRAZIL'.length);
+    expect(pad(f)).toBeLessThan(pad(d));
+  });
+  it('keeps the defaults, takes a separate header for the large boards, and blanks a label cleared on purpose', () => {
+    expect(fieldsFor('trk_leader', snap, ctx())!.get('EVENT.Text')).toBe('SSL GOLD CUP RIO 2026');
+    const f = fieldsFor('trk_chart', snap, ctx({ header: 'QUARTERFINALS', headerBig: 'SSL GOLD CUP 2026', location: '' }))!;
+    expect(f.get('EVENT.Text')).toBe('QUARTERFINALS');
+    expect(f.get('LEVENT.Text')).toBe('SSL GOLD CUP 2026');
+    expect(f.get('LOCATION.Text')).toBe('');
+    expect(fieldsFor('trk_clock', snap, ctx({ raceTime: 'CZAS' }))!.get('STATUS.Text')).toMatch(/CZAS|START IN/);
+    expect(fieldsFor('trk_finish', snap, ctx())!.get('LPTS.Text')).toBe('Points');
+    expect(fieldsFor('trk_projected', snap, ctx())!.get('LPTS.Text')).toBe('Pts');
   });
 });
