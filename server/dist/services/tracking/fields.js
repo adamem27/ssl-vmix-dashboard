@@ -105,7 +105,26 @@ function header(f, s, ctx, rows) {
         f.set(`LEGON ${n}.Text`, n === li.leg ? String(n) : '');
         f.set(`LEGOFF ${n}.Text`, n !== li.leg && n <= li.legs ? String(n) : '');
     }
-    f.set('DTM.Text', li.toMark != null && s.phase === 'racing' ? fmtMeters(li.toMark) : '');
+    const dtm = li.toMark != null && s.phase === 'racing' ? fmtMeters(li.toMark) : '';
+    f.set('DTM.Text', dtm);
+    // as designed: the number bold, its unit smaller (two fields: DTMN "126", DTMU "m")
+    const u = UNIT.exec(dtm);
+    f.set('DTMN.Text', u ? u[1] : dtm);
+    f.set('DTMU.Text', u ? u[2] : '');
+}
+const UNIT = /^(.*\d) (m|km)$/;
+/**
+ * The distance board's value as designed, in four fields so each part has its own size: a distance as its number
+ * (GAPN, 24 px) and unit (GAPU, 19 px), a word such as LEADER or NO DATA smaller (GAPW, 16 px), a time whole
+ * (GAPT, 24 px). The dashboard fills one kind and blanks the others.
+ */
+function splitGap(f, k, gap) {
+    const u = UNIT.exec(gap);
+    const word = !u && !/\d/.test(gap) ? gap : '';
+    f.set(`GAPN ${k}.Text`, u ? u[1] : '');
+    f.set(`GAPU ${k}.Text`, u ? u[2] : '');
+    f.set(`GAPW ${k}.Text`, word);
+    f.set(`GAPT ${k}.Text`, !u && !word ? gap : '');
 }
 function blankRows(f, from, n, names) {
     for (let i = from; i <= n; i++)
@@ -114,19 +133,25 @@ function blankRows(f, from, n, names) {
 }
 /** The "[24]" after a team code (the team's ranking in the dashboard). */
 const rankTag = (r) => (r && r.trim() ? `[${r.trim()}]` : '');
-// General Sans advance widths (em), from the font embedded in the graphics PDF: bold for the codes (24 px),
-// regular for the ranking (14 px). GT titles cannot move a field, so the ranking field starts where the code
-// does and is pushed right with spaces to sit one space after the code, as in the design ("BRN [24]").
-const BOLD = { A: 0.73, B: 0.647, C: 0.786, D: 0.727, E: 0.601, F: 0.568, G: 0.796, H: 0.763, I: 0.299, J: 0.624, K: 0.68, L: 0.568, M: 0.928, N: 0.765, O: 0.799, P: 0.652, Q: 0.799, R: 0.685, S: 0.663, T: 0.639, U: 0.734, V: 0.7, W: 0.97, X: 0.716, Y: 0.674, Z: 0.644 };
-const REGULAR = { '[': 0.306, ']': 0.306, 0: 0.582, 1: 0.306, 2: 0.511, 3: 0.572, 4: 0.561, 5: 0.541, 6: 0.545, 7: 0.486, 8: 0.593, 9: 0.545 };
+// General Sans advance widths (em), from the font embedded in the graphics PDF: bold for codes and team names,
+// regular for the ranking. GT titles cannot move a field, so the ranking field starts where the code (or the name)
+// does and is pushed right with spaces to sit one space after it, as in the design ("BRN [24]", "INDIA [8]").
+const BOLD = { "A": 0.73, "B": 0.647, "C": 0.786, "D": 0.727, "E": 0.601, "F": 0.568, "G": 0.796, "H": 0.763, "I": 0.299, "J": 0.624, "K": 0.68, "L": 0.568, "M": 0.928, "N": 0.765, "O": 0.799, "P": 0.652, "Q": 0.799, "R": 0.685, "S": 0.663, "T": 0.639, "U": 0.734, "V": 0.7, "W": 0.97, "X": 0.716, "Y": 0.674, "Z": 0.644, "0": 0.614, "1": 0.359, "2": 0.558, "3": 0.577, "4": 0.595, "5": 0.571, "6": 0.577, "7": 0.514, "8": 0.592, "9": 0.577, " ": 0.209, ".": 0.263, ",": 0.263, "'": 0.256, "-": 0.36, "&": 0.693, "(": 0.318, ")": 0.318, "/": 0.505, "+": 0.66, ":": 0.263, "À": 0.73, "Á": 0.73, "Â": 0.73, "Ã": 0.73, "Ä": 0.73, "Å": 0.73, "Æ": 0.925, "Ç": 0.786, "È": 0.601, "É": 0.601, "Ê": 0.601, "Ë": 0.601, "Ì": 0.299, "Í": 0.299, "Î": 0.299, "Ï": 0.299, "Ñ": 0.765, "Ò": 0.799, "Ó": 0.799, "Ô": 0.799, "Õ": 0.799, "Ö": 0.799, "Ø": 0.799, "Ù": 0.734, "Ú": 0.734, "Û": 0.734, "Ü": 0.734, "Ý": 0.674, "Š": 0.663, "Ž": 0.644 };
+const REGULAR = { "[": 0.299, "]": 0.299, "0": 0.571, "1": 0.288, "2": 0.495, "3": 0.57, "4": 0.549, "5": 0.531, "6": 0.534, "7": 0.477, "8": 0.594, "9": 0.534, " ": 0.209, "+": 0.66, "-": 0.362, ".": 0.257, ":": 0.257, "m": 0.904 };
 const SPACE = 0.209;
 const CODE_PX = 24, RANK_PX = 14;
 const textW = (t, w, px, dflt) => [...t].reduce((a, c) => a + (w[c] ?? dflt), 0) * px;
-const spaces = (px) => ' '.repeat(Math.max(0, Math.round(px / (SPACE * RANK_PX))));
+const spaces = (px, rankPx = RANK_PX) => ' '.repeat(Math.max(0, Math.round(px / (SPACE * rankPx))));
 /** The ranking for the field that starts at the code's left edge: spaces up to one space after the code. */
 export function rankAfter(code, ranking) {
     const tag = rankTag(ranking);
     return tag ? spaces(textW(code.toUpperCase(), BOLD, CODE_PX, 0.7) + SPACE * RANK_PX) + tag : '';
+}
+/** The same after a team's full name (results, finish, stats, chart: name 40 px bold, ranking 25 px). `maxW` = the
+ * name field's width: a longer name is shrunk to it by GT, so the ranking follows the field's edge. */
+export function rankAfterName(name, ranking, maxW, namePx = 40, rankPx = 25) {
+    const tag = rankTag(ranking);
+    return tag ? spaces(Math.min(maxW, textW(name.toUpperCase(), BOLD, namePx, 0.7)) + SPACE * rankPx, rankPx) + tag : '';
 }
 /** Head to head, right side ("[8] IND"): the ranking field starts `span` px left of the code's right edge;
  * spaces after its left edge so that it ends one space before the code. */
@@ -136,6 +161,23 @@ export function rankBefore(code, ranking, span = 150) {
         return '';
     return spaces(span - textW(code.toUpperCase(), BOLD, CODE_PX, 0.7) - SPACE * RANK_PX - textW(tag, REGULAR, RANK_PX, 0.55)) + tag;
 }
+/**
+ * Writes a ranking that sits `offsetPx` right of where its field starts, padded with spaces. A space is 0.209 em
+ * (2.9 px at 14 px), too coarse for the eye, so every ranking has a twin field half a space further right
+ * (RANKH n, PRANKH n…): the one whose spaces land nearer is filled, the other blanked. Off by 0.7 px at most.
+ */
+function setRank(f, field, ranking, offsetPx, rankPx = RANK_PX) {
+    const tag = rankTag(ranking);
+    const q = SPACE * rankPx, n = Math.max(0, offsetPx / q);
+    const full = Math.round(n), half = Math.max(0, Math.round(n - 0.5));
+    const useHalf = !!tag && Math.abs(half + 0.5 - n) < Math.abs(full - n);
+    const twin = field.replace(/^(\S+) /, '$1H ');
+    f.set(`${field}.Text`, tag && !useHalf ? ' '.repeat(full) + tag : '');
+    f.set(`${twin}.Text`, useHalf ? ' '.repeat(half) + tag : '');
+}
+const afterCode = (code) => textW(code.toUpperCase(), BOLD, CODE_PX, 0.7) + SPACE * RANK_PX;
+const afterName = (name, maxW) => Math.min(maxW, textW(name.toUpperCase(), BOLD, 40, 0.7)) + SPACE * 25;
+const beforeCode = (code, ranking, span = 150) => span - afterCode(code) - textW(rankTag(ranking), REGULAR, RANK_PX, 0.55);
 /** Start counter: time left to the official start, as -04:59 (rounded up, so -00:00 is never shown before it). */
 export function countdownFields(s, ctx) {
     const f = new Map();
@@ -174,7 +216,7 @@ export function leaderFields(s, ctx, withPoints = false) {
         f.set(`POS ${k}.Text`, String(r.position));
         f.set(`TEAM ${k}.Text`, t.name);
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankAfter(t.code, t.ranking));
+        setRank(f, `RANK ${k}`, t.ranking, afterCode(t.code));
         f.set(`FLAG ${k}.Source`, t.flag);
         let gap;
         if (r.finished)
@@ -183,10 +225,11 @@ export function leaderFields(s, ctx, withPoints = false) {
             gap = 'NO DATA';
         else
             gap = i === 0 ? 'LEADER' : fmtGapMeters(r.gapMeters);
-        f.set(`GAP ${k}.Text`, gap);
+        f.set(`GAP ${k}.Text`, gap); // titles before the split: the whole text in one field
+        splitGap(f, k, gap);
         f.set(`SPEED ${k}.Text`, r.finished || r.stale ? '' : `${r.speedKn.toFixed(1)} KN`);
     });
-    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'GAP', 'SPEED']);
+    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'GAP', 'GAPN', 'GAPU', 'GAPW', 'GAPT', 'SPEED']);
     if (withPoints) {
         const order = rows.map((r) => teamOf(ctx, r).teamId).filter(Boolean);
         const proj = projectedStanding(ctx.standing, order, ctx.pointsByPlace);
@@ -204,7 +247,7 @@ export function leaderFields(s, ctx, withPoints = false) {
             f.set(`PPOS ${k}.Text`, String(p.position));
             f.set(`PTEAM ${k}.Text`, (t?.name ?? '').toUpperCase());
             f.set(`PCODE ${k}.Text`, t?.code ?? '');
-            f.set(`PRANK ${k}.Text`, rankAfter(t?.code ?? "", t?.ranking));
+            setRank(f, `PRANK ${k}`, t?.ranking, afterCode(t?.code ?? ""));
             f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
             f.set(`PTS ${k}.Text`, String(p.points));
             f.set(`PROJ ${k}.Text`, String(p.projected));
@@ -216,7 +259,7 @@ export function leaderFields(s, ctx, withPoints = false) {
                 f.set(`R${j} ${k}.Text`, j === RACE_COLS ? String(p.projected - p.points) : race >= 1 ? String(past[race - 1] ?? '') : '');
             }
         });
-        blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
+        blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PRANKH', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
         const now = raceNo ?? (ctx.standing[0]?.races?.length ?? 0) + 1;
         for (let j = 1; j <= RACE_COLS; j++) {
             const race = now - (RACE_COLS - j);
@@ -241,11 +284,11 @@ export function marksFields(s, ctx) {
         f.set(`POS ${k}.Text`, String(r.rank));
         f.set(`TEAM ${k}.Text`, t.name);
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankAfter(t.code, t.ranking));
+        setRank(f, `RANK ${k}`, t.ranking, afterCode(t.code));
         f.set(`FLAG ${k}.Source`, t.flag);
         f.set(`TIME ${k}.Text`, r.label);
     });
-    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'TIME']);
+    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME']);
     return f;
 }
 /** Race results with times: finished boats in finish order, race time and gap to the winner. */
@@ -265,7 +308,7 @@ export function resultsFields(s, ctx) {
         f.set(`POS ${k}.Text`, String(r.position));
         f.set(`TEAM ${k}.Text`, t.name);
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+        setRank(f, `RANK ${k}`, t.ranking, afterName(t.name, 420), 25);
         f.set(`FLAG ${k}.Source`, t.flag);
         f.set(`TIME ${k}.Text`, r.raceTimeS != null ? fmtClock(r.raceTimeS) : '');
         f.set(`GAP ${k}.Text`, i === 0 || r.gapToWinnerS == null ? '' : fmtGapTime(r.gapToWinnerS));
@@ -275,7 +318,7 @@ export function resultsFields(s, ctx) {
             f.set(`T${j} ${k}.Text`, Number.isFinite(at) && Number.isFinite(start) ? fmtClock(Math.max(0, Math.round((at - start) / 1000))) : '');
         }
     });
-    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'TIME', 'GAP', ...Array.from({ length: MARK_COLS }, (_, j) => `T${j + 1}`)]);
+    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME', 'GAP', ...Array.from({ length: MARK_COLS }, (_, j) => `T${j + 1}`)]);
     return f;
 }
 /**
@@ -325,13 +368,13 @@ export function progressFields(s, ctx) {
         const k = i + 1;
         f.set(`POS ${k}.Text`, String(r.position));
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankAfter(t.code, t.ranking));
+        setRank(f, `RANK ${k}`, t.ranking, afterCode(t.code));
         f.set(`FLAG ${k}.Source`, t.flag);
         const pct = Math.round(progressOf(s, r, marks) * 100);
         f.set(`PCT ${k}.Text`, `${pct}%`);
         f.set(`BAR ${k}.Source`, ctx.barPath ? ctx.barPath(t.code, pct) : '');
     });
-    blankRows(f, rows.length + 1, n, ['POS', 'CODE', 'RANK', 'FLAG', 'PCT', 'BAR']);
+    blankRows(f, rows.length + 1, n, ['POS', 'CODE', 'RANK', 'RANKH', 'FLAG', 'PCT', 'BAR']);
     return f;
 }
 /** Head to head: two boats (by place) and the distance between them; time apart once both have finished. */
@@ -343,7 +386,7 @@ export function h2hFields(s, ctx) {
     for (const [side, r] of [['A', a], ['B', b]]) {
         const t = r ? teamOf(ctx, r) : null;
         f.set(`CODE ${side}.Text`, t?.code ?? '');
-        f.set(`RANK ${side}.Text`, t ? (side === 'A' ? rankAfter(t.code, t.ranking) : rankBefore(t.code, t.ranking)) : '');
+        setRank(f, `RANK ${side}`, t?.ranking, t ? (side === 'A' ? afterCode(t.code) : beforeCode(t.code, t.ranking)) : 0);
         f.set(`FLAG ${side}.Source`, t?.flag ?? '');
         f.set(`POS ${side}.Text`, r ? String(r.position) : '');
     }
@@ -395,7 +438,7 @@ export function statsFields(s, ctx) {
         f.set(`POS ${k}.Text`, String(r.position));
         f.set(`TEAM ${k}.Text`, t.name);
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+        setRank(f, `RANK ${k}`, t.ranking, afterName(t.name, 420), 25);
         f.set(`FLAG ${k}.Source`, t.flag);
         f.set(`T1 ${k}.Text`, st ? String(st.maneuvers) : '');
         const lead = s.history?.leadMs.get(r.actorId) ?? 0;
@@ -415,7 +458,7 @@ export function statsFields(s, ctx) {
         f.set(`T4 ${k}.Text`, eff);
         f.set(`TIME ${k}.Text`, st && st.distanceM > 0 ? `${(st.distanceM / 1000).toFixed(2)} km` : '');
     });
-    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'T1', 'T2', 'T3', 'T4', 'TIME']);
+    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'T1', 'T2', 'T3', 'T4', 'TIME']);
     // the same numbers for a lower third or the commentators: lead changes over the race
     f.set('LEADCHANGES.Text', String(s.history?.leadChanges ?? 0));
     return f;
@@ -435,11 +478,11 @@ export function chartFields(s, ctx) {
         f.set(`POS ${k}.Text`, String(r.position));
         f.set(`TEAM ${k}.Text`, t.name);
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+        setRank(f, `RANK ${k}`, t.ranking, afterName(t.name, 400), 25);
         f.set(`FLAG ${k}.Source`, t.flag);
         lines.push({ code: t.code, ranks: s.splits.map((m) => m.splits.find((x) => x.startNumber === r.startNumber)?.rank ?? null) });
     });
-    blankRows(f, rows.length + 1, 4, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG']);
+    blankRows(f, rows.length + 1, 4, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG']);
     f.set('CHART.Source', ctx.chartPath && lines.some((l) => l.ranks.some((x) => x)) ? ctx.chartPath(lines, marks) : '');
     return f;
 }
@@ -455,13 +498,13 @@ export function finishFields(s, ctx) {
         f.set(`POS ${k}.Text`, String(r.position));
         f.set(`TEAM ${k}.Text`, t.name);
         f.set(`CODE ${k}.Text`, t.code);
-        f.set(`RANK ${k}.Text`, rankTag(t.ranking));
+        setRank(f, `RANK ${k}`, t.ranking, afterName(t.name, 400), 25);
         f.set(`FLAG ${k}.Source`, t.flag);
         f.set(`TIME ${k}.Text`, i === 0 ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : '') : r.gapToWinnerS != null ? fmtGapTime(r.gapToWinnerS) : '');
         const pts = ctx.pointsByPlace[r.position - 1];
         f.set(`PTS ${k}.Text`, pts != null ? String(pts) : '');
     });
-    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'FLAG', 'TIME', 'PTS']);
+    blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME', 'PTS']);
     return f;
 }
 export function fieldsFor(id, s, ctx) {
