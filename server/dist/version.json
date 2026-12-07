@@ -1,8 +1,14 @@
 {
-  "version": "1.0.337",
-  "commit": "92e7fa9",
-  "date": "2026-12-07T21:57:07Z",
+  "version": "1.0.338",
+  "commit": "c900cdc",
+  "date": "2026-12-07T22:23:02Z",
   "changes": [
+    {
+      "version": "1.0.338",
+      "commit": "c900cdc",
+      "date": "2026-12-07T22:23:02Z",
+      "text": "Tracking: team gradients on the rows of the small boards too, switchable in the panel (#52)"
+    },
     {
       "version": "1.0.337",
       "commit": "92e7fa9",
@@ -476,12 +482,6 @@
       "commit": "33b8516",
       "date": "2026-11-23T22:02:00Z",
       "text": "Commentator page on R2: take the bucket from an endpoint pasted with /bucket; Save clears an old error (#22)"
-    },
-    {
-      "version": "1.0.258",
-      "commit": "5af9888",
-      "date": "2026-11-22T14:14:06Z",
-      "text": "Team LT qualified: the team's sponsor on the Sponsor tab, as on the team lower third"
     }
   ]
 }

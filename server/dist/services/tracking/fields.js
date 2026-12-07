@@ -79,9 +79,9 @@ export function rosterRows(ctx) {
 /** The finished boats, or the group's teams while there are no boats at all (the board is never empty). */
 const finishedOrRoster = (rows) => (rows.length && rows.every((r) => r.roster) ? rows : rows.filter((r) => r.finished));
 /** ROWBG k: the row in its team's gradient on the large boards */
-function rowBg(f, ctx, kind, k, code) {
+function rowBg(f, ctx, kind, k, code, prefix = '') {
     if (ctx.rowBg)
-        f.set(`ROWBG ${k}.Source`, code ? ctx.rowBg(kind, code) : '');
+        f.set(`${prefix}ROWBG ${k}.Source`, code ? ctx.rowBg(kind, code) : '');
 }
 /** The board right now: GeoRacing's rows, then, once racing and with the course known, ordered and spaced by
  * distance along the course (alongCourse: progress on the leg's axis, not straight-line distance). */
@@ -282,6 +282,7 @@ export function leaderFields(s, ctx, withPoints = false) {
         f.set(`CODE ${k}.Text`, t.code);
         setRank(f, `RANK ${k}`, t.ranking, afterCode(t.code));
         f.set(`FLAG ${k}.Source`, t.flag);
+        rowBg(f, ctx, 'small', k, t.code);
         let gap;
         if (r.roster)
             gap = '';
@@ -298,6 +299,8 @@ export function leaderFields(s, ctx, withPoints = false) {
         f.set(`SPEED ${k}.Text`, r.finished || r.stale || r.roster || !started ? '' : `${r.speedKn.toFixed(1)} KN`);
     });
     blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'GAP', 'GAPN', 'GAPU', 'GAPW', 'GAPT', 'SPEED']);
+    for (let k = rows.length + 1; k <= 4; k++)
+        rowBg(f, ctx, 'small', k, '');
     if (withPoints) {
         // the race's order counts only once boats are racing (the group's own order and the pre-start order are no result)
         const order = started ? rows.filter((r) => !r.roster).map((r) => teamOf(ctx, r).teamId).filter(Boolean) : [];
@@ -320,6 +323,7 @@ export function leaderFields(s, ctx, withPoints = false) {
             f.set(`PCODE ${k}.Text`, t?.code ?? '');
             setRank(f, `PRANK ${k}`, t?.ranking, afterCode(t?.code ?? ""));
             f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
+            rowBg(f, ctx, 'wide', k, t?.code ?? '', 'P');
             f.set(`PTS ${k}.Text`, String(p.points));
             f.set(`PROJ ${k}.Text`, String(p.projected));
             f.set(`MOVE ${k}.Text`, p.move > 0 ? `▲${p.move}` : p.move < 0 ? `▼${-p.move}` : '–');
@@ -330,6 +334,8 @@ export function leaderFields(s, ctx, withPoints = false) {
                 f.set(`R${j} ${k}.Text`, j === RACE_COLS ? String(p.projected - p.points) : race >= 1 ? String(past[race - 1] ?? '') : '');
             }
         });
+        for (let k = proj.length + 1; k <= 4; k++)
+            rowBg(f, ctx, 'wide', k, '', 'P');
         blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PRANKH', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
         const now = raceNo ?? (ctx.standing[0]?.races?.length ?? 0) + 1;
         for (let j = 1; j <= RACE_COLS; j++) {
@@ -407,7 +413,10 @@ export function marksFields(s, ctx) {
         setRank(f, `RANK ${k}`, t.ranking, afterCode(t.code));
         f.set(`FLAG ${k}.Source`, t.flag);
         f.set(`TIME ${k}.Text`, r.label);
+        rowBg(f, ctx, 'small', k, t.code);
     });
+    for (let k = Math.min(rows.length, n) + 1; k <= 4; k++)
+        rowBg(f, ctx, 'small', k, '');
     blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME']);
     // the board as tall as its rows (titles with GROWS): a strip per row shown, the rounded bottom under the last one
     const shown = Math.min(GROW_ROWS, rows.length);
