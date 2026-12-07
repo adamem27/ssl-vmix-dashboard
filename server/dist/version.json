@@ -1,8 +1,14 @@
 {
-  "version": "1.0.329",
-  "commit": "8ed8813",
-  "date": "2026-12-07T20:36:49Z",
+  "version": "1.0.330",
+  "commit": "9e1900d",
+  "date": "2026-12-07T20:37:29Z",
   "changes": [
+    {
+      "version": "1.0.330",
+      "commit": "9e1900d",
+      "date": "2026-12-07T20:37:29Z",
+      "text": "Tracking: group's teams while GeoRacing has no boats; rows in team gradients (#42)"
+    },
     {
       "version": "1.0.329",
       "commit": "8ed8813",
@@ -476,12 +482,6 @@
       "commit": "47ed535",
       "date": "2026-11-21T13:26:18Z",
       "text": "Age & height: people the import could not match are matched to a sailor by hand (remembered) or ignored"
-    },
-    {
-      "version": "1.0.250",
-      "commit": "fc46910",
-      "date": "2026-11-21T13:15:37Z",
-      "text": "Import age & height on the Overview page (Teams opens Overview)"
     }
   ]
 }
