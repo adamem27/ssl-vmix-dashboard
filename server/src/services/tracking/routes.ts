@@ -4,17 +4,20 @@ import { FastifyInstance } from 'fastify';
 import { AssetCtx } from '../assets.js';
 import { badRequest } from '../errors.js';
 import { saveSponsorLogo, sponsorBarPath, sponsorLogoFile } from './sponsors.js';
-import { setTrackingConfig, setTrackingToken, TrackingEngine, trackingConfigSchema } from './engine.js';
+import { setTrackingConfig, setTrackingToken, TrackingConfig, TrackingEngine, trackingConfigSchema } from './engine.js';
 
 /** TRACKING GFX: status and preview, settings, token, replay (synthetic race, archive, recording). */
 export function registerTrackingRoutes(app: FastifyInstance, ctx: AssetCtx, engine: TrackingEngine) {
   const { db } = ctx;
   app.get('/api/tracking', async () => engine.view());
   app.put('/api/tracking/config', async (req) => {
-    const patch = trackingConfigSchema.partial().safeParse(req.body ?? {});
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const patch = trackingConfigSchema.partial().safeParse(body);
     if (!patch.success) throw badRequest(patch.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
     const before = engine.config;
-    const c = setTrackingConfig(db, patch.data);
+    // only the fields sent: zod 4 fills every left-out field of a partial schema with its default, so one click (an
+    // overlay, the delay) put all the other settings back to their defaults (overlays 7/8/2, LIVE off, texts…)
+    const c = setTrackingConfig(db, Object.fromEntries(Object.entries(patch.data).filter(([k]) => k in body)) as Partial<TrackingConfig>);
     if ((c.base !== before.base || c.event !== before.event) && !engine.view().replay) engine.useLive();
     return c;
   });

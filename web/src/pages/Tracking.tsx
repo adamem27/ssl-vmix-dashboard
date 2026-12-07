@@ -52,7 +52,9 @@ export function TrackingPage() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['tracking'] });
 
   const save: Save = async (patch) => {
-    // the change shows at once, the next poll brings the server's answer
+    // the change shows at once (a poll already on its way would bring the old settings back: dropped), the next
+    // poll brings the server's answer
+    await qc.cancelQueries({ queryKey: ['tracking'] });
     qc.setQueryData<TrackingView>(['tracking'], (old) => (old ? { ...old, config: { ...old.config, ...patch } } : old));
     try { await api.put('/api/tracking/config', patch); refresh(); } catch (e) { toast.error(e); refresh(); }
   };
