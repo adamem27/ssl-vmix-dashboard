@@ -83,7 +83,8 @@ export function shiftTimes(text: string, offset: number): string {
     const t = Date.parse(s);
     if (!Number.isFinite(t)) return s;
     const out = new Date(t + offset).toISOString();
-    return s.includes('.') ? out : out.replace(/\.\d{3}Z$/, 'Z');
+    // a whole-second time keeps its short form only when the shift keeps it whole: never drop the shift's milliseconds
+    return s.includes('.') || !out.endsWith('.000Z') ? out : out.replace(/\.000Z$/, 'Z');
   });
 }
 

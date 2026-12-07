@@ -125,6 +125,30 @@ describe('race stats', () => {
   });
 });
 
+describe('before the start and at the finish', () => {
+  const t0 = Date.parse('2026-12-07T18:00:00Z');
+  const ctx = { teams: new Map(), standing: [], pointsByPlace: [4, 3, 2, 1], groupLabel: '' };
+  const snap = (now: number, phase: string, ranks: any[]): any => ({ splits: [], race: { id: 'r', name: 'Race 1 - Group C', startTime: new Date(t0).toISOString(), availableTime: '', endTime: '' }, live: null,
+    ranks: parseRanks(JSON.stringify(ranks)), actors: [], course: null, phase, now, races: [], history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: NaN } });
+  it('shows no gaps, speeds or stats while the boats wait in the start box', () => {
+    const s = snap(t0 - 60_000, 'prestart', [
+      { id: '1', name: 'FRANCE', nationality: 'FRA', rank: 1, distance: 0, speed_kn: 4, gap_last_data: '0', finish_time: '' },
+      { id: '2', name: 'ITALY', nationality: 'ITA', rank: 2, distance: 0, speed_kn: 5, gap_last_data: '0', finish_time: '' },
+    ]);
+    const f = fieldsFor('trk_leader', s, ctx)!;
+    expect([f.get('GAP 1.Text'), f.get('GAP 2.Text'), f.get('SPEED 2.Text')]).toEqual(['', '', '']);
+    const st = statsFields(s, ctx);
+    expect([st.get('T1 1.Text'), st.get('T2 1.Text'), st.get('TIME 1.Text')]).toEqual(['', '', '']);
+  });
+  it('stops the race clock at the winner\'s time when the first boat finishes', () => {
+    const s = snap(t0 + 2200_000, 'finishing', [
+      { id: '1', name: 'FRANCE', nationality: 'FRA', rank: 1, distance: 8800, gap_last_data: '0', finish_time: new Date(t0 + 2113_000).toISOString() },
+      { id: '2', name: 'ITALY', nationality: 'ITA', rank: 2, distance: 8600, gap_last_data: '0', finish_time: '' },
+    ]);
+    expect(fieldsFor('trk_clock', s, ctx)!.get('CLOCK.Text')).toBe('35:13');
+  });
+});
+
 describe('data delay', () => {
   it('shows the race as it was a few seconds ago, clock included', async () => {
     const T0 = Date.parse('2026-12-07T15:05:00Z');

@@ -132,7 +132,7 @@ export class TrackingFeed {
   private async backfillStep(raceId: string) {
     const b = this.backfill;
     if (!b) return;
-    if (b.next >= b.until) { this.backfill = null; this.history.complete = true; return; }
+    if (b.next >= b.until) { this.finishBackfill(); return; }
     this.requests++;
     const r = await this.source.get({ data: `positions/${minuteName(b.next)}__positions`, race: raceId, raw: '1' });
     if (this.backfill !== b || this.race?.id !== raceId) return; // race changed or history reset meanwhile
@@ -152,7 +152,16 @@ export class TrackingFeed {
       const merged = [...before, ...tr].sort((x, y) => Date.parse(x.time) - Date.parse(y.time));
       this.history.tracks.set(id, merged.length > 20_000 ? merged.slice(-20_000) : merged);
     }
-    if (b.next >= b.until) { this.backfill = null; this.history.complete = true; }
+    if (b.next >= b.until) this.finishBackfill();
+  }
+
+  /** Done fetching: the history counts as whole only if the tracks now reach back to the start (GeoRacing may have no
+   * archive for those minutes, e.g. a recording replayed: then the stats stay blank rather than cover part of the race). */
+  private finishBackfill() {
+    this.backfill = null;
+    const start = Date.parse(this.race?.startTime ?? '');
+    const firsts = [...this.history.tracks.values()].filter((t) => t.length).map((t) => Date.parse(t[0].time));
+    this.history.complete = !Number.isFinite(start) || (firsts.length > 0 && firsts.filter((t) => t <= start + 90_000).length * 2 >= firsts.length);
   }
 
   constructor(public source: TrackingSource) {}
