@@ -18,6 +18,7 @@ import { syntheticRace, SCENARIOS } from './synthetic.js';
 import { loadArchiveRace, listArchiveRaces } from './archive.js';
 import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet } from './mapping.js';
+import { sponsorBarPath } from './sponsors.js';
 import { fieldsFor, GROW_ROWS, rawBoard, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardSmoother } from './calc.js';
 import { marksPiecePath, positionChartPath, progressBarPath } from './images.js';
@@ -51,6 +52,8 @@ export const trackingConfigSchema = z.object({
     fleetId: z.string().default(''),
     /** the titles' fixed words changed in the tab (fields.ts TRACKING_TEXTS key → text); missing = the default */
     texts: z.record(z.string(), z.string().max(80)).default({}),
+    /** the long sponsor bar of the large boards: uploaded logos (sponsors.ts file names), left to right */
+    sponsors: z.array(z.string().regex(/^[a-z0-9_-]+\.png$/i)).max(12).default([]),
 });
 const CFG = 'tracking.config';
 const TOKEN = 'tracking.token';
@@ -275,7 +278,7 @@ export class TrackingEngine {
             }
             catch { /* no results yet */ }
         }
-        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
         this.memo = { key, v };
         return v;
     }

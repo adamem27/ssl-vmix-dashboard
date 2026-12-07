@@ -1,8 +1,14 @@
 {
-  "version": "1.0.324",
-  "commit": "1cee505",
-  "date": "2026-12-07T13:54:44Z",
+  "version": "1.0.325",
+  "commit": "56b2f17",
+  "date": "2026-12-07T15:02:55Z",
   "changes": [
+    {
+      "version": "1.0.325",
+      "commit": "56b2f17",
+      "date": "2026-12-07T15:02:55Z",
+      "text": "Tracking: editable sponsor bar on the large boards (#41)"
+    },
     {
       "version": "1.0.324",
       "commit": "1cee505",
@@ -476,12 +482,6 @@
       "commit": "b87f47b",
       "date": "2026-11-20T13:15:09Z",
       "text": "L-bar switch: an L-bar title with a Swap picture cross-fades its second look every few seconds on air"
-    },
-    {
-      "version": "1.0.245",
-      "commit": "b56e214",
-      "date": "2026-11-19T20:30:52Z",
-      "text": "Commentator online: publish every 5 minutes instead of every 5 seconds"
     }
   ]
 }

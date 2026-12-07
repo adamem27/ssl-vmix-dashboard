@@ -573,6 +573,9 @@ export function textFields(id, ctx) {
     for (const [field, k] of labels)
         f.set(`${field}.Text`, txt(ctx, k));
     f.set('LPTS.Text', txt(ctx, id === 'trk_finish' ? 'points' : 'pts'));
+    // the long sponsor bar: the logos spread evenly round the emblem (result + points has the narrower bar)
+    if (big && ctx.sponsorBar)
+        f.set('SPONSORS.Source', ctx.sponsorBar(id === 'trk_finish' ? 'narrow' : 'wide'));
     return f;
 }
 export function fieldsFor(id, s, ctx) {

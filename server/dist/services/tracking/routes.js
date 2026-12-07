@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { badRequest } from '../errors.js';
+import { saveSponsorLogo, sponsorBarPath, sponsorLogoFile } from './sponsors.js';
 import { setTrackingConfig, setTrackingToken, trackingConfigSchema } from './engine.js';
 /** TRACKING GFX: status and preview, settings, token, replay (synthetic race, archive, recording). */
 export function registerTrackingRoutes(app, ctx, engine) {
@@ -43,6 +46,30 @@ export function registerTrackingRoutes(app, ctx, engine) {
         if (!st)
             throw badRequest('No replay running.');
         return st;
+    });
+    // the long sponsor bar: logos uploaded one by one (appended), the order and removal through the config (sponsors)
+    app.post('/api/tracking/sponsors', async (req) => {
+        const file = await req.file();
+        if (!file)
+            throw badRequest('No file was uploaded.');
+        const name = saveSponsorLogo(ctx, await file.toBuffer());
+        const list = engine.config.sponsors;
+        return setTrackingConfig(db, { sponsors: list.includes(name) ? list : [...list, name] });
+    });
+    app.get('/api/tracking/sponsors/:name', async (req, reply) => {
+        const file = sponsorLogoFile(ctx, String(req.params.name));
+        if (!fs.existsSync(file))
+            return reply.code(404).send();
+        return reply.type('image/png').header('Cache-Control', 'private, max-age=3600').send(fs.createReadStream(file));
+    });
+    // the bar as vMix gets it (preview in the tab)
+    app.get('/api/tracking/sponsor-bar', async (req, reply) => {
+        const kind = req.query?.kind === 'narrow' ? 'narrow' : 'wide';
+        const p = sponsorBarPath(ctx, kind, engine.config.sponsors);
+        const abs = p && path.join(ctx.assetsDir, 'Tracking', 'sponsors', path.basename(p.replace(/\\/g, '/')));
+        if (!abs || !fs.existsSync(abs))
+            return reply.code(404).send();
+        return reply.type('image/png').header('Cache-Control', 'no-store').send(fs.createReadStream(abs));
     });
     app.post('/api/tracking/tick', async () => { await engine.tick(); return engine.view(); });
 }
