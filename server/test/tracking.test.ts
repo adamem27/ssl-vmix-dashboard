@@ -171,6 +171,8 @@ describe('synthetic race generator', () => {
 describe('replay sources', () => {
   it('shifts every timestamp so a replayed race happens now', () => {
     expect(shiftTimes('{"a":"2026-12-05T17:32:37.685Z","b":"2026-12-05T17:00:00Z"}', 60_000)).toBe('{"a":"2026-12-05T17:33:37.685Z","b":"2026-12-05T17:01:00Z"}');
+    // a shift with milliseconds keeps them on whole-second times (a finish time must not lose 0.88 s)
+    expect(shiftTimes('{"b":"2026-12-05T17:00:00Z"}', 60_880)).toBe('{"b":"2026-12-05T17:01:00.880Z"}');
     const race = syntheticRace({ startTime: T0 });
     const now = Date.now();
     const clock = new ReplayClock(race.firstTime, race.lastTime, T0 - 60_000, { alignTo: now, playing: false });
@@ -293,6 +295,42 @@ describe('tracking feed and mapping', () => {
     expect(statsFields(s, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' }).get('T1 1.Text')).not.toBe('');
     // time in the lead was not seen from the start: blank, not wrong
     expect(statsFields(s, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' }).get('T2 1.Text')).toBe('');
+  });
+  it('keeps the stats blank when GeoRacing has no GPS archive for the minutes it missed', async () => {
+    const race = syntheticRace({ startTime: T0 });
+    const clock = new ReplayClock(race.firstTime, race.lastTime, T0 + 600_000, { playing: false });
+    const real = simSource('synthetic', race, clock);
+    const feed = new TrackingFeed({ kind: 'recording', now: real.now, get: (q) => (q.data.startsWith('positions/') ? Promise.resolve({ status: 200, text: '[]', ms: 0 }) : real.get(q)) });
+    for (let i = 0; i < 12; i++) await feed.tick();
+    clock.seek(T0 + 700_000);
+    for (let i = 0; i < 40; i++) await feed.tick();
+    const s = feed.snapshot();
+    expect((feed as any).backfill).toBeNull();
+    expect(s.history.complete).toBe(false);
+    expect(statsFields(s, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' }).get('TIME 1.Text')).toBe('');
+  });
+  it('sees a start moved in GeoRacing within 5 s, and at once on refresh', async () => {
+    const race = syntheticRace({ startTime: T0 });
+    const clock = new ReplayClock(race.firstTime, race.lastTime, T0 - 300_000, { playing: false });
+    const real = simSource('synthetic', race, clock);
+    let shiftMs = 0;
+    const feed = new TrackingFeed({ kind: 'live', now: real.now, get: async (q) => {
+      const r = await real.get(q);
+      if (q.data !== 'races' || !shiftMs) return r;
+      const list = JSON.parse(r.text).map((x: any) => ({ ...x, start_time: new Date(Date.parse(x.start_time) + shiftMs).toISOString() }));
+      return { ...r, text: JSON.stringify(list) };
+    } });
+    await feed.tick();
+    const start0 = Date.parse(feed.snapshot().race!.startTime);
+    shiftMs = 60_000;
+    for (let i = 0; i < 5; i++) await feed.tick();
+    expect(Date.parse(feed.snapshot().race!.startTime) - start0).toBe(60_000);
+    shiftMs = 120_000;
+    await feed.tick();
+    expect(Date.parse(feed.snapshot().race!.startTime) - start0).toBe(60_000); // between two reads
+    feed.refreshRaces = true;
+    await feed.tick();
+    expect(Date.parse(feed.snapshot().race!.startTime) - start0).toBe(120_000);
   });
   it('picks the race of the moment and the next one shortly before its start', () => {
     const r = (id: string, start: string) => ({ id, eventId: '1', name: id, timeZone: '', availableTime: new Date(Date.parse(start) - 10 * 60_000).toISOString(), startTime: start, endTime: '2026-12-08T02:00:00Z' });
