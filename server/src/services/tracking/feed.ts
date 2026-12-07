@@ -72,6 +72,8 @@ export class TrackingFeed {
   private dataAt = NaN;
   private lastError = '';
   private requests = 0;
+  /** set to read the race list (start times) again on the next tick, not at its usual 5 s */
+  refreshRaces = false;
   /** a race picked by hand (id), or null to follow the race of the moment */
   manualRaceId: string | null = null;
   /**
@@ -209,7 +211,9 @@ export class TrackingFeed {
     this.busy = true;
     try {
       const n = this.tickNo++;
-      if (n % 60 === 0 || !this.races.length) {
+      // the race list every 5 s: a start moved in GeoRacing (often by a minute) reaches the countdown at once
+      if (n % 5 === 0 || !this.races.length || this.refreshRaces) {
+        this.refreshRaces = false;
         const t = await this.fetch('races');
         const list = t != null ? parseRaces(t) : [];
         if (list.length) this.races = list;
