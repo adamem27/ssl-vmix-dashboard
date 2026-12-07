@@ -1,8 +1,14 @@
 {
-  "version": "1.0.327",
-  "commit": "fe6657f",
-  "date": "2026-12-07T17:50:59Z",
+  "version": "1.0.328",
+  "commit": "49a8a3f",
+  "date": "2026-12-07T20:36:19Z",
   "changes": [
+    {
+      "version": "1.0.328",
+      "commit": "49a8a3f",
+      "date": "2026-12-07T20:36:19Z",
+      "text": "Tracking: fixes from the live Race 1 Group C check (#44)"
+    },
     {
       "version": "1.0.327",
       "commit": "fe6657f",
@@ -476,12 +482,6 @@
       "commit": "498944a",
       "date": "2026-11-21T12:53:52Z",
       "text": "Sailors' age and height from the squad sheets: Teams import, commentator crew lists and talking points"
-    },
-    {
-      "version": "1.0.248",
-      "commit": "cdbbc24",
-      "date": "2026-11-20T13:36:11Z",
-      "text": "L-bar switch: the two L-bar looks are uploaded on Show control and the dashboard makes the vMix pictures"
     }
   ]
 }

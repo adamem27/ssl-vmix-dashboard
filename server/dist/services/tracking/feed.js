@@ -4,7 +4,8 @@
  * static resources every 60th (they only change on back-office edits). A tick never overlaps the previous one,
  * and a failed or empty answer keeps the last good data (graphics on air are never blanked).
  */
-import { activeCourse, parseActors, parseCourses, parseLive, parseRaces, parseRanks, parseSplittimes } from './parse.js';
+import { activeCourse, parseActors, parseCourses, parseLive, parseRaces, parseRanks, parseRaw, parseSplittimes } from './parse.js';
+import { minuteName } from './source.js';
 import { pickRace } from './mapping.js';
 export function racePhase(race, now, live, ranks) {
     if (!race)
@@ -25,6 +26,7 @@ export function racePhase(race, now, live, ranks) {
         return 'prestart';
     return 'before';
 }
+const emptyHistory = () => ({ tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: NaN });
 export class TrackingFeed {
     source;
     tickNo = 0;
@@ -48,8 +50,10 @@ export class TrackingFeed {
      */
     clockOffset = 0;
     lastFrame = NaN;
-    history = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 };
+    history = emptyHistory();
     histFrame = NaN;
+    /** minutes of GPS still to fetch from the archive (the race's start until the first frame seen), see RaceHistory.complete */
+    backfill = null;
     histLeader = '';
     /**
      * Show everything this many ms late (0–15 s), to match the pictures from the boats, which reach the gallery
@@ -57,7 +61,7 @@ export class TrackingFeed {
      */
     delayMs = 0;
     past = [];
-    resetHistory() { this.history = { tracks: new Map(), leadMs: new Map(), leadChanges: 0 }; this.histFrame = NaN; this.histLeader = ''; }
+    resetHistory() { this.history = emptyHistory(); this.histFrame = NaN; this.histLeader = ''; this.backfill = null; }
     /** Adds a new live frame to the history (a frame older than the last one, e.g. a replay sought back, starts it again). */
     record(f) {
         const t = Date.parse(f.time);
@@ -68,6 +72,11 @@ export class TrackingFeed {
         const prevT = this.histFrame;
         this.histFrame = t;
         const start = Date.parse(this.race?.startTime ?? '');
+        // the first frame comes well after the start (dashboard restarted mid-race): fetch the missing minutes of GPS
+        if (!Number.isFinite(prevT) && t > start + 20_000) {
+            this.backfill = { next: Math.floor((start - 60_000) / 60_000) * 60_000, until: t, tries: 0 };
+            this.history.complete = false;
+        }
         const boats = f.positions.filter((p) => p.type === 1);
         for (const b of boats) {
             if (!(b.lat || b.lng))
@@ -81,6 +90,8 @@ export class TrackingFeed {
         // the lead counts from the start, by the calculated rank (1 = first), until a boat finishes
         if (!(t >= start) || boats.some((b) => b.finishTime))
             return;
+        if (!Number.isFinite(this.history.leadFrom))
+            this.history.leadFrom = t;
         const lead = boats.filter((b) => b.rank >= 1 && b.rank < 9999).sort((a, b) => a.rank - b.rank)[0];
         if (!lead)
             return;
@@ -89,6 +100,45 @@ export class TrackingFeed {
         if (this.histLeader && Number.isFinite(prevT) && t - prevT <= 10_000)
             this.history.leadMs.set(this.histLeader, (this.history.leadMs.get(this.histLeader) ?? 0) + (t - prevT));
         this.histLeader = lead.id;
+    }
+    /** One minute of the missing GPS per tick, merged in front of each boat's track (points before its first live one). */
+    async backfillStep(raceId) {
+        const b = this.backfill;
+        if (!b)
+            return;
+        if (b.next >= b.until) {
+            this.backfill = null;
+            this.history.complete = true;
+            return;
+        }
+        this.requests++;
+        const r = await this.source.get({ data: `positions/${minuteName(b.next)}__positions`, race: raceId, raw: '1' });
+        if (this.backfill !== b || this.race?.id !== raceId)
+            return; // race changed or history reset meanwhile
+        const pts = r.status === 200 ? parseRaw(r.text).filter((p) => p.type === 1) : [];
+        // a minute GeoRacing has not written yet (the current one) or a failed call is tried again, a few times
+        if (!pts.length && b.next + 120_000 > this.now() && ++b.tries < 30)
+            return;
+        if (!pts.length && r.status !== 200 && r.status !== 404 && ++b.tries < 5)
+            return;
+        b.tries = 0;
+        b.next += 60_000;
+        const byId = new Map();
+        for (const p of pts)
+            (byId.get(p.id) ?? byId.set(p.id, []).get(p.id)).push(p);
+        for (const [id, add] of byId) {
+            const tr = this.history.tracks.get(id) ?? [];
+            const have = new Set(tr.map((p) => p.time));
+            const before = add.filter((p) => Date.parse(p.time) < b.until && !have.has(p.time));
+            if (!before.length)
+                continue;
+            const merged = [...before, ...tr].sort((x, y) => Date.parse(x.time) - Date.parse(y.time));
+            this.history.tracks.set(id, merged.length > 20_000 ? merged.slice(-20_000) : merged);
+        }
+        if (b.next >= b.until) {
+            this.backfill = null;
+            this.history.complete = true;
+        }
     }
     constructor(source) {
         this.source = source;
@@ -213,6 +263,8 @@ export class TrackingFeed {
                     else if (t != null && this.now() < Date.parse(this.race?.startTime ?? ''))
                         this.splits = [];
                 }));
+            if (this.backfill)
+                jobs.push(this.backfillStep(id));
             await Promise.all(jobs);
             this.keep();
         }
