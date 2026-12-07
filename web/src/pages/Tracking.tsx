@@ -88,7 +88,10 @@ export function TrackingPage() {
               {v.graphics.map((g) => (
                 <GraphicTile key={g.id} g={g} show={onAir.get(g.id)} onToggle={async () => {
                   try { await api.post(`/api/show/do?a=${encodeURIComponent(`show:${g.id}`)}`); } catch (e) { toast.error(e); } finally { show.refetch(); }
-                }} />
+                }} onFlip={g.id === 'trk_names' ? async () => {
+                  // full names ⇄ codes + distances (comes in with the names when it is not on air)
+                  try { await api.post(`/api/show/do?a=${encodeURIComponent('trknames:flip')}`); } catch (e) { toast.error(e); } finally { show.refetch(); }
+                } : undefined} />
               ))}
             </div>
           </section>
@@ -311,7 +314,7 @@ function Stepper({ label, unit, value, min, max, step, presets, hint, onChange }
 }
 
 /** One graphic: name, on air or not, IN/OUT; the live field values folded away. */
-function GraphicTile({ g, show, onToggle }: { g: TrackingView['graphics'][number]; show?: ShowGraphic; onToggle: () => void }) {
+function GraphicTile({ g, show, onToggle, onFlip }: { g: TrackingView['graphics'][number]; show?: ShowGraphic; onToggle: () => void; onFlip?: () => void }) {
   const [open, setOpen] = useState(false);
   const fields = Object.entries(g.fields);
   const missing = show && !show.input;
@@ -326,6 +329,12 @@ function GraphicTile({ g, show, onToggle }: { g: TrackingView['graphics'][number
           </div>
         </div>
         <button className="px-1 text-xs text-ink-500 hover:text-ink-200" onClick={() => setOpen(!open)} title="Show the values sent to vMix">{open ? '▴' : '▾'}</button>
+        {onFlip && (
+          <button onClick={onFlip} disabled={missing} title="Roll the full names up into codes + distances, or back"
+            className="rounded-md border border-ink-600 bg-ink-800 px-2 py-2 text-xs font-bold text-ink-100 hover:bg-ink-700 disabled:opacity-40">
+            NAME ⇄ m
+          </button>
+        )}
         <button onClick={onToggle} disabled={missing}
           className={cx('w-16 rounded-md py-2 text-sm font-black tracking-wide transition disabled:opacity-40',
             air ? 'bg-red-600 text-white hover:bg-red-500' : 'border border-ink-600 bg-ink-800 text-ink-100 hover:bg-ink-700')}>
