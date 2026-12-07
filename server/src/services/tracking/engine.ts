@@ -21,7 +21,7 @@ import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet, FleetRef } from './mapping.js';
 import { sponsorBarPath } from './sponsors.js';
 import { rowGradientPath } from './rowGradients.js';
-import { autoMark, board, FieldContext, fieldsFor, GROW_ROWS, markChoices, rawBoard, TeamInfo, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
+import { autoMark, board, FieldContext, fieldsFor, GROW_ROWS, markChoices, projectedCols, raceNumber, rawBoard, TeamInfo, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardRow, BoardSmoother } from './calc.js';
 import { countdownGoPath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
 
@@ -83,6 +83,8 @@ export interface TrackingShowPort {
   pushTracking(id: string, fields: Map<string, string>): Promise<number>;
   trackingLayer: number;
   trackingFields?: (id: string) => Map<string, string> | null;
+  /** the projected board's race columns now (1–4): Show picks the title as wide as them */
+  trackingProjectedCols?: () => number;
   /** a tracking title is on air in vMix now */
   trackingOnAir?: (id?: string) => Promise<boolean>;
   /** a boat rounded: the split times board on air grows to `rows` rows with its animation (false = push as usual) */
@@ -109,6 +111,10 @@ export class TrackingEngine {
     this.dataRoot = path.join(opts.dataDir ?? path.dirname(ctx.assetsDir), 'tracking');
     this.feed = new TrackingFeed(this.liveSource());
     show.trackingFields = (id) => this.fields(id);
+    show.trackingProjectedCols = () => {
+      const s = this.feed.snapshot();
+      return projectedCols(raceNumber(s.race?.name) ?? (this.fieldContext(s).standing[0]?.races?.length ?? 0) + 1);
+    };
   }
 
   get config() { return getTrackingConfig(this.ctx.db); }
@@ -311,7 +317,7 @@ export class TrackingEngine {
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => ((kind === 'small' || kind === 'wide' ? c.gradSmall : c.gradLarge) ? rowGradientPath(this.ctx, kind, code) : ''), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => ((kind === 'small' || kind.startsWith('proj') ? c.gradSmall : c.gradLarge) ? rowGradientPath(this.ctx, kind, code) : ''), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
     this.memo = { key, v };
     return v;
   }
