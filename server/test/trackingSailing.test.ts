@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, legAxes, reorderByCourse } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { rankAfter, rankBefore } from '../src/services/tracking/fields.js';
+import { rankAfter, rankAfterName, rankBefore } from '../src/services/tracking/fields.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
 import { TrackingFeed } from '../src/services/tracking/feed.js';
@@ -81,6 +81,15 @@ describe('the ranking after the code', () => {
     expect(n(rankAfter('IND', '8'))).toBe(16);
     expect(rankAfter('IND', '')).toBe('');
     expect(rankBefore('IND', '8')).toMatch(/^ +\[8\]$/);
+  });
+});
+
+describe('the ranking after a full name', () => {
+  it('sits one space (25 px) after the name, and never past a name GT shrinks to its field', () => {
+    const n = (t: string) => t.length - t.trimStart().length;
+    // INDIA in General Sans Bold 40 px ≈ 112.6 px, + 5.2 px space → 22.7 spaces of 5.2 px
+    expect(n(rankAfterName('INDIA', '8', 400))).toBe(23);
+    expect(n(rankAfterName('UNITED STATES VIRGIN ISLANDS', '8', 400))).toBe(Math.round((400 + 5.225) / 5.225));
   });
 });
 

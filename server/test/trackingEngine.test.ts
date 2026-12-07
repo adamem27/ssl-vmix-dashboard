@@ -38,6 +38,15 @@ describe('TRACKING GFX engine', () => {
     const lead = pushed.get('trk_leader')!;
     expect(lead.get('GAP 1.Text')).toBe('LEADER');
     expect(lead.get('GAP 2.Text')).toMatch(/^\+(<10|\d+) m$/);
+    // the designed split: LEADER small (GAPW), a distance as number + unit (GAPN, GAPU), no time
+    expect(lead.get('GAPW 1.Text')).toBe('LEADER');
+    expect(lead.get('GAPN 1.Text')).toBe('');
+    expect(lead.get('GAPN 2.Text')).toMatch(/^\+\d+$/);
+    expect(lead.get('GAPU 2.Text')).toBe('m');
+    expect(lead.get('GAPT 2.Text')).toBe('');
+    // the ranking in one of its two fields (RANK n or its half-space twin RANKH n), the other blank
+    const r1 = [lead.get('RANK 1.Text'), lead.get('RANKH 1.Text')];
+    expect(r1.filter((v) => v).length).toBeLessThanOrEqual(1);
     expect(['CAN', 'SWE', 'LTU', 'HUN']).toContain(lead.get('CODE 1.Text'));
     expect(lead.get('TEAM 1.Text')).toMatch(/^TEAM [A-Z]{3}$/); // the dashboard's own team name, not GeoRacing's
     expect(lead.get('POS 5.Text')).toBe(''); // rows past the boats are blank
