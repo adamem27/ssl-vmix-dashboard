@@ -57,5 +57,29 @@ export function applyTeamGraphicsOnStart(ctx: AssetCtx): TeamGraphicsResult | nu
   if (!ctx.db.prepare('SELECT 1 FROM teams LIMIT 1').get()) return null;
   const res = applyTeamGraphics(ctx);
   setSetting(ctx.db, 'graphics.version', TEAM_GRAPHICS_VERSION);
+  for (const [code, v] of Object.entries(FLAG_FIXES)) setSetting(ctx.db, `graphics.flagFix.${code}`, v);
   return res;
+}
+
+/** Bundled flags corrected later (GBR: the red diagonals as in the official flag), with the version of the fix. */
+export const FLAG_FIXES: Record<string, string> = { GBR: 'gbr-1' };
+
+/** Once per fix: the corrected bundled flags uploaded again into the teams with that code (new file names: vMix reloads them). */
+export function applyFlagFixesOnStart(ctx: AssetCtx, dir = graphicsDir()): string[] {
+  const done: string[] = [];
+  if (!dir) return done;
+  for (const [code, v] of Object.entries(FLAG_FIXES)) {
+    const key = `graphics.flagFix.${code}`;
+    if (getSetting(ctx.db, key) === v) continue;
+    const teams = ctx.db.prepare('SELECT id FROM teams WHERE upper(trim(code)) = ?').all(code) as { id: string }[];
+    for (const t of teams) {
+      for (const slot of ['flag_big', 'flag_small']) {
+        const file = path.join(dir, 'flags', `${code}_${slot.slice(5)}.png`);
+        if (fs.existsSync(file)) saveUpload(ctx, 'team', t.id, slot, fs.readFileSync(file), `${code}_${slot}.png`, { flagRounded: true });
+      }
+    }
+    if (teams.length) done.push(code);
+    setSetting(ctx.db, key, v);
+  }
+  return done;
 }
