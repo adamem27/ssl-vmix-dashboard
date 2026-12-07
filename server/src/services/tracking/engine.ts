@@ -25,6 +25,9 @@ import { autoMark, board, FieldContext, fieldsFor, GROW_ROWS, markChoices, rawBo
 import { BoardRow, BoardSmoother } from './calc.js';
 import { countdownGoPath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
 
+/** the leaderboards' row swap animation (Show trackingSwap); off, see tick() */
+const SWAP_ANIM = false;
+
 export const trackingConfigSchema = z.object({
   /** off: nothing is polled and nothing is written to vMix */
   enabled: z.boolean().default(false),
@@ -242,8 +245,10 @@ export class TrackingEngine {
       this.lastFields.set(g.id, f);
       if (!push || vmixDown) continue; // preview only, or vMix away: the preview still updates, nothing is sent until it answers again
       try {
-        // places changed: the leaderboard on air swaps the rows with its animation and writes them itself
-        if ((g.id === 'trk_leader' || g.id === 'trk_names') && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f, g.id)) continue;
+        // places changed: the leaderboard on air swaps the rows with its animation and writes them itself. Off: in vMix
+        // the swap pages (a row out and in again in one storyboard) left the rows hidden on air (7 Dec, Group D), so
+        // the rows are written as they are until the titles have separate out and in pages
+        if (SWAP_ANIM && (g.id === 'trk_leader' || g.id === 'trk_names') && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f, g.id)) continue;
         // a boat rounded the mark: the split times board grows a row on air
         if (g.id === 'trk_marks') {
           const grow = this.marksGrow(f);
