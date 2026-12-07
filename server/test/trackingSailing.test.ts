@@ -235,7 +235,7 @@ describe('the boards before GeoRacing has boats', () => {
     expect(f.get('ROWBG 3.Source')).toBe('');
     expect(fieldsFor('trk_chart', snap, ctx)!.get('ROWBG 2.Source')).toBe('chart_IND.png');
     expect(fieldsFor('trk_finish', snap, ctx)!.get('ROWBG 1.Source')).toBe('finish_BRN.png');
-    expect(fieldsFor('trk_leader', snap, ctx)!.has('ROWBG 1.Source')).toBe(false);
+    expect(fieldsFor('trk_leader', snap, ctx)!.get('ROWBG 1.Source')).toBe('small_BRN.png'); // the small boards too (rowGradients ROW_BARS small)
   });
 });
 
@@ -266,5 +266,25 @@ describe('timing at mark: which mark', () => {
   it('shows any mark picked in the panel', () => {
     const f = marksFields(snap(t0 + 900_000, [start, m1(['1', '2'], t0 + 400_000)]), { ...ctx, marksMark: 'm1' });
     expect([f.get('SPLIT.Text'), f.get('MARKNO.Text'), f.get('CODE 2.Text')]).toEqual(['SPLIT AT MARK 1', '1/3', 'ITA']);
+  });
+});
+
+describe('team gradients on the small boards', () => {
+  it('every row of the leaderboards, projected results and timing at mark gets its team\'s row picture', () => {
+    const t0 = Date.parse('2026-12-07T18:00:00Z');
+    const ranks = parseRanks(JSON.stringify([
+      { id: '1', name: 'FRANCE', nationality: 'FRA', start_number: '1', rank: 1, distance: 3000, gap_last_data: '0', finish_time: '' },
+      { id: '2', name: 'ITALY', nationality: 'ITA', start_number: '2', rank: 2, distance: 2900, gap_last_data: '0', finish_time: '' },
+    ]));
+    const sp = (no: string, rank: number) => ({ name: no, startNumber: no, nationality: no === '1' ? 'FRA' : 'ITA', actorId: no, rank, gap: rank * 10, gapFormatted: '', time: new Date(t0 + 400_000).toISOString() });
+    const snap: any = { splits: [{ id: 'm1', name: 'MARK 1', role: 'none', lap: 1, splits: [sp('1', 1), sp('2', 2)] }], race: { id: 'r', name: 'Race 1', startTime: new Date(t0).toISOString() }, live: null, ranks, actors: [], course: null, phase: 'racing', now: t0 + 500_000, races: [],
+      history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: t0 } };
+    const teams = new Map([['FRA', { teamId: 'tf', code: 'FRA', name: 'FRANCE', flag: '', ranking: '' }], ['ITA', { teamId: 'ti', code: 'ITA', name: 'ITALY', flag: '', ranking: '' }]]);
+    const ctx: any = { teams, standing: [{ teamId: 'ti', points: 4 }, { teamId: 'tf', points: 2 }], pointsByPlace: [4, 3], groupLabel: '', rowBg: (kind: string, code: string) => `${kind}:${code}` };
+    const lead = fieldsFor('trk_points', snap, ctx)!;
+    expect([lead.get('ROWBG 1.Source'), lead.get('ROWBG 2.Source'), lead.get('ROWBG 3.Source')]).toEqual(['small:FRA', 'small:ITA', '']);
+    expect([lead.get('PROWBG 1.Source'), lead.get('PROWBG 2.Source')]).toEqual(['wide:ITA', 'wide:FRA']);
+    const m = marksFields(snap, ctx);
+    expect([m.get('ROWBG 1.Source'), m.get('ROWBG 2.Source'), m.get('ROWBG 4.Source')]).toEqual(['small:FRA', 'small:ITA', '']);
   });
 });

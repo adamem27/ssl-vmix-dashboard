@@ -1,5 +1,6 @@
 /**
- * The rows of the large tracking boards (result + points, race results, race stats, position chart) in their teams'
+ * The rows of the tracking boards (the large ones: result + points, race results, race stats, position chart; the small
+ * ones: leaderboards, projected results, timing at mark) in their teams'
  * gradients, as the PNG generator draws them (version 1 of the team's gradient; the team's colours when it has none
  * yet): one picture per team and board, shown through the image fields ROWBG 1–4 under each row.
  */
@@ -16,9 +17,12 @@ import { Gradient, gradientVersions, renderElement } from '../generator/render.j
 /** A row's box on each board (pt, from finals-broadcast_ssl26_v2.pdf p27, p28, p54; rows 75 pt apart from y 405.5).
  * The chart's row leaves a gap where the white F pill of the background shows through. */
 export const ROW_BARS = {
-  finish: { x: 495, w: 930.25, hole: null as [number, number] | null },
-  results: { x: 322.25, w: 1275.75, hole: null as [number, number] | null },
-  chart: { x: 395, w: 1130.25, hole: [1426.75, 1471.98] as [number, number] | null },
+  finish: { x: 495, w: 930.25, h: 75, hole: null as [number, number] | null },
+  results: { x: 322.25, w: 1275.75, h: 75, hole: null as [number, number] | null },
+  chart: { x: 395, w: 1130.25, h: 75, hole: [1426.75, 1471.98] as [number, number] | null },
+  // the small boards (leaderboards, timing at mark: the panel's inside, rows 40 px) and the wider projected board
+  small: { x: 97, w: 288, h: 40, hole: null as [number, number] | null },
+  wide: { x: 97, w: 387, h: 40, hole: [393, 425] as [number, number] | null }, // the light pill of the race being sailed shows through
 } as const;
 export type RowBarKind = keyof typeof ROW_BARS;
 export const ROW_H = 75;
@@ -36,7 +40,7 @@ export function teamGradient(db: AssetCtx['db'], code: string): Gradient | null 
 
 export function drawRowGradient(kind: RowBarKind, g: Gradient): Buffer {
   const bar = ROW_BARS[kind];
-  const W = Math.round(bar.w * SCALE), H = ROW_H * SCALE;
+  const W = Math.round(bar.w * SCALE), H = bar.h * SCALE;
   const r = renderElement({ width: W, height: H, radius: 0, opacity: 100, flip: false, angleOffset: 0, strokeWidth: 0, strokeColor: '#000000', strokeGradient: false, strokeAngle: 0, strokeOpacity: 0, pattern: false, patternOpacity: 0, patternScale: 100 }, g);
   const hole = bar.hole ? bar.hole.map((v) => (v - bar.x) * SCALE) : null;
   return encodePng(W, H, (x, y) => {
