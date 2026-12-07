@@ -216,7 +216,7 @@ export class TrackingEngine {
     }
     smoother = new BoardSmoother();
     /** the board as shown (BoardSmoother), worked out once per tick */
-    shownBoard = { rows: [], moved: [] };
+    shownBoard = { rows: [], moved: [], rose: [] };
     settle(s, ctx) {
         this.smoother.refreshMs = this.smoother.settleMs = this.config.boardRefreshS * 1000;
         this.shownBoard = this.smoother.update(rawBoard(s, ctx), s.now, `${s.source}|${s.race?.id ?? ''}`);
@@ -240,9 +240,10 @@ export class TrackingEngine {
             if (!push || vmixDown)
                 continue; // preview only, or vMix away: the preview still updates, nothing is sent until it answers again
             try {
-                // places changed: the leaderboard on air turns the rows out and in with the new boats and writes them itself
-                // (titles with separate out and in pages, SWAP2; others get the rows written straight)
-                if ((g.id === 'trk_leader' || g.id === 'trk_names') && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f, g.id))
+                // places changed: a leaderboard on air moves the rows whose boat changed and writes them itself (titles with
+                // the swap copies, SWAP3, or the older out/in pages, SWAP2; others get the rows written straight)
+                if ((g.id === 'trk_leader' || g.id === 'trk_names' || g.id === 'trk_points') && this.shownBoard.moved.length && this.show.trackingSwap
+                    && await this.show.trackingSwap(this.shownBoard.moved, f, g.id, this.shownBoard.rose))
                     continue;
                 // a boat rounded the mark: the split times board grows a row on air
                 if (g.id === 'trk_marks') {

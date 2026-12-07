@@ -222,6 +222,20 @@ const row8 = (...keys) => Array.from({ length: 8 }, (_, i) => keys[i] ?? null);
  */
 /** vMix calls sent at once when a title takes many fields. */
 const SET_BATCH = 8;
+/** A leaderboard's swap copies (build_tracking.py swap_sets): [copy, the row's own field, row number] for each field
+ * X…, U…, D… of the title whose row field is there too (e.g. XCODE 2.Text of CODE 2.Text). */
+export function swapCopies(input) {
+    if (!input.fields.some((f) => f.toLowerCase() === 'swap3.text'))
+        return [];
+    const names = new Set(input.fields);
+    const out = [];
+    for (const f of input.fields) {
+        const m = f.match(/^[XUD](.+ ([1-4])\.(?:Text|Source))$/);
+        if (m && names.has(m[1]))
+            out.push([f, m[1], Number(m[2])]);
+    }
+    return out;
+}
 export const PRESET_PAGES = { deck1: 1, deck2: 3, tracking: 7, fallback: 8, teams: 9, teamPages: 16 };
 /** The team a page's keys act on: its code, or @<place> while the place is empty (a key press then says so). */
 const teamArg = (t) => t.code || `@${t.place ?? ''}`;
@@ -508,9 +522,13 @@ export class Show {
     /** the fields of a tracking title as this input takes them (the 4-race projected board while fewer were sailed) */
     trackingFor(id, input, f) {
         if (id === 'trk_names')
-            return this.namesFields(f);
+            f = this.namesFields(f);
         if (id === 'trk_projected' && !/_\d\.gtzip$/i.test(input.title) && !/_\d$/.test(input.title))
             return projectedAs4(f);
+        // a leaderboard's swap copies stay empty except while a change of places runs (one cut short leaves none behind)
+        const copies = swapCopies(input);
+        if (copies.length && !(this.trkSwap.id === id && Date.now() < this.trkSwap.copiesUntil))
+            f = new Map([...f, ...copies.map(([c]) => [c, ''])]);
         return f;
     }
     /**
@@ -529,6 +547,11 @@ export class Show {
         // the points on the leaderboard roll up from 0 for a moment: the 1 s sync leaves them alone meanwhile
         if (id === 'trk_leader' && Date.now() < this.trkPoints.rollUntil)
             fields = new Map([...fields].filter(([k]) => !k.startsWith('TOT ')));
+        // a change of places runs: its rows are written by it (trackingSwap)
+        if (this.trkSwap.id === id && Date.now() < this.trkSwap.rowsUntil) {
+            const busy = new Set(this.trkSwap.rows);
+            fields = new Map([...fields].filter(([k]) => !busy.has(Number(k.match(/ (\d)\.(?:Text|Source|Colour)$/)?.[1]))));
+        }
         const g = this.graphic(id);
         const { inputs } = await this.snapshot();
         const input = this.resolve(g, inputs);
@@ -1400,12 +1423,16 @@ export class Show {
      * so a row out and in again in the same page stayed hidden (7 Dec). false: not on air, or a title without these
      * pages (field SWAP2): push as usual.
      */
-    async trackingSwap(moved, fields, id = 'trk_leader') {
+    async trackingSwap(moved, fields, id = 'trk_leader', rose = []) {
         const g = this.graphic(id);
         const snap = await this.snapshot();
         const input = this.resolve(g, snap.inputs);
         const rows = moved.filter((k) => k >= 1 && k <= 4);
-        if (!input || snap.overlays[g.overlay] !== input.number || !rows.length || !input.fields.some((f) => f.toLowerCase() === 'swap2.text'))
+        if (!input || snap.overlays[g.overlay] !== input.number || !rows.length)
+            return false;
+        if (swapCopies(input).length)
+            return this.swapRows(id, input, rows, rose, fields);
+        if (id === 'trk_points' || !input.fields.some((f) => f.toLowerCase() === 'swap2.text'))
             return false;
         const out = id === 'trk_leader' && this.trkPoints.shown ? 5 : 3;
         const at = encodeURIComponent(input.key || input.number);
@@ -1413,6 +1440,64 @@ export class Show {
         await this.wait(this.swapAtMs);
         await this.pushTracking(id, fields);
         await this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=Page${out + 1}`);
+        return true;
+    }
+    /** a change of places that runs (swapRows): its rows are not written by the 1 s sync until `rowsUntil`, and its
+     * copies are not blanked until `copiesUntil` */
+    trkSwap = { id: '', rows: [], rowsUntil: 0, copiesUntil: 0 };
+    /** the running change of places (tests wait for it) */
+    swapRun = Promise.resolve();
+    /** after the copies of the rows are written, before the swap page starts (vMix loads their pictures) */
+    swapLoadMs = 150;
+    /** from the swap page's start until its new rows have wiped in (title: SWAP_HOLD 0.35 s + 3 × 0.05 s + 0.42 s) */
+    swapDoneMs = 1000;
+    /**
+     * Places changed on a leaderboard on air, in a title with the swap copies (SWAP3, build_tracking.py swap_sets):
+     * only the rows whose boat changed move. Each row k has three empty copies over it: OLD (X…), UP (U…: a boat that
+     * gained places) and DOWN (D…: one that lost them). The row as vMix has it goes into OLD (nothing changes on
+     * screen), the swap page starts (it waits 0.35 s), the new boat goes into UP or DOWN and the row under OLD is blanked;
+     * the new boat wipes in from the side it came from while the old one fades. Then the row itself is written again
+     * under it and the copies are blanked. It runs on its own: the 1 s sync goes on (leaving these rows alone).
+     */
+    swapRows(id, input, rows, rose, fields) {
+        if (this.trkSwap.id === id && Date.now() < this.trkSwap.copiesUntil)
+            return true; // one at a time: the next sync writes the rows
+        const page = id === 'trk_leader' ? (this.trkPoints.shown ? 'Page4' : 'Page3') : id === 'trk_names' ? 'Page3' : 'Page1';
+        const now = new Map([...this.trackingFor(id, input, fields)].map(([k, v]) => [k.toLowerCase(), v]));
+        const copies = swapCopies(input).filter(([, , k]) => rows.includes(k));
+        const old = new Map(), into = new Map(), blank = new Map();
+        for (const [copy, row, k] of copies) {
+            const was = input.values?.[row] ?? '';
+            if (copy[0] === 'X')
+                old.set(copy, was);
+            if (copy[0] === (rose.includes(k) ? 'U' : 'D'))
+                into.set(copy, now.get(row.toLowerCase()) ?? was);
+            blank.set(copy, '');
+        }
+        const under = new Map(copies.filter(([c]) => c[0] === 'X').map(([, row]) => [row, '']));
+        const t0 = Date.now();
+        this.trkSwap = { id, rows, rowsUntil: t0 + 5000, copiesUntil: t0 + 6000 };
+        const at = encodeURIComponent(input.key || input.number);
+        const run = (async () => {
+            try {
+                await this.set(input, old);
+                await this.wait(this.swapLoadMs);
+                await this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=${page}`);
+                const started = Date.now();
+                await this.set(input, new Map([...into, ...under]));
+                await this.wait(Math.max(0, this.swapDoneMs - (Date.now() - started)));
+                // the rows themselves again, under the new boats (the latest fields: a second may have passed)
+                this.trkSwap.rowsUntil = 0;
+                await this.pushTracking(id, this.trackingFields?.(id) ?? fields);
+                await this.wait(this.swapLoadMs);
+                await this.set(input, blank);
+            }
+            finally {
+                this.trkSwap.rowsUntil = 0;
+                this.trkSwap.copiesUntil = 0;
+            }
+        })();
+        this.swapRun = run.catch(() => { });
         return true;
     }
     /**

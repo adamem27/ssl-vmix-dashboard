@@ -1,8 +1,14 @@
 {
-  "version": "1.0.339",
-  "commit": "841e041",
-  "date": "2026-12-07T22:23:57Z",
+  "version": "1.0.340",
+  "commit": "e5bd325",
+  "date": "2026-12-07T23:25:22Z",
   "changes": [
+    {
+      "version": "1.0.340",
+      "commit": "e5bd325",
+      "date": "2026-12-07T23:25:22Z",
+      "text": "Tracking: leaderboard place changes move only the rows that changed; row bars are the PNG generator's elements (#54)"
+    },
     {
       "version": "1.0.339",
       "commit": "841e041",
@@ -476,12 +482,6 @@
       "commit": "2682937",
       "date": "2026-11-24T23:07:54Z",
       "text": "Static commentator page: new data shows within ~3 s (watches status.json, ?refresh=<s> sets how often) (#25)"
-    },
-    {
-      "version": "1.0.260",
-      "commit": "51f228c",
-      "date": "2026-11-23T22:02:19Z",
-      "text": "Commentator screen: Results tab with every group, notes and messages for the commentators, iframe code (#24)"
     }
   ]
 }
