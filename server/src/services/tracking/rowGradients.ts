@@ -22,7 +22,12 @@ export const ROW_BARS = {
   chart: { x: 395, w: 1130.25, h: 75, hole: [1426.75, 1471.98] as [number, number] | null },
   // the small boards (leaderboards, timing at mark: the panel's inside, rows 40 px) and the wider projected board
   small: { x: 97, w: 288, h: 40, hole: null as [number, number] | null },
-  wide: { x: 97, w: 387, h: 40, hole: [393, 425] as [number, number] | null }, // the light pill of the race being sailed shows through
+  // the projected board with 1–4 race columns (ssl_trk_projected_1…_4, a column 34 px); the row runs on over the
+  // light pill of the race being sailed (Adam): its number turns white on the gradient
+  proj1: { x: 97, w: 387 - 3 * 34, h: 40, hole: null as [number, number] | null },
+  proj2: { x: 97, w: 387 - 2 * 34, h: 40, hole: null as [number, number] | null },
+  proj3: { x: 97, w: 387 - 34, h: 40, hole: null as [number, number] | null },
+  proj4: { x: 97, w: 387, h: 40, hole: null as [number, number] | null },
 } as const;
 export type RowBarKind = keyof typeof ROW_BARS;
 export const ROW_H = 75;

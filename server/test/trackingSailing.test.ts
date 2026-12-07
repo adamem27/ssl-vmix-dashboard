@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, legAxes, reorderByCourse } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { fieldsFor, marksFields, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
+import { fieldsFor, marksFields, projectedAs4, projectedCols, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
 import { parseRanks } from '../src/services/tracking/parse.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
@@ -283,8 +283,23 @@ describe('team gradients on the small boards', () => {
     const ctx: any = { teams, standing: [{ teamId: 'ti', points: 4 }, { teamId: 'tf', points: 2 }], pointsByPlace: [4, 3], groupLabel: '', rowBg: (kind: string, code: string) => `${kind}:${code}` };
     const lead = fieldsFor('trk_points', snap, ctx)!;
     expect([lead.get('ROWBG 1.Source'), lead.get('ROWBG 2.Source'), lead.get('ROWBG 3.Source')]).toEqual(['small:FRA', 'small:ITA', '']);
-    expect([lead.get('PROWBG 1.Source'), lead.get('PROWBG 2.Source')]).toEqual(['wide:ITA', 'wide:FRA']);
+    expect([lead.get('PROWBG 1.Source'), lead.get('PROWBG 2.Source')]).toEqual(['proj1:ITA', 'proj1:FRA']);
+    // race 1: one race column (the race being sailed, white on the gradient), the board as narrow as that
+    expect([lead.get('PCOLS.Text'), lead.get('RH 1.Text'), lead.get('RH 2.Text'), lead.get('R1 1.Colour')]).toEqual(['1', 'R1', '', '#FFFFFF']);
     const m = marksFields(snap, ctx);
     expect([m.get('ROWBG 1.Source'), m.get('ROWBG 2.Source'), m.get('ROWBG 4.Source')]).toEqual(['small:FRA', 'small:ITA', '']);
+  });
+});
+
+describe('projected results as wide as the races so far', () => {
+  it('race 2: R1 and R2 (the one being sailed) in their own columns; the 4-race title gets them moved to R3, R4', () => {
+    const f = new Map([['PCOLS.Text', '2'], ['RH 1.Text', 'R1'], ['RH 2.Text', 'R2'], ['RH 3.Text', ''], ['RH 4.Text', ''],
+      ['R1 1.Text', '4'], ['R2 1.Text', '3'], ['R3 1.Text', ''], ['R4 1.Text', ''], ['R2 1.Colour', '#131823'], ['PTS 1.Text', '4']]);
+    const g = projectedAs4(f);
+    expect([g.get('RH 1.Text'), g.get('RH 2.Text'), g.get('RH 3.Text'), g.get('RH 4.Text')]).toEqual(['', '', 'R1', 'R2']);
+    expect([g.get('R1 1.Text'), g.get('R2 1.Text'), g.get('R3 1.Text'), g.get('R4 1.Text'), g.get('R4 1.Colour')]).toEqual(['', '', '4', '3', '#131823']);
+    expect(g.get('PTS 1.Text')).toBe('4');
+    expect(projectedCols(2)).toBe(2);
+    expect(projectedCols(6)).toBe(4);
   });
 });

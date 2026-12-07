@@ -72,7 +72,7 @@ export interface FieldContext {
   /** the group's teams from the dashboard, in its order: the boards show them while GeoRacing has no boats */
   roster?: TeamInfo[];
   /** a row of a large board in the team's gradient (rowGradients.ts); none in tests */
-  rowBg?: (kind: 'finish' | 'results' | 'chart' | 'small' | 'wide', code: string) => string;
+  rowBg?: (kind: 'finish' | 'results' | 'chart' | 'small' | 'proj1' | 'proj2' | 'proj3' | 'proj4', code: string) => string;
   /** the long sponsor bar's picture with the logos set in the tab (sponsors.ts); none in tests */
   sponsorBar?: (kind: 'wide' | 'narrow') => string;
   /** a piece of the split times board's background (images.ts marksPiecePath: strip1–4, cap); none in tests */
@@ -99,6 +99,32 @@ type F = Map<string, string>;
 const ROWS = 8;
 /** race columns of the projected results board (R1…R4) */
 const RACE_COLS = 4;
+
+/** The projected board's race columns for the race being sailed: 1–4 (from race 5 on the last four). */
+export const projectedCols = (raceNo: number) => Math.min(RACE_COLS, Math.max(1, Math.round(raceNo) || 1));
+
+/**
+ * The projected board's fields for the 4-race title (ssl_trk_projected) while fewer races were sailed: the columns
+ * moved right, so the race being sailed stays on its light pill (R4) and the ones before it come before it.
+ */
+export function projectedAs4(f: Map<string, string>): Map<string, string> {
+  const cols = Number(f.get('PCOLS.Text') ?? RACE_COLS);
+  if (!(cols >= 1 && cols < RACE_COLS)) return f;
+  const d = RACE_COLS - cols;
+  const cell = /^R(\d) (\d+)\.(Text|Colour)$/, head = /^RH (\d)\.Text$/;
+  const out = new Map([...f].filter(([k]) => !cell.test(k) && !head.test(k)));
+  for (const [k, v] of f) {
+    const m = cell.exec(k), h = head.exec(k);
+    if (m && Number(m[1]) <= cols) out.set(`R${Number(m[1]) + d} ${m[2]}.${m[3]}`, v);
+    else if (h && Number(h[1]) <= cols) out.set(`RH ${Number(h[1]) + d}.Text`, v);
+  }
+  const rows = [...f.keys()].map((k) => cell.exec(k)).filter((m) => m && m[3] === 'Text').map((m) => m![2]);
+  for (let j = 1; j <= d; j++) {
+    out.set(`RH ${j}.Text`, '');
+    for (const k of new Set(rows)) out.set(`R${j} ${k}.Text`, '');
+  }
+  return out;
+}
 /** mark columns of the race results board (START, MARK 1, GATE 2, MARK 3) */
 const MARK_COLS = 4;
 const LEG_SLOTS = 4;
@@ -126,7 +152,8 @@ export function rosterRows(ctx: Pick<FieldContext, 'roster'>): BoardRow[] {
 /** The finished boats, or the group's teams while there are no boats at all (the board is never empty). */
 const finishedOrRoster = (rows: BoardRow[]) => (rows.length && rows.every((r) => r.roster) ? rows : rows.filter((r) => r.finished));
 /** ROWBG k: the row in its team's gradient on the large boards */
-function rowBg(f: F, ctx: FieldContext, kind: 'finish' | 'results' | 'chart' | 'small' | 'wide', k: number, code: string, prefix = '') {
+type RowKind = 'finish' | 'results' | 'chart' | 'small' | 'proj1' | 'proj2' | 'proj3' | 'proj4';
+function rowBg(f: F, ctx: FieldContext, kind: RowKind, k: number, code: string, prefix = '') {
   if (ctx.rowBg) f.set(`${prefix}ROWBG ${k}.Source`, code ? ctx.rowBg(kind, code) : '');
 }
 
@@ -356,7 +383,13 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     const projOf = new Map(proj.map((p) => [p.teamId, p.projected]));
     rows.slice(0, n).forEach((r, i) => { const id = teamOf(ctx, r).teamId; f.set(`TOT ${i + 1}.Text`, id && projOf.has(id) ? String(projOf.get(id)) : ''); });
     blankRows(f, rows.length + 1, n, ['TOT']);
-    // the projected results board: group standing with this race's points counted, R1…R4 and Pts
+    // the projected results board: group standing with this race's points counted, the group's races so far
+    // R1…Rn (n = the race being sailed, on the light pill; the last 4 from race 5 on) and Pts. The titles are as wide
+    // as their columns (ssl_trk_projected_1…_4: PCOLS tells Show which one); projectedAs4 fits a 4-race title
+    const now = raceNo ?? (ctx.standing[0]?.races?.length ?? 0) + 1;
+    const cols = projectedCols(now);
+    const first = now - cols + 1;
+    f.set('PCOLS.Text', String(cols));
     proj.slice(0, n).forEach((p, i) => {
       const t = info.get(p.teamId);
       const k = i + 1;
@@ -365,21 +398,21 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
       f.set(`PCODE ${k}.Text`, t?.code ?? '');
       setRank(f, `PRANK ${k}`, t?.ranking, afterCode(t?.code ?? ""));
       f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
-      rowBg(f, ctx, 'wide', k, t?.code ?? '', 'P');
+      rowBg(f, ctx, `proj${cols}` as RowKind, k, t?.code ?? '', 'P');
       f.set(`PTS ${k}.Text`, String(p.points));
       f.set(`PROJ ${k}.Text`, String(p.projected));
       f.set(`MOVE ${k}.Text`, p.move > 0 ? `▲${p.move}` : p.move < 0 ? `▼${-p.move}` : '–');
-      // the last column (the light pill) is the race being sailed, the ones before it the races before
       const past = races.get(p.teamId) ?? [];
       for (let j = 1; j <= RACE_COLS; j++) {
-        const race = (raceNo ?? past.length + 1) - (RACE_COLS - j);
-        f.set(`R${j} ${k}.Text`, j === RACE_COLS ? String(p.projected - p.points) : race >= 1 ? String(past[race - 1] ?? '') : '');
+        const race = first + j - 1;
+        f.set(`R${j} ${k}.Text`, j === cols ? String(p.projected - p.points) : j < cols && race >= 1 ? String(past[race - 1] ?? '') : '');
       }
+      // the race being sailed: dark on the light pill, white on the team's gradient over it
+      f.set(`R${cols} ${k}.Colour`, f.get(`PROWBG ${k}.Source`) ? '#FFFFFF' : '#131823');
     });
-    for (let k = proj.length + 1; k <= 4; k++) rowBg(f, ctx, 'wide', k, '', 'P');
+    for (let k = proj.length + 1; k <= 4; k++) rowBg(f, ctx, `proj${cols}` as RowKind, k, '', 'P');
     blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PRANKH', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
-    const now = raceNo ?? (ctx.standing[0]?.races?.length ?? 0) + 1;
-    for (let j = 1; j <= RACE_COLS; j++) { const race = now - (RACE_COLS - j); f.set(`RH ${j}.Text`, race >= 1 ? `R${race}` : ''); }
+    for (let j = 1; j <= RACE_COLS; j++) { const race = first + j - 1; f.set(`RH ${j}.Text`, j <= cols && race >= 1 ? `R${race}` : ''); }
   }
   return f;
 }
