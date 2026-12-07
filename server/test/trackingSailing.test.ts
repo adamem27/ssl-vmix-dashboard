@@ -145,4 +145,10 @@ describe('the texts on the graphics', () => {
     expect(fieldsFor('trk_finish', snap, ctx())!.get('LPTS.Text')).toBe('Points');
     expect(fieldsFor('trk_projected', snap, ctx())!.get('LPTS.Text')).toBe('Pts');
   });
+  it('fills the long sponsor bar of the large boards only, the narrower one on result + points', () => {
+    const c = { ...ctx(), sponsorBar: (k: string) => `bar_${k}.png` };
+    expect(fieldsFor('trk_results', snap, c)!.get('SPONSORS.Source')).toBe('bar_wide.png');
+    expect(fieldsFor('trk_finish', snap, c)!.get('SPONSORS.Source')).toBe('bar_narrow.png');
+    expect(fieldsFor('trk_leader', snap, c)!.has('SPONSORS.Source')).toBe(false);
+  });
 });

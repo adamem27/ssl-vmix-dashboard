@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { PNG } from 'pngjs';
+import { drawSponsorBar, sponsorSlots, SPONSOR_BARS } from '../src/services/tracking/sponsors.js';
+import { normalizeLogo } from '../src/services/logo.js';
+import { buildApp } from '../src/app.js';
+import { setup } from './helpers.js';
+
+/** a solid logo w × h on a white background (cleared on upload) */
+function logo(w: number, h: number) {
+  const p = new PNG({ width: w + 20, height: h + 20 });
+  for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+    const o = (y * p.width + x) * 4, ink = x >= 10 && x < w + 10 && y >= 10 && y < h + 10;
+    p.data[o] = ink ? 20 : 255; p.data[o + 1] = ink ? 40 : 255; p.data[o + 2] = ink ? 200 : 255; p.data[o + 3] = 255;
+  }
+  return normalizeLogo(PNG.sync.write(p));
+}
+
+describe('the long sponsor bar', () => {
+  it('puts four logos where the design has its four SPONSOR placeholders', () => {
+    expect(sponsorSlots('wide', 4).map((s) => s.cx)).toEqual([545, 765, 1155, 1375]);
+  });
+  it('spreads any number evenly round the emblem, the odd one on the left', () => {
+    const s = sponsorSlots('wide', 5).map((x) => x.cx);
+    expect(s.filter((x) => x < 960)).toHaveLength(3);
+    expect(s.filter((x) => x > 960)).toHaveLength(2);
+    expect(s[1] - s[0]).toBeCloseTo(s[2] - s[1]);
+    expect(sponsorSlots('narrow', 0)).toEqual([]);
+  });
+  it('draws the logos inside the bar, the same area each, none over the emblem', () => {
+    const png = drawSponsorBar('wide', [logo(300, 40), logo(100, 100), logo(60, 120), logo(200, 50)]);
+    if (!png) return; // no canvas module here
+    const im = PNG.sync.read(png);
+    const bar = SPONSOR_BARS.wide;
+    expect([im.width, im.height]).toEqual([bar.w * 2, bar.h * 2]);
+    // nothing drawn round the emblem in the middle (875–1045 pt)
+    let mid = 0;
+    for (let y = 0; y < im.height; y++) for (let x = (875 - bar.x) * 2; x < (1045 - bar.x) * 2; x++) mid += im.data[(y * im.width + x) * 4 + 3];
+    expect(mid).toBe(0);
+    let ink = 0;
+    for (let i = 3; i < im.data.length; i += 4) ink += im.data[i] > 128 ? 1 : 0;
+    expect(ink).toBeGreaterThan(4 * 1500);
+  });
+});
+
+describe('sponsor logos in the TRACKING GFX tab', () => {
+  it('uploads a logo, lists it, serves it and the bar, and removes it through the config', async () => {
+    const { db, ctx, sync } = setup();
+    const app = await buildApp({ db, assetsDir: ctx.assetsDir, sync });
+    const raw = new PNG({ width: 120, height: 40 });
+    for (let i = 0; i < raw.data.length; i += 4) { raw.data[i] = 200; raw.data[i + 3] = 255; raw.data[i + 1] = i % 480 < 240 ? 0 : 255; raw.data[i + 2] = 0; }
+    const body = Buffer.concat([
+      Buffer.from('--XX\r\nContent-Disposition: form-data; name="file"; filename="a.png"\r\nContent-Type: image/png\r\n\r\n'),
+      PNG.sync.write(raw), Buffer.from('\r\n--XX--\r\n'),
+    ]);
+    const up = await app.inject({ method: 'POST', url: '/api/tracking/sponsors', payload: body, headers: { 'content-type': 'multipart/form-data; boundary=XX' } });
+    expect(up.statusCode).toBe(200);
+    const list: string[] = up.json().sponsors;
+    expect(list).toHaveLength(1);
+    expect((await app.inject({ method: 'GET', url: `/api/tracking/sponsors/${list[0]}` })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/tracking/sponsors/..%2Fx.png' })).statusCode).toBe(400);
+    const bar = await app.inject({ method: 'GET', url: '/api/tracking/sponsor-bar?kind=wide' });
+    if (bar.statusCode !== 404) expect(bar.headers['content-type']).toBe('image/png'); // 404 only without the canvas module
+    const put = await app.inject({ method: 'PUT', url: '/api/tracking/config', payload: { sponsors: [] } });
+    expect(put.json().sponsors).toEqual([]);
+    await app.close();
+  });
+});

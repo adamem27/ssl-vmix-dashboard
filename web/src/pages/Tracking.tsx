@@ -6,7 +6,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 /** What GET /api/tracking answers (server/src/services/tracking/engine.ts view()). */
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
-  pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; texts: Record<string, string>;
+  pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; texts: Record<string, string>; sponsors: string[];
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -90,6 +90,7 @@ export function TrackingPage() {
         </div>
         <div className="space-y-4">
           <TextsCard v={v} save={save} />
+          <SponsorsCard v={v} save={save} onChange={refresh} />
           <SettingsCard v={v} save={save} onToken={refresh} />
           <ReplayCard v={v} onChange={refresh} />
         </div>
@@ -265,6 +266,42 @@ function TextsCard({ v, save }: { v: TrackingView; save: (p: Partial<TrackingCon
       {v.texts.filter((x) => main.includes(x.key)).map(row)}
       <button className="text-xs font-semibold text-ink-300 underline" onClick={() => setMore(!more)}>{more ? 'Hide labels' : 'Labels and column heads…'}</button>
       {more && v.texts.filter((x) => !main.includes(x.key)).map(row)}
+    </section>
+  );
+}
+
+/** The long sponsor bar of the large boards: logos uploaded here, spread evenly round the SSL emblem by the dashboard. */
+function SponsorsCard({ v, save, onChange }: { v: TrackingView; save: (p: Partial<TrackingConfig>) => void; onChange: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const list = v.config.sponsors ?? [];
+  const upload = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy(true);
+    try { for (const f of Array.from(files)) await api.upload('/api/tracking/sponsors', f); onChange(); } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  const move = (i: number, d: number) => { const l = [...list]; const [x] = l.splice(i, 1); l.splice(i + d, 0, x); save({ sponsors: l }); };
+  return (
+    <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+      <h2 className="text-sm font-bold uppercase tracking-widest text-ink-300">Sponsor bar</h2>
+      <p className="text-xs text-ink-400">The long bar under the large boards (result, results, stats, chart). Logos are spread evenly left and right of the SSL emblem, in this order, each the same visual size; backgrounds are cleared. On air within a second.</p>
+      <img src={`/api/tracking/sponsor-bar?kind=wide&v=${encodeURIComponent(list.join(','))}`} alt="" className="w-full rounded-full bg-[#d8e1ef]" />
+      <div className="flex flex-wrap gap-2">
+        {list.map((n, i) => (
+          <div key={n} className="flex items-center gap-1 rounded-md border border-ink-700 bg-[#d8e1ef] p-1">
+            <img src={`/api/tracking/sponsors/${n}`} alt="" className="h-8 w-16 object-contain" />
+            <div className="flex flex-col text-[10px] text-ink-900">
+              <button disabled={i === 0} onClick={() => move(i, -1)} title="Move left">◀</button>
+              <button disabled={i === list.length - 1} onClick={() => move(i, 1)} title="Move right">▶</button>
+            </div>
+            <button className="px-1 text-xs font-bold text-red-700" onClick={() => save({ sponsors: list.filter((x) => x !== n) })} title="Remove">✕</button>
+          </div>
+        ))}
+      </div>
+      <label className={cx('inline-flex cursor-pointer items-center rounded-md border border-ink-700 px-3 py-1.5 text-sm font-semibold', busy && 'opacity-50')}>
+        {busy ? 'Uploading…' : 'Add logos (PNG or JPG)'}
+        <input type="file" accept="image/png,image/jpeg" multiple className="hidden" disabled={busy} onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+      </label>
     </section>
   );
 }
