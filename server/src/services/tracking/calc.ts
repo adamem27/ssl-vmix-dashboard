@@ -229,7 +229,14 @@ export function projectedStanding(standing0: StandingIn[], liveOrder: string[], 
     return { teamId: s.teamId, points: s.points, racePoints, projected: Math.round((s.points + racePoints) * 100) / 100, position: 0, previousPosition: (prev.get(s.teamId) ?? 0) + 1, move: 0 };
   });
   rows.sort((a, b) => b.projected - a.projected || a.previousPosition - b.previousPosition);
-  rows.forEach((r, i) => { r.position = i + 1; r.move = r.previousPosition - r.position; });
+  // teams level on points before the race share their place: moving within that block is no move (in race 1 every
+  // team has 0, so the arrows would only show the race order)
+  rows.forEach((r, i) => {
+    r.position = i + 1;
+    const lo = 1 + standing.filter((s) => s.points > r.points).length;
+    const hi = standing.filter((s) => s.points >= r.points).length;
+    r.move = r.position < lo ? lo - r.position : r.position > hi ? hi - r.position : 0;
+  });
   return rows;
 }
 
