@@ -55,23 +55,29 @@ export function leaderboard(inp: BoardInput): BoardRow[] {
   const start = Date.parse(inp.startTime ?? '');
   const now = inp.now ?? Date.now();
   let rows: BoardRow[] = [];
+  // age of each boat's data from the live frame (frame time − its last raw GPS time): measured on GeoRacing's own clock,
+  // so it holds whatever ranks' gap_last_data means mid-race; ranks' value only when the frame lacks the boat
+  const liveAge = new Map<string, number>();
+  const frameT = Date.parse(inp.live?.time ?? '');
+  for (const p of inp.live?.positions ?? []) {
+    const last = Date.parse(p.lastDataTime);
+    if (Number.isFinite(last)) liveAge.set(String(p.id), Math.max(0, ((Number.isFinite(frameT) ? frameT : now) - last) / 1000));
+  }
   if (inp.ranks?.length) {
     rows = inp.ranks.map((r) => ({
       actorId: r.id, nationality: r.nationality || actors.get(r.id)?.nationality || '', name: r.name || actors.get(r.id)?.name || '',
       startNumber: r.startNumber, position: r.rank, distance: r.distance, gapMeters: 0, apiGap: r.gap, speedKn: r.speedKn || r.speedMs * MS_TO_KN,
       finished: !!r.finishTime, finishTime: r.finishTime, raceTimeS: null, gapToWinnerS: null,
-      secondsSinceData: Number.isFinite(r.gapLastData) ? r.gapLastData : null, stale: false,
+      secondsSinceData: liveAge.get(String(r.id)) ?? (Number.isFinite(r.gapLastData) ? r.gapLastData : null), stale: false,
     }));
   } else if (inp.live) {
-    const frameTime = Date.parse(inp.live.time);
     rows = inp.live.positions.filter((p) => p.type === 1).map((p) => {
       const a = actors.get(p.id);
-      const last = Date.parse(p.lastDataTime);
       return {
         actorId: p.id, nationality: a?.nationality ?? '', name: a?.name ?? p.id, startNumber: a?.startNumber ?? '',
         position: p.rank, distance: p.distance, gapMeters: 0, apiGap: p.gapDistance || null, speedKn: p.speed * MS_TO_KN,
         finished: !!p.finishTime, finishTime: p.finishTime, raceTimeS: null, gapToWinnerS: null,
-        secondsSinceData: Number.isFinite(last) ? Math.max(0, ((Number.isFinite(frameTime) ? frameTime : now) - last) / 1000) : null, stale: false,
+        secondsSinceData: liveAge.get(String(p.id)) ?? null, stale: false,
       };
     });
   }

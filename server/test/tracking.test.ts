@@ -74,6 +74,20 @@ describe('TRACKING GFX calculations', () => {
     expect(rows.map((r) => Math.round(r.gapMeters))).toEqual([0, 124]);
     expect(rows.map((r) => r.stale)).toEqual([false, true]);
   });
+  it('takes the data age from the live frame when it has the boat, not from ranks gap_last_data', () => {
+    const ranks = parseRanks(JSON.stringify([
+      { id: '1', name: 'A', nationality: 'AAA', rank: 1, distance: 3000, gap_last_data: '5000', finish_time: '' },
+      { id: '2', name: 'B', nationality: 'BBB', rank: 2, distance: 2876.4, gap_last_data: '5000', finish_time: '' },
+      { id: '3', name: 'C', nationality: 'CCC', rank: 3, distance: 2800, gap_last_data: '5000', finish_time: '' },
+    ]));
+    const live = parseLive(JSON.stringify([{ time: '2026-12-07T17:40:30.000Z', positions: [
+      { id: 1, type: 1, r: 1, d: 3000, last_raw_data_time: '2026-12-07T17:40:28.000Z' },
+      { id: 2, type: 1, r: 2, d: 2876.4, last_raw_data_time: '2026-12-07T17:39:00.000Z' },
+    ] }]));
+    const rows = leaderboard({ ranks, live });
+    expect(rows.map((r) => r.secondsSinceData)).toEqual([2, 90, 5000]);
+    expect(rows.map((r) => r.stale)).toEqual([false, true, true]);
+  });
   it('projects the group standing from the live order (ties keep the current standing order)', () => {
     const standing = [{ teamId: 'POL', points: 10 }, { teamId: 'GER', points: 9 }, { teamId: 'ITA', points: 8 }, { teamId: 'FRA', points: 6 }];
     const rows = projectedStanding(standing, ['ITA', 'FRA', 'GER', 'POL'], [4, 3, 2, 1]);
