@@ -34,8 +34,9 @@ export const SPONSOR_BARS = {
 } as const;
 export type SponsorBarKind = keyof typeof SPONSOR_BARS;
 const SCALE = 2;
-/** a logo's size on the bar (pt): the same area for every logo (a square one 46 × 46), never taller or wider than this */
-const LOGO_SIDE = 46, MAX_H = 34, MAX_W = 170;
+/** a logo's size on the bar (pt): the same area for every logo (a square one 52 × 52 at most 36 tall; a wordmark like the
+ * design's SPONSOR about 136 × 20, as drawn), never taller or wider than this */
+const LOGO_SIDE = 52, MAX_H = 36, MAX_W = 170;
 
 const dirOf = (ctx: AssetCtx) => path.join(ctx.assetsDir, 'Tracking', 'sponsors');
 const SAFE = /^[a-z0-9_-]+\.png$/i;
