@@ -1,8 +1,14 @@
 {
-  "version": "1.0.338",
-  "commit": "c900cdc",
-  "date": "2026-12-07T22:23:02Z",
+  "version": "1.0.339",
+  "commit": "841e041",
+  "date": "2026-12-07T22:23:57Z",
   "changes": [
+    {
+      "version": "1.0.339",
+      "commit": "841e041",
+      "date": "2026-12-07T22:23:57Z",
+      "text": "Tracking: projected results as wide as the races so far (#53)"
+    },
     {
       "version": "1.0.338",
       "commit": "c900cdc",
@@ -476,12 +482,6 @@
       "commit": "51f228c",
       "date": "2026-11-23T22:02:19Z",
       "text": "Commentator screen: Results tab with every group, notes and messages for the commentators, iframe code (#24)"
-    },
-    {
-      "version": "1.0.259",
-      "commit": "33b8516",
-      "date": "2026-11-23T22:02:00Z",
-      "text": "Commentator page on R2: take the bucket from an endpoint pasted with /bucket; Save clears an old error (#22)"
     }
   ]
 }

@@ -20,7 +20,7 @@ import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet } from './mapping.js';
 import { sponsorBarPath } from './sponsors.js';
 import { rowGradientPath } from './rowGradients.js';
-import { autoMark, board, fieldsFor, GROW_ROWS, markChoices, rawBoard, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
+import { autoMark, board, fieldsFor, GROW_ROWS, markChoices, projectedCols, raceNumber, rawBoard, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardSmoother } from './calc.js';
 import { countdownGoPath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
 export const trackingConfigSchema = z.object({
@@ -94,6 +94,10 @@ export class TrackingEngine {
         this.dataRoot = path.join(opts.dataDir ?? path.dirname(ctx.assetsDir), 'tracking');
         this.feed = new TrackingFeed(this.liveSource());
         show.trackingFields = (id) => this.fields(id);
+        show.trackingProjectedCols = () => {
+            const s = this.feed.snapshot();
+            return projectedCols(raceNumber(s.race?.name) ?? (this.fieldContext(s).standing[0]?.races?.length ?? 0) + 1);
+        };
     }
     get config() { return getTrackingConfig(this.ctx.db); }
     liveSource() {
@@ -307,7 +311,7 @@ export class TrackingEngine {
             }
             catch { /* no results yet */ }
         }
-        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => ((kind === 'small' || kind === 'wide' ? c.gradSmall : c.gradLarge) ? rowGradientPath(this.ctx, kind, code) : ''), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => ((kind === 'small' || kind.startsWith('proj') ? c.gradSmall : c.gradLarge) ? rowGradientPath(this.ctx, kind, code) : ''), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
         this.memo = { key, v };
         return v;
     }

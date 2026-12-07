@@ -1,3 +1,4 @@
+import { projectedAs4 } from './tracking/fields.js';
 import fs from 'node:fs';
 import { hasSponsorLogos, lineupPanelFor, partnersLabel, lineupLogos, stripFor } from './lineupPanel.js';
 import { lbarFiles, samePicture, status as lbarLooks } from './lbarSwap.js';
@@ -502,6 +503,16 @@ export class Show {
     }
     /** set by the tracking engine: the fields of a tracking title now */
     trackingFields;
+    /** the projected board's race columns now (1–4, fields.ts projectedCols), set by the tracking engine */
+    trackingProjectedCols;
+    /** the fields of a tracking title as this input takes them (the 4-race projected board while fewer were sailed) */
+    trackingFor(id, input, f) {
+        if (id === 'trk_names')
+            return this.namesFields(f);
+        if (id === 'trk_projected' && !/_\d\.gtzip$/i.test(input.title) && !/_\d$/.test(input.title))
+            return projectedAs4(f);
+        return f;
+    }
     /**
      * The tracking engine's once-a-second write: the fields into the title (and its copies), diff only.
      * A title missing in vMix is no error (0 fields): not every show loads every tracking graphic.
@@ -518,14 +529,12 @@ export class Show {
         // the points on the leaderboard roll up from 0 for a moment: the 1 s sync leaves them alone meanwhile
         if (id === 'trk_leader' && Date.now() < this.trkPoints.rollUntil)
             fields = new Map([...fields].filter(([k]) => !k.startsWith('TOT ')));
-        if (id === 'trk_names')
-            fields = this.namesFields(fields);
         const g = this.graphic(id);
         const { inputs } = await this.snapshot();
         const input = this.resolve(g, inputs);
         if (!input || !input.fields.length)
             return 0;
-        return this.set(input, fields);
+        return this.set(input, this.trackingFor(id, input, fields));
     }
     /** the bottom ticker translated onto the streaming PCs (Show control → Ticker languages) */
     langsV;
@@ -570,6 +579,10 @@ export class Show {
         const overlay = { tickertop: cfg.tickerTopLayer };
         return DEFAULT_GRAPHICS.map((g) => {
             const x = over[g.id]?.trim() ? { ...g, inputs: over[g.id].split(',').map((s) => s.trim()).filter(Boolean) } : g;
+            // the projected board as wide as the group's races so far (ssl_trk_projected_1…_3), else the 4-race one
+            const cols = g.id === 'trk_projected' && !over[g.id]?.trim() ? this.cached('projCols', () => this.trackingProjectedCols?.() ?? 4) : 4;
+            if (cols < 4)
+                return { ...x, inputs: [`ssl_trk_projected_${cols}`, ...g.inputs], overlay: this.trackingLayer };
             if (g.id.startsWith('trk_'))
                 return { ...x, overlay: g.id === 'trk_clock' ? this.trackingClockLayer : g.id === 'trk_h2h' ? this.trackingH2hLayer : this.trackingLayer };
             if (mine[g.id])
@@ -1056,7 +1069,7 @@ export class Show {
         else if (g.id.startsWith('trk_')) {
             const f = this.trackingFields?.(g.id);
             if (f)
-                await this.set(input, g.id === 'trk_names' ? this.namesFields(f) : f);
+                await this.set(input, this.trackingFor(g.id, input, f));
         }
         else {
             // General graphics straight into the title, so a change made a moment ago is on air without waiting for Excel
