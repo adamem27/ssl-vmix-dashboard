@@ -125,17 +125,14 @@ export function positionChartPath(ctx, lines, marks) {
     const root = getSetting(ctx.db, 'paths.vmixAssetsRoot');
     return root ? joinVmixPath(root, rel) : abs;
 }
-/**
- * A piece of the split times board (strip1–4: a row's background, cap: the rounded bottom), from the title's own
- * artwork (fixtures/tracking-marks), copied to the assets folder for vMix. The board grows a row per boat.
- */
-export function marksPiecePath(ctx, name) {
+/** A picture from the titles' own artwork (server/fixtures/<dir>), copied once to the assets folder for vMix. */
+function fixturePiecePath(ctx, dir, sub, name) {
     const safe = name.replace(/[^a-z0-9]/gi, '');
-    const rel = `Tracking/marks/${safe}.png`;
+    const rel = `Tracking/${sub}/${safe}.png`;
     const abs = path.join(ctx.assetsDir, rel);
     if (!fs.existsSync(abs)) {
         const here = path.dirname(fileURLToPath(import.meta.url));
-        const src = [path.join(here, '..', '..', '..', 'fixtures', 'tracking-marks', `${safe}.png`), path.join(here, '..', '..', 'fixtures', 'tracking-marks', `${safe}.png`)].find((p) => fs.existsSync(p));
+        const src = [path.join(here, '..', '..', '..', 'fixtures', dir, `${safe}.png`), path.join(here, '..', '..', 'fixtures', dir, `${safe}.png`)].find((p) => fs.existsSync(p));
         if (!src)
             return '';
         fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -143,4 +140,15 @@ export function marksPiecePath(ctx, name) {
     }
     const root = getSetting(ctx.db, 'paths.vmixAssetsRoot');
     return root ? joinVmixPath(root, rel) : abs;
+}
+/**
+ * A piece of the split times board (strip1–4: a row's background, cap: the rounded bottom), from the title's own
+ * artwork (fixtures/tracking-marks), copied to the assets folder for vMix. The board grows a row per boat.
+ */
+export function marksPiecePath(ctx, name) {
+    return fixturePiecePath(ctx, 'tracking-marks', 'marks', name);
+}
+/** The start counter's time pill in green (fixtures/tracking-countdown/go.png): shown from the start on. */
+export function countdownGoPath(ctx) {
+    return fixturePiecePath(ctx, 'tracking-countdown', 'countdown', 'go');
 }

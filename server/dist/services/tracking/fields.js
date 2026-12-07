@@ -236,13 +236,18 @@ function raceStarted(s) {
     const start = Date.parse(s.race?.startTime ?? '');
     return !Number.isFinite(start) || s.now >= start;
 }
-/** Start counter: time left to the official start, as -04:59 (rounded up, so -00:00 is never shown before it). */
+/**
+ * Start counter: time left to the official start on red, as -04:59 (rounded up, so -00:00 is never shown before
+ * it); from the start the time since it on green (GO, the green pill over the red one): 00:00, 00:01, …
+ */
 export function countdownFields(s, ctx) {
     const f = new Map();
     header(f, s, ctx);
     const start = Date.parse(s.race?.startTime ?? '');
     const left = Number.isFinite(start) ? (start - s.now) / 1000 : NaN;
-    f.set('COUNTDOWN.Text', !Number.isFinite(left) ? '' : left > 0 ? `-${fmtClock(Math.ceil(left))}` : '00:00');
+    const go = Number.isFinite(left) && left <= 0;
+    f.set('COUNTDOWN.Text', !Number.isFinite(left) ? '' : go ? fmtClock(Math.floor(-left)) : `-${fmtClock(Math.ceil(left))}`);
+    f.set('GO.Source', go ? (ctx.goPath ? ctx.goPath() : 'go') : '');
     return f;
 }
 /** Race clock (bottom right): RACE TIME from the start; before it the time to the start. */
