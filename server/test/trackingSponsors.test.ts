@@ -65,3 +65,17 @@ describe('sponsor logos in the TRACKING GFX tab', () => {
     await app.close();
   });
 });
+
+describe('row gradients of the large boards', () => {
+  it('draws the team gradient the size of the row, with the chart\'s gap for the F pill', async () => {
+    const { drawRowGradient, ROW_BARS, ROW_H } = await import('../src/services/tracking/rowGradients.js');
+    const g = { angle: 0, stops: [{ pos: 0, color: '#ff0000', opacity: 100 }, { pos: 100, color: '#0000ff', opacity: 100 }] };
+    const im = PNG.sync.read(drawRowGradient('chart', g));
+    expect([im.width, im.height]).toEqual([Math.round(ROW_BARS.chart.w * 2), ROW_H * 2]);
+    const at = (xPt: number) => im.data[(10 * im.width + Math.round((xPt - ROW_BARS.chart.x) * 2)) * 4 + 3];
+    expect(at(1449)).toBe(0);   // the F pill shows through
+    expect(at(800)).toBe(255);
+    const left = im.data[(10 * im.width + 2) * 4], right = im.data[(10 * im.width + im.width - 3) * 4];
+    expect(left).toBeGreaterThan(200); expect(right).toBeLessThan(40);   // red on the left, blue on the right
+  });
+});
