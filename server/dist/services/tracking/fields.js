@@ -9,6 +9,7 @@ export const TRACKING_GRAPHICS = [
     { id: 'trk_countdown', label: 'Tracking: start counter', input: 'ssl_trk_countdown' },
     { id: 'trk_clock', label: 'Tracking: race clock', input: 'ssl_trk_clock' },
     { id: 'trk_leader', label: 'Tracking: distance to leader', input: 'ssl_trk_leader' },
+    { id: 'trk_names', label: 'Tracking: names → distance', input: 'ssl_trk_leader_names' },
     { id: 'trk_points', label: 'Tracking: distance + projected points', input: 'ssl_trk_leader_points' },
     { id: 'trk_projected', label: 'Tracking: projected results', input: 'ssl_trk_projected' },
     { id: 'trk_progress', label: 'Tracking: race progress', input: 'ssl_trk_progress' },
@@ -646,6 +647,8 @@ function graphicFields(id, s, ctx) {
         case 'trk_clock': return clockFields(s, ctx);
         case 'trk_leader': return leaderFields(s, ctx, true); // with TOT n: the points bar folded behind the board
         case 'trk_points': return leaderFields(s, ctx, true);
+        // the leaderboard that opens with the full names (TEAM n); Show control writes the fields of the state on air
+        case 'trk_names': return leaderFields(s, ctx);
         case 'trk_projected': return leaderFields(s, ctx, true);
         case 'trk_progress': return progressFields(s, ctx);
         case 'trk_h2h': return h2hFields(s, ctx);

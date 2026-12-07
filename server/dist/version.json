@@ -1,8 +1,14 @@
 {
-  "version": "1.0.331",
-  "commit": "cc92a91",
-  "date": "2026-12-07T20:54:15Z",
+  "version": "1.0.332",
+  "commit": "b03c691",
+  "date": "2026-12-07T20:58:04Z",
   "changes": [
+    {
+      "version": "1.0.332",
+      "commit": "b03c691",
+      "date": "2026-12-07T20:58:04Z",
+      "text": "Tracking: names leaderboard (full country names, NAMES ⇄ METRES rolls them up into codes + distances) (#47)"
+    },
     {
       "version": "1.0.331",
       "commit": "cc92a91",
@@ -476,12 +482,6 @@
       "commit": "8d40707",
       "date": "2026-11-21T20:08:59Z",
       "text": "Show control / Companion: PANIC key replaced by the ATEM DSK key on every page; TITLES key (Rolling_Titles on overlay 8) on AFTER / BREAK"
-    },
-    {
-      "version": "1.0.252",
-      "commit": "cb1626e",
-      "date": "2026-11-21T14:07:12Z",
-      "text": "Sailor profile: date of birth and height can be edited"
     }
   ]
 }

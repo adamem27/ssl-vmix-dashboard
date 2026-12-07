@@ -217,7 +217,7 @@ export class TrackingEngine {
                 continue; // preview only, or vMix away: the preview still updates, nothing is sent until it answers again
             try {
                 // places changed: the leaderboard on air swaps the rows with its animation and writes them itself
-                if (g.id === 'trk_leader' && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f))
+                if ((g.id === 'trk_leader' || g.id === 'trk_names') && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f, g.id))
                     continue;
                 // a boat rounded the mark: the split times board grows a row on air
                 if (g.id === 'trk_marks') {

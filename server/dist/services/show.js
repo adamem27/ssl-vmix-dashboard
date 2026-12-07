@@ -92,6 +92,7 @@ export const DEFAULT_GRAPHICS = [
     { id: 'trk_clock', label: 'Tracking: race clock', kind: 'bug', overlay: 8, inputs: ['ssl_trk_clock'] },
     { id: 'trk_leader', label: 'Tracking: distance to leader', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader'] },
     { id: 'trk_points', label: 'Tracking: distance + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_points'] },
+    { id: 'trk_names', label: 'Tracking: names → distance', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_names'] },
     { id: 'trk_projected', label: 'Tracking: projected results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_projected'] },
     { id: 'trk_progress', label: 'Tracking: race progress', kind: 'bug', overlay: 7, inputs: ['ssl_trk_progress'] },
     { id: 'trk_h2h', label: 'Tracking: head to head', kind: 'bug', overlay: 2, inputs: ['ssl_trk_h2h'] },
@@ -345,7 +346,9 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
             // on), the leaderboard, projected points, timing at each mark, the leaderboard again… results at the finish
             deck: 1, name: 'TRACKING', page: PRESET_PAGES.tracking, keys: [
                 row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'), k('show:trk_points', 'BOARD +\\nPOINTS', 'bug'), k('show:trk_projected', 'PROJECTED\\nRESULTS', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'), k('show:trk_results', 'RACE\\nRESULTS', 'board'), k('show:trk_finish', 'RESULT +\\nPOINTS', 'board')),
-                row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board')),
+                row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board'), 
+                // the leaderboard with full names; the second key rolls them up into codes + distances (and back)
+                k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug')),
                 // head to head (its own channel): on and off, or straight to a pair of places
                 row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt')),
                 nav(PRESET_PAGES.tracking),
@@ -512,6 +515,8 @@ export class Show {
         // the points on the leaderboard roll up from 0 for a moment: the 1 s sync leaves them alone meanwhile
         if (id === 'trk_leader' && Date.now() < this.trkPoints.rollUntil)
             fields = new Map([...fields].filter(([k]) => !k.startsWith('TOT ')));
+        if (id === 'trk_names')
+            fields = this.namesFields(fields);
         const g = this.graphic(id);
         const { inputs } = await this.snapshot();
         const input = this.resolve(g, inputs);
@@ -1046,7 +1051,7 @@ export class Show {
         else if (g.id.startsWith('trk_')) {
             const f = this.trackingFields?.(g.id);
             if (f)
-                await this.set(input, f);
+                await this.set(input, g.id === 'trk_names' ? this.namesFields(f) : f);
         }
         else {
             // General graphics straight into the title, so a change made a moment ago is on air without waiting for Excel
@@ -1376,18 +1381,18 @@ export class Show {
      * Page6 turns every row; Page7–Page10 are the same with the points bar out. The new boats are written while
      * the old ones are out. false: not on air, or an older title without the swaps (field SWAP): push as usual.
      */
-    async trackingSwap(moved, fields) {
-        const g = this.graphic('trk_leader');
+    async trackingSwap(moved, fields, id = 'trk_leader') {
+        const g = this.graphic(id);
         const snap = await this.snapshot();
         const input = this.resolve(g, snap.inputs);
         const rows = moved.filter((k) => k >= 1 && k <= 4);
         if (!input || snap.overlays[g.overlay] !== input.number || !rows.length || !input.fields.some((f) => f.toLowerCase() === 'swap.text'))
             return false;
         const pair = rows.length === 2 && rows[1] === rows[0] + 1 ? rows[0] : 0;
-        const page = (pair ? 2 + pair : 6) + (this.trkPoints.shown ? 4 : 0);
+        const page = (pair ? 2 + pair : 6) + (id === 'trk_leader' && this.trkPoints.shown ? 4 : 0);
         await this.vmix(`?Function=TitleBeginAnimation&Input=${encodeURIComponent(input.key || input.number)}&Value=Page${page}`);
         await this.wait(this.swapAtMs);
-        await this.pushTracking('trk_leader', fields);
+        await this.pushTracking(id, fields);
         return true;
     }
     /**
@@ -1407,6 +1412,37 @@ export class Show {
     }
     /** after the split times board has come in, the wrap's turn round it (Page5 + its rows: its height is known only now) */
     marksWrapAfterMs = 950;
+    /**
+     * TRACKING: the names board (ssl_trk_leader_names) shows either the full names (TEAM n) or the codes, rankings and
+     * distances. Its Page1 rolls the names up into the codes and pops the distances, Page2 unrolls them; the fields of
+     * the state on air are written round them (both for `flipMs`, while one wipes out and the other in).
+     */
+    trkNames = { codes: false, both: 0 };
+    flipMs = 750;
+    static NAME_OFF = /^(CODE|RANK|RANKH|GAP|GAPN|GAPU|GAPW|GAPT|SPEED) \d+\.Text$/;
+    namesFields(f) {
+        if (Date.now() < this.trkNames.both)
+            return f;
+        return new Map([...f].map(([k, v]) => [k, this.trkNames.codes ? (/^TEAM \d+\.Text$/.test(k) ? '' : v) : (Show.NAME_OFF.test(k) ? '' : v)]));
+    }
+    /** NAMES ⇄ METRES: on air, roll the names up into codes + distances, or back; off air, the names board comes in. */
+    async namesFlip() {
+        const g = this.graphic('trk_names');
+        const snap = await this.snapshot();
+        const input = this.need(g, snap.inputs);
+        if (snap.overlays[g.overlay] !== input.number)
+            return this.toggle('trk_names');
+        const codes = !this.trkNames.codes;
+        this.trkNames = { codes, both: Date.now() + this.flipMs };
+        await this.vmix(`?Function=TitleBeginAnimation&Input=${encodeURIComponent(input.key || input.number)}&Value=Page${codes ? 1 : 2}`);
+        // the incoming state's fields right as its storyboard starts (they wipe in from there), the old ones blanked after it
+        const f = this.trackingFields?.('trk_names');
+        if (f)
+            await this.set(input, f);
+        setTimeout(() => { const now = this.trackingFields?.('trk_names'); if (now)
+            void this.pushTracking('trk_names', now).catch(() => { }); }, this.flipMs + 50);
+        return { names: codes ? 'codes' : 'names' };
+    }
     /** the BOARD + POINTS key lit: its own title on air, or the leaderboard with its points bar out */
     trkPointsOn(isOn) { return isOn('trk_points') || (isOn('trk_leader') && this.trkPoints.shown); }
     async toggle(id) {
@@ -1419,6 +1455,8 @@ export class Show {
         }
         if (id === 'trk_leader')
             this.trkPoints = { shown: false, rollUntil: 0 }; // in: the bar comes in hidden; out: gone
+        if (id === 'trk_names')
+            this.trkNames = { codes: false, both: 0 }; // in: with the full names
         if (id === 'results' && this.config.fleetId) {
             const { inputs } = await this.snapshot();
             if (this.ownResults(this.config.fleetId, inputs))
@@ -2171,6 +2209,7 @@ export class Show {
             case 'lultswap': return this.lineupLtSwap();
             case 'show': return arg === 'lineup5' ? this.lineupLt() : arg === 'compare' && this.config.fleetId && this.compareGroups().some((g) => g.fleetId === this.config.fleetId) ? this.compareGroup(this.config.fleetId) : this.toggle(arg);
             case 'trkh2h': return this.trackingH2h(arg);
+            case 'trknames': return this.namesFlip();
             case 'compare': return this.compareGroup(arg);
             case 'results': return this.resultsGroup(arg);
             case 'qualified': return this.qualified(arg);
@@ -2343,6 +2382,10 @@ export class Show {
         }
         if (kind === 'show')
             onAir = arg === 'trk_points' ? this.trkPointsOn(isOn) : isOn(arg);
+        if (kind === 'trknames') {
+            onAir = isOn('trk_names');
+            active = onAir && this.trkNames.codes;
+        }
         if (kind === 'results' && ctxt) {
             const grp = this.allCompareGroups().find((x) => x.key === compareKey(arg));
             const i = grp && this.ownResults(grp.fleetId, ctxt.inputs);
