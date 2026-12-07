@@ -72,4 +72,6 @@ export function registerTrackingRoutes(app, ctx, engine) {
         return reply.type('image/png').header('Cache-Control', 'no-store').send(fs.createReadStream(abs));
     });
     app.post('/api/tracking/tick', async () => { await engine.tick(); return engine.view(); });
+    // "refresh now" in the tab: the race list (start times) read again at once
+    app.post('/api/tracking/refresh', async () => { engine.feed.refreshRaces = true; await engine.tick({ push: false }); return engine.view(); });
 }

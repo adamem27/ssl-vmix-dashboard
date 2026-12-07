@@ -1,8 +1,14 @@
 {
-  "version": "1.0.328",
-  "commit": "49a8a3f",
-  "date": "2026-12-07T20:36:19Z",
+  "version": "1.0.329",
+  "commit": "8ed8813",
+  "date": "2026-12-07T20:36:49Z",
   "changes": [
+    {
+      "version": "1.0.329",
+      "commit": "8ed8813",
+      "date": "2026-12-07T20:36:49Z",
+      "text": "Tracking GFX: simple control panel; start times every 5 s (#45)"
+    },
     {
       "version": "1.0.328",
       "commit": "49a8a3f",
@@ -476,12 +482,6 @@
       "commit": "fc46910",
       "date": "2026-11-21T13:15:37Z",
       "text": "Import age & height on the Overview page (Teams opens Overview)"
-    },
-    {
-      "version": "1.0.249",
-      "commit": "498944a",
-      "date": "2026-11-21T12:53:52Z",
-      "text": "Sailors' age and height from the squad sheets: Teams import, commentator crew lists and talking points"
     }
   ]
 }
