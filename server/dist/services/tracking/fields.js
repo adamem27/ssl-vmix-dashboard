@@ -19,6 +19,38 @@ export const TRACKING_GRAPHICS = [
     { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
     { id: 'trk_results', label: 'Tracking: race results', input: 'ssl_trk_results' },
 ];
+/**
+ * The fixed words of the titles (headers, labels, column heads), editable in the TRACKING GFX tab: key → default,
+ * where it shows. The dashboard writes them into every title that has the field, so one change reaches every board.
+ */
+export const TRACKING_TEXTS = {
+    header: ['SSL GOLD CUP RIO 2026', 'Header: the top line of the boards, start counter and chart'],
+    headerBig: ['SSL GOLD CUP 2026', 'Header of the large boards (result, results, stats, chart small line): empty = the header above'],
+    location: ['RIO DE JANEIRO, BRAZIL', 'Place, after the header on the large boards'],
+    group: ['GROUP', 'GROUP (boards, start counter)'],
+    race: ['RACE', 'RACE (boards, start counter; "Race 2" on the large boards)'],
+    leg: ['LEG', 'LEG (boards)'],
+    start: ['START', 'START (start counter)'],
+    startIn: ['START IN', 'START IN (race clock before the start)'],
+    raceTime: ['RACE TIME', 'RACE TIME (race clock)'],
+    distanceToMark: ['DISTANCE TO MARK', 'DISTANCE TO MARK (distance board)'],
+    projected: ['PROJECTED RESULTS', 'PROJECTED RESULTS (projected board)'],
+    pts: ['Pts', 'Pts (projected board)'],
+    splitAt: ['SPLIT AT', 'SPLIT AT (timing at marks)'],
+    progress: ['RACE PROGRESS', 'RACE PROGRESS (progress panel)'],
+    time: ['Time', 'Time (result + points)'],
+    points: ['Points', 'Points (result + points)'],
+    finish: ['FINISH', 'FINISH (race results)'],
+    stats: ['RACE STATS', 'RACE STATS (race stats title)'],
+    manoeuvres: ['MANOEUVRES', 'MANOEUVRES (race stats column)'],
+    inLead: ['IN LEAD', 'IN LEAD (race stats column)'],
+    gained: ['GAINED', 'GAINED (race stats column)'],
+    efficiency: ['EFFICIENCY', 'EFFICIENCY (race stats column)'],
+    sailed: ['SAILED', 'SAILED (race stats column)'],
+};
+/** A text of the titles: as set in the tab, else its default. */
+export const txt = (ctx, k) => ctx.texts?.[k] ?? TRACKING_TEXTS[k][0];
+const bigHeader = (ctx) => txt(ctx, 'headerBig') || txt(ctx, 'header');
 const ROWS = 8;
 /** race columns of the projected results board (R1…R4) */
 const RACE_COLS = 4;
@@ -98,7 +130,8 @@ function header(f, s, ctx, rows) {
     f.set('GROUPNO.Text', ctx.groupLabel.replace(/^group\s*/i, '').toUpperCase());
     const no = raceNumber(s.race?.name);
     f.set('RACENO.Text', String(no ?? ''));
-    f.set('RACETITLE.Text', no ? `Race ${no}` : s.race?.name ?? '');
+    const raceWord = txt(ctx, 'race');
+    f.set('RACETITLE.Text', no ? `${raceWord.charAt(0).toUpperCase()}${raceWord.slice(1).toLowerCase()} ${no}` : s.race?.name ?? '');
     const li = legInfo(s, rows ?? board(s, ctx));
     // four leg places: the current leg bright (LEGON n), the others dim (LEGOFF n)
     for (let n = 1; n <= LEG_SLOTS; n++) {
@@ -167,13 +200,17 @@ export function rankBefore(code, ranking, span = 150) {
  * (RANKH n, PRANKH n…): the one whose spaces land nearer is filled, the other blanked. Off by 0.7 px at most.
  */
 function setRank(f, field, ranking, offsetPx, rankPx = RANK_PX) {
-    const tag = rankTag(ranking);
-    const q = SPACE * rankPx, n = Math.max(0, offsetPx / q);
+    setPadded(f, field, rankTag(ranking), offsetPx, rankPx);
+}
+/** `text` `offsetPx` right of where its field starts (spaces), in the field or its twin half a space further right
+ * ("RANK 1" → "RANKH 1", "LOCATION" → "LOCATIONH"), whichever lands nearer. */
+function setPadded(f, field, text, offsetPx, px) {
+    const q = SPACE * px, n = Math.max(0, offsetPx / q);
     const full = Math.round(n), half = Math.max(0, Math.round(n - 0.5));
-    const useHalf = !!tag && Math.abs(half + 0.5 - n) < Math.abs(full - n);
-    const twin = field.replace(/^(\S+) /, '$1H ');
-    f.set(`${field}.Text`, tag && !useHalf ? ' '.repeat(full) + tag : '');
-    f.set(`${twin}.Text`, useHalf ? ' '.repeat(half) + tag : '');
+    const useHalf = !!text && Math.abs(half + 0.5 - n) < Math.abs(full - n);
+    const twin = field.includes(' ') ? field.replace(/^(\S+) /, '$1H ') : `${field}H`;
+    f.set(`${field}.Text`, text && !useHalf ? ' '.repeat(full) + text : '');
+    f.set(`${twin}.Text`, useHalf ? ' '.repeat(half) + text : '');
 }
 const afterCode = (code) => textW(code.toUpperCase(), BOLD, CODE_PX, 0.7) + SPACE * RANK_PX;
 const afterName = (name, maxW) => Math.min(maxW, textW(name.toUpperCase(), BOLD, 40, 0.7)) + SPACE * 25;
@@ -194,14 +231,14 @@ export function clockFields(s, ctx) {
     const start = Date.parse(s.race?.startTime ?? '');
     if (!Number.isFinite(start)) {
         f.set('CLOCK.Text', '');
-        f.set('STATUS.Text', 'RACE TIME');
+        f.set('STATUS.Text', txt(ctx, 'raceTime'));
         return f;
     }
     const left = (start - s.now) / 1000;
     // a finished race stops at the winner's time
     const winner = s.phase === 'finished' ? board(s, ctx).find((r) => r.finished && r.raceTimeS != null) : undefined;
     f.set('CLOCK.Text', left > 0 ? `-${fmtClock(Math.ceil(left))}` : fmtClock(winner?.raceTimeS ?? Math.floor(-left)));
-    f.set('STATUS.Text', left > 0 ? 'START IN' : 'RACE TIME');
+    f.set('STATUS.Text', txt(ctx, left > 0 ? 'startIn' : 'raceTime'));
     return f;
 }
 /** Distance to leader (and, with `points`, the projected group standing). */
@@ -289,8 +326,17 @@ export function marksFields(s, ctx) {
         f.set(`TIME ${k}.Text`, r.label);
     });
     blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME']);
+    // the board as tall as its rows (titles with GROWS): a strip per row shown, the rounded bottom under the last one
+    const shown = Math.min(GROW_ROWS, rows.length);
+    const piece = (name) => (ctx.piecePath ? ctx.piecePath(name) : name);
+    for (let k = 1; k <= GROW_ROWS; k++)
+        f.set(`SB ${k}.Source`, k <= shown ? piece(`strip${k}`) : '');
+    for (let k = 0; k <= GROW_ROWS; k++)
+        f.set(`CAP ${k}.Source`, k === shown ? piece('cap') : '');
     return f;
 }
+/** rows of the split times board that grows (ssl_trk_marks) */
+export const GROW_ROWS = 4;
 /** Race results with times: finished boats in finish order, race time and gap to the winner. */
 export function resultsFields(s, ctx) {
     const f = new Map();
@@ -424,9 +470,9 @@ export function statsFields(s, ctx) {
     const rows = board(s, ctx);
     header(f, s, ctx, rows);
     const n = ctx.rows ?? ROWS;
-    f.set('TITLE.Text', 'RACE STATS');
-    ['MANOEUVRES', 'IN LEAD', 'GAINED', 'EFFICIENCY'].forEach((h, j) => f.set(`MK${j + 1}.Text`, h));
-    f.set('H5.Text', 'SAILED');
+    f.set('TITLE.Text', txt(ctx, 'stats'));
+    ['manoeuvres', 'inLead', 'gained', 'efficiency'].forEach((h, j) => f.set(`MK${j + 1}.Text`, txt(ctx, h)));
+    f.set('H5.Text', txt(ctx, 'sailed'));
     const stats = boatStats(s);
     const marks = courseMarkPositions(s);
     const startMark = s.splits.find((m) => m.role === 'start');
@@ -507,7 +553,33 @@ export function finishFields(s, ctx) {
     blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME', 'PTS']);
     return f;
 }
+/** The gap between the header and the place on the large boards as designed (791.9 − 535.0 pt less the header). */
+const PLACE_GAP = 9.7;
+/**
+ * The fixed words of a title (TRACKING_TEXTS) as set in the tab. On the large boards the place follows the header,
+ * one field from the header's left edge pushed right with spaces (the header's length changes with its text).
+ */
+export function textFields(id, ctx) {
+    const f = new Map();
+    const big = ['trk_finish', 'trk_results', 'trk_stats', 'trk_chart'].includes(id);
+    const line = big ? bigHeader(ctx) : txt(ctx, 'header');
+    f.set('EVENT.Text', id === 'trk_chart' ? txt(ctx, 'header') : line);
+    if (id === 'trk_chart')
+        f.set('LEVENT.Text', line);
+    if (big)
+        setPadded(f, 'LOCATION', txt(ctx, 'location'), (line ? textW(line.toUpperCase(), BOLD, 25, 0.7) : 0) + PLACE_GAP, 25);
+    const labels = [['LGROUP', 'group'], ['LRACE', 'race'], ['LLEG', 'leg'], ['LSTART', 'start'], ['LDTM', 'distanceToMark'],
+        ['LPROJ', 'projected'], ['LSPLIT', 'splitAt'], ['LPROGRESS', 'progress'], ['LTIME', 'time'], ['LFINISH', 'finish']];
+    for (const [field, k] of labels)
+        f.set(`${field}.Text`, txt(ctx, k));
+    f.set('LPTS.Text', txt(ctx, id === 'trk_finish' ? 'points' : 'pts'));
+    return f;
+}
 export function fieldsFor(id, s, ctx) {
+    const f = graphicFields(id, s, ctx);
+    return f && new Map([...textFields(id, ctx), ...f]);
+}
+function graphicFields(id, s, ctx) {
     switch (id) {
         case 'trk_countdown': return countdownFields(s, ctx);
         case 'trk_clock': return clockFields(s, ctx);

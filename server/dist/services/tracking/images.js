@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
 import { getSetting } from '../../db/db.js';
 import { joinVmixPath } from '../paths.js';
 import { nationColours } from '../nationColours.js';
@@ -120,6 +121,25 @@ export function positionChartPath(ctx, lines, marks) {
             return '';
         fs.mkdirSync(path.dirname(abs), { recursive: true });
         fs.writeFileSync(abs, png);
+    }
+    const root = getSetting(ctx.db, 'paths.vmixAssetsRoot');
+    return root ? joinVmixPath(root, rel) : abs;
+}
+/**
+ * A piece of the split times board (strip1–4: a row's background, cap: the rounded bottom), from the title's own
+ * artwork (fixtures/tracking-marks), copied to the assets folder for vMix. The board grows a row per boat.
+ */
+export function marksPiecePath(ctx, name) {
+    const safe = name.replace(/[^a-z0-9]/gi, '');
+    const rel = `Tracking/marks/${safe}.png`;
+    const abs = path.join(ctx.assetsDir, rel);
+    if (!fs.existsSync(abs)) {
+        const here = path.dirname(fileURLToPath(import.meta.url));
+        const src = [path.join(here, '..', '..', '..', 'fixtures', 'tracking-marks', `${safe}.png`), path.join(here, '..', '..', 'fixtures', 'tracking-marks', `${safe}.png`)].find((p) => fs.existsSync(p));
+        if (!src)
+            return '';
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.copyFileSync(src, abs);
     }
     const root = getSetting(ctx.db, 'paths.vmixAssetsRoot');
     return root ? joinVmixPath(root, rel) : abs;
