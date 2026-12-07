@@ -170,11 +170,11 @@ export function scheduleDoublePath(ctx) {
     return imagePath(ctx.db, ctx.assetsDir, SCHEDULE_DOUBLE);
 }
 /**
- * The Race officials panel as lines (Race_officials_PanAm_auto.gtzip): 44 lines 11.5 px apart from y 343.8, each with a
+ * The Race officials panel as lines (Race_officials_PanAm_auto.gtzip): 46 lines 11.5 px apart from y 343.8, each with a
  * role (Rn, regular) and a name (Nn, bold) text. A role takes a line, each of its names two more, the next role three
  * more: the spacing of Race_officials_PanAm, whatever is left out. A role with no name and no names is left out.
  */
-export const OFFICIAL_LINES = 44;
+export const OFFICIAL_LINES = 46;
 export function officialsLines(groups) {
     const lines = [];
     let j = 0;
@@ -198,9 +198,9 @@ export function officialsLines(groups) {
 }
 /** The panel behind the officials: 292 wide, its height as given; dark, 80 %, rounded, an orange to yellow edge. */
 export function officialsPanelPng(H) {
-    // always the size of the title's PANEL box (292×588): vMix fits a picture into its box, so a shorter one would be
+    // always the size of the title's PANEL box (292×611): vMix fits a picture into its box, so a shorter one would be
     // scaled and centred (its top below the RACE OFFICIALS heading); the panel is drawn from the top, the rest left clear
-    const W = 292, R = 26, B = 1.5, FULL = 588;
+    const W = 292, R = 26, B = 1.5, FULL = 611;
     H = Math.max(2 * R, Math.min(FULL, Math.round(H)));
     const from = [176, 102, 4], to = [240, 196, 10];
     return encodePng(W, FULL, (x, y) => {
@@ -367,14 +367,14 @@ export function showDataFields(ctx, graphicId, o) {
             return f;
         }
         case 'officials': {
-            // Race officials (Race_officials_PanAm.gtzip): TITLE, ROLE 1–8 and NAME 1–11, as typed on the tab
+            // Race officials (Race_officials_PanAm.gtzip): TITLE, ROLE 1–8 and NAME 1–12, as typed on the tab
             const x = first(ctx, eventId, 'officials');
             f.set('TITLE.Text', up(x.title));
             for (let i = 1; i <= OFFICIAL_ROLES.length; i++)
                 f.set(`ROLE ${i}.Text`, up(x[`role_${i}`]));
             for (let i = 1; i <= OFFICIAL_NAMES; i++)
                 f.set(`NAME ${i}.Text`, (x[`name_${i}`] ?? '').trim());
-            // Race_officials_PanAm_auto.gtzip: the same panel as lines (R1–R44 a role, N1–N44 a name), so the roles and
+            // Race_officials_PanAm_auto.gtzip: the same panel as lines (R1–R46 a role, N1–N46 a name), so the roles and
             // names left close up with no gap, and its PANEL as high as what is on it
             const { lines, panel } = officialsLines(OFFICIAL_ROLES.map((r, i) => ({ role: up(x[`role_${i + 1}`]), names: r.names.map((n) => (x[`name_${n.i}`] ?? '').trim()) })));
             for (let i = 0; i < OFFICIAL_LINES; i++) {
