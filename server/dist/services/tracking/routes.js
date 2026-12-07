@@ -8,11 +8,14 @@ export function registerTrackingRoutes(app, ctx, engine) {
     const { db } = ctx;
     app.get('/api/tracking', async () => engine.view());
     app.put('/api/tracking/config', async (req) => {
-        const patch = trackingConfigSchema.partial().safeParse(req.body ?? {});
+        const body = (req.body ?? {});
+        const patch = trackingConfigSchema.partial().safeParse(body);
         if (!patch.success)
             throw badRequest(patch.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
         const before = engine.config;
-        const c = setTrackingConfig(db, patch.data);
+        // only the fields sent: zod 4 fills every left-out field of a partial schema with its default, so one click (an
+        // overlay, the delay) put all the other settings back to their defaults (overlays 7/8/2, LIVE off, texts…)
+        const c = setTrackingConfig(db, Object.fromEntries(Object.entries(patch.data).filter(([k]) => k in body)));
         if ((c.base !== before.base || c.event !== before.event) && !engine.view().replay)
             engine.useLive();
         return c;
