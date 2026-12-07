@@ -20,11 +20,9 @@ import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet } from './mapping.js';
 import { sponsorBarPath } from './sponsors.js';
 import { rowGradientPath } from './rowGradients.js';
-import { fieldsFor, GROW_ROWS, rawBoard, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
+import { autoMark, board, fieldsFor, GROW_ROWS, markChoices, rawBoard, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardSmoother } from './calc.js';
 import { countdownGoPath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
-/** the leaderboards' row swap animation (Show trackingSwap); off, see tick() */
-const SWAP_ANIM = false;
 export const trackingConfigSchema = z.object({
     /** off: nothing is polled and nothing is written to vMix */
     enabled: z.boolean().default(false),
@@ -38,6 +36,8 @@ export const trackingConfigSchema = z.object({
     clockLayer: z.number().int().min(1).max(8).default(8),
     /** overlay channel of the head-to-head lower third */
     h2hLayer: z.number().int().min(1).max(8).default(2),
+    /** timing at mark: the mark shown (course object id); '' = by itself, the mark the leader sails to */
+    marksMark: z.string().max(80).default(''),
     /** the two boats of the head to head, by place in the race (1 = leader) */
     h2h: z.tuple([z.number().int().min(1).max(8), z.number().int().min(1).max(8)]).default([1, 2]),
     staleAfterS: z.number().int().min(5).max(600).default(30),
@@ -180,6 +180,21 @@ export class TrackingEngine {
     }
     stop() { if (this.timer)
         clearTimeout(this.timer); this.timer = null; }
+    /** timing at mark: the mark the board shows now (markChoices key) */
+    marksKey = '';
+    /**
+     * The mark of the timing board: the one picked in the panel, else the leader's (autoMark). While the board is on
+     * air it stays on its mark (the leader rounding the next one does not change the board under the viewers).
+     */
+    async markFor(s, ctx) {
+        const picked = markChoices(s).some((c) => c.key === this.config.marksMark) ? this.config.marksMark : '';
+        let key = picked || autoMark(s, board(s, ctx));
+        if (!picked && this.marksKey && key !== this.marksKey && markChoices(s).some((c) => c.key === this.marksKey)
+            && (await this.show.trackingOnAir?.('trk_marks').catch(() => false)) === true)
+            key = this.marksKey;
+        this.marksKey = key;
+        return { ...ctx, marksMark: key };
+    }
     /** the split times board's rows last sent, for its mark (a new mark starts again without the animation) */
     marksShown = { mark: '', rows: 0 };
     /** the row count the board grows to now, or 0 (no new row, another mark) */
@@ -206,7 +221,7 @@ export class TrackingEngine {
         this.feed.delayMs = this.config.delayS * 1000;
         await this.feed.tick();
         const s = this.feed.snapshot();
-        const ctx = this.settle(s, this.fieldContext(s));
+        const ctx = await this.markFor(s, this.settle(s, this.fieldContext(s)));
         let sent = 0;
         const errors = [];
         let vmixDown = false;
@@ -218,10 +233,9 @@ export class TrackingEngine {
             if (!push || vmixDown)
                 continue; // preview only, or vMix away: the preview still updates, nothing is sent until it answers again
             try {
-                // places changed: the leaderboard on air swaps the rows with its animation and writes them itself. Off: in vMix
-                // the swap pages (a row out and in again in one storyboard) left the rows hidden on air (7 Dec, Group D), so
-                // the rows are written as they are until the titles have separate out and in pages
-                if (SWAP_ANIM && (g.id === 'trk_leader' || g.id === 'trk_names') && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f, g.id))
+                // places changed: the leaderboard on air turns the rows out and in with the new boats and writes them itself
+                // (titles with separate out and in pages, SWAP2; others get the rows written straight)
+                if ((g.id === 'trk_leader' || g.id === 'trk_names') && this.shownBoard.moved.length && this.show.trackingSwap && await this.show.trackingSwap(this.shownBoard.moved, f, g.id))
                     continue;
                 // a boat rounded the mark: the split times board grows a row on air
                 if (g.id === 'trk_marks') {
@@ -244,7 +258,7 @@ export class TrackingEngine {
     /** The fields of a tracking title now (Show control sets them right before the title comes in). */
     fields(id) {
         const s = this.feed.snapshot();
-        const ctx = this.fieldContext(s);
+        const ctx = { ...this.fieldContext(s), ...(this.marksKey ? { marksMark: this.marksKey } : {}) };
         return fieldsFor(id, s, this.shownBoard.rows.length ? { ...ctx, boardRows: this.shownBoard.rows } : ctx);
     }
     // ---------- dashboard data ----------
@@ -304,6 +318,8 @@ export class TrackingEngine {
             config: c, hasToken: hasTrackingToken(this.ctx.db),
             source: s.source, replay: this.replayInfo, clock: this.clock?.state() ?? null,
             now: s.now, clockOffsetS: Math.round(this.feed.clockOffset / 1000), phase: s.phase, race: s.race, races: s.races, dataAgeS: s.dataAgeS, lastError: s.lastError, requests: s.requests,
+            // timing at mark: the course's marks to pick from, the one the board shows now and the one it would by itself
+            marks: { choices: markChoices(s), shown: this.marksKey || autoMark(s, board(s, ctx)), auto: autoMark(s, board(s, this.shownBoard.rows.length ? { ...ctx, boardRows: this.shownBoard.rows } : ctx)) },
             group: ctx.groupLabel, mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
             texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt, label })),
             graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),

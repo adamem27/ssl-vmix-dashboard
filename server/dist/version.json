@@ -1,8 +1,14 @@
 {
-  "version": "1.0.336",
-  "commit": "04f51ac",
-  "date": "2026-12-07T21:55:06Z",
+  "version": "1.0.337",
+  "commit": "92e7fa9",
+  "date": "2026-12-07T21:57:07Z",
   "changes": [
+    {
+      "version": "1.0.337",
+      "commit": "92e7fa9",
+      "date": "2026-12-07T21:57:07Z",
+      "text": "Tracking: pick the mark for timing at mark; row swaps on separate out/in storyboards (#51)"
+    },
     {
       "version": "1.0.336",
       "commit": "04f51ac",
@@ -476,12 +482,6 @@
       "commit": "5af9888",
       "date": "2026-11-22T14:14:06Z",
       "text": "Team LT qualified: the team's sponsor on the Sponsor tab, as on the team lower third"
-    },
-    {
-      "version": "1.0.257",
-      "commit": "e3d82b1",
-      "date": "2026-11-22T12:53:30Z",
-      "text": "Day schedule: DOUBLE PTS label, ticked per day in General graphics → Schedule"
     }
   ]
 }

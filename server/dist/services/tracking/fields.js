@@ -339,17 +339,64 @@ export function leaderFields(s, ctx, withPoints = false) {
     }
     return f;
 }
-/** Timing at the last mark the leader passed. */
+/** The course's marks after the start, in order; from the split times when the course is not known. */
+export function markChoices(s) {
+    const course = [...(s.course?.objects ?? [])].sort((a, b) => a.order - b.order).filter((o) => o.role !== 'start');
+    const list = course.length ? course : s.splits.filter((m) => m.role !== 'start');
+    return list.map((o, i) => ({ key: o.id, name: o.name, no: i + 1 }));
+}
+/** The split times of a mark of the course: by id, else by name, else by its place in the list. */
+function splitsOf(s, c) {
+    const marks = s.splits.filter((m) => m.role !== 'start');
+    return marks.find((m) => m.id === c.key) ?? marks.find((m) => m.name.trim().toUpperCase() === c.name.trim().toUpperCase()) ?? marks[c.no - 1] ?? null;
+}
+/** how long after the leader rounds a mark the board stays on it while the others are still rounding */
+const MARK_HOLD_MS = 3 * 60_000;
+/**
+ * The mark the timing board shows by itself: the one the leader sails to, so the board is ready (SPLIT AT MARK 1,
+ * no rows yet) before the boats get there. Right after the leader rounds a mark the board stays on it while the
+ * others round it (up to 3 min). No leader known: the last mark with times.
+ */
+export function autoMark(s, rows) {
+    const choices = markChoices(s);
+    if (!choices.length)
+        return '';
+    const racing = rows.filter((r) => !r.roster);
+    const lead = racing.find((r) => !r.finished) ?? racing[0];
+    if (!lead) {
+        const last = s.splits.filter((m) => m.role !== 'start' && m.splits.length).at(-1);
+        return (last && choices.find((c) => c.key === last.id || c.name.toUpperCase() === last.name.toUpperCase())?.key) ?? choices[0].key;
+    }
+    if (lead.finished)
+        return choices.at(-1).key;
+    const hasStart = s.splits.some((m) => m.role === 'start');
+    const rounded = Math.max(0, passedBy(s, lead.startNumber) - (hasStart ? 1 : 0));
+    const last = rounded >= 1 ? choices[Math.min(rounded, choices.length) - 1] : null;
+    if (last) {
+        const sm = splitsOf(s, last);
+        const at = Date.parse(sm?.splits.find((x) => x.startNumber === lead.startNumber)?.time ?? '');
+        const waiting = racing.some((r) => !r.finished && !sm?.splits.some((x) => x.startNumber === r.startNumber));
+        if (waiting && Number.isFinite(at) && s.now - at < MARK_HOLD_MS)
+            return last.key;
+    }
+    return choices[Math.min(rounded, choices.length - 1)].key;
+}
+/** Timing at a mark: the one picked in the panel, else the leader's (autoMark); its boats in the order they rounded. */
 export function marksFields(s, ctx) {
     const f = new Map();
     header(f, s, ctx);
     const n = ctx.rows ?? ROWS;
-    const m = marksTiming(s.splits);
-    f.set('MARK.Text', m ? m.markName.toUpperCase() : '');
-    f.set('SPLIT.Text', m ? `SPLIT AT ${m.markName.toUpperCase()}` : '');
+    const choices = markChoices(s);
+    // a mark picked for another race (its course objects have other ids): the board goes by itself again
+    const key = ctx.marksMark && choices.some((c) => c.key === ctx.marksMark) ? ctx.marksMark : autoMark(s, board(s, ctx));
+    const choice = choices.find((c) => c.key === key) ?? null;
+    const sm = choice ? splitsOf(s, choice) : null;
+    const m = choice ? (sm ? marksTiming(s.splits, { markId: sm.id }) : null) : marksTiming(s.splits);
+    const name = (choice?.name ?? m?.markName ?? '').toUpperCase();
+    f.set('MARK.Text', name);
+    f.set('SPLIT.Text', name ? `SPLIT AT ${name}` : '');
     // of how many: the course's marks (GeoRacing's split times list only the marks passed so far)
-    const onCourse = (s.course?.objects ?? []).filter((o) => o.role !== 'start').length;
-    f.set('MARKNO.Text', m ? `${m.index}/${Math.max(m.count, onCourse)}` : '');
+    f.set('MARKNO.Text', choice ? `${choice.no}/${choices.length}` : m ? `${m.index}/${Math.max(m.count, choices.length)}` : '');
     const rows = m?.rows ?? [];
     rows.slice(0, n).forEach((r, i) => {
         const t = teamOf(ctx, { nationality: r.nationality, name: r.name });
