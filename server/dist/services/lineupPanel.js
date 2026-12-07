@@ -69,8 +69,10 @@ const asIsFor = (code) => (code ? AS_IS_SPONSORS[code.trim().toUpperCase()] : un
  * white logos dark on the light lower third tab), and which logos each graphic takes. FRA: Sponsor logos 2 and 3 all
  * white on the line-up; Sponsor logo 1 in its original colours on the tab (team and sailor lower thirds).
  */
-export const SPONSOR_LOOK /* ltBoxCentre: false centres a logo by its weight */ = {
+export const SPONSOR_LOOK /* ltBoxCentre: false centres a logo by its weight; lineupFirstScale: the first logo of the line-up strip that much bigger */ = {
     FRA: { lineup: 'white', lt: 'original', lineupSlots: ['sponsor_2', 'sponsor_3'], ltSlot: 'sponsor_1' },
+    // GER: the first partner's logo is upright, so at the row's height it looks smaller than the rest
+    GER: { lineupFirstScale: 1.3 },
 };
 const lookFor = (code) => (code ? SPONSOR_LOOK[code.trim().toUpperCase()] : undefined) ?? {};
 /** Where the logo's ink is: faint glow, shadows and stray pixels around it do not count. */
@@ -212,7 +214,7 @@ export function logoSizes(boxes, slotW, strip = stripRect(9, 952)) {
         return { w: Math.round(x.w * s), h: Math.round(x.h * s) };
     });
 }
-function draw(ctx, c, base, logos, kind, mode = 'auto') {
+function draw(ctx, c, base, logos, kind, mode = 'auto', firstScale = 1) {
     const asIs = mode === 'asis';
     const cv = c.createCanvas(PANEL.width, PANEL.height);
     const g = cv.getContext('2d');
@@ -265,11 +267,17 @@ function draw(ctx, c, base, logos, kind, mode = 'auto') {
     // sizes from what each logo really shows (its ink, not its picture), then equal gaps between the ink edges
     const n = imgs.length;
     const sizes = logoSizes(imgs.map((x) => x.box), Math.min((s.w - 80 - MIN_GAP * (n - 1)) / n + 36, MAX_W + 36), s);
+    const labelSize = s.compact ? 14 : 17;
+    if (firstScale !== 1 && sizes.length) {
+        // a team's first logo bigger (or smaller), never taller than the strip leaves under its label
+        const k = Math.min(firstScale, (s.h - labelSize - LABEL_GAP - 4) / sizes[0].h);
+        if (k > 0)
+            sizes[0] = { w: Math.round(sizes[0].w * k), h: Math.round(sizes[0].h * k) };
+    }
     const sum = sizes.reduce((t, x) => t + x.w, 0);
     const gap = n > 1 ? Math.max(MIN_GAP, Math.min(MAX_GAP, (s.w - 80 - sum) / (n - 1))) : 0;
     const rowH = Math.max(...sizes.map((x) => x.h));
     // the label sits just above the row and belongs to it: label + 18 px + logos, the block centred in the room
-    const labelSize = s.compact ? 14 : 17;
     const block = labelSize + LABEL_GAP + rowH;
     const top = s.y + (s.h - block) / 2;
     g.fillStyle = '#ffffff';
@@ -330,8 +338,9 @@ export function lineupPanelFor(ctx, team, kind = 9) {
     const mode = asIs ? 'asis' : lookFor(team.code).lineup ?? 'auto';
     const base = generatedPanel(ctx, logos.length ? 'sponsor' : 'plain');
     const name = logos.length ? `${team.code.replace(/[^\w.-]+/g, '_')}_lineup_sponsors${kind === 10 ? '_10' : ''}` : 'lineup_plain';
-    const hash = createHash('sha1').update(JSON.stringify([VERSION, base && stamp(base), logos.map((l) => stamp(l.file)), mode, kind])).digest('hex');
-    return versioned(ctx, name, hash, () => draw(ctx, c, base, logos.map((l) => l.buf), kind, mode));
+    const firstScale = lookFor(team.code).lineupFirstScale ?? 1;
+    const hash = createHash('sha1').update(JSON.stringify([VERSION, base && stamp(base), logos.map((l) => stamp(l.file)), mode, kind, ...(firstScale !== 1 ? [firstScale] : [])])).digest('hex');
+    return versioned(ctx, name, hash, () => draw(ctx, c, base, logos.map((l) => l.buf), kind, mode, firstScale));
 }
 // ---------- the sailor lower third: a tab with the team’s first sponsor above the bar ----------
 /** The tab, drawn at twice its size in the title (260×58): page 20 of finals-broadcast_ssl26_v2. */

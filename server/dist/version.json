@@ -1,8 +1,14 @@
 {
-  "version": "1.0.325",
-  "commit": "56b2f17",
-  "date": "2026-12-07T15:02:55Z",
+  "version": "1.0.326",
+  "commit": "849b6a5",
+  "date": "2026-12-07T16:16:13Z",
   "changes": [
+    {
+      "version": "1.0.326",
+      "commit": "849b6a5",
+      "date": "2026-12-07T16:16:13Z",
+      "text": "Line-up GER: the first partner logo (upright) 1.3x bigger on the strip"
+    },
     {
       "version": "1.0.325",
       "commit": "56b2f17",
@@ -476,12 +482,6 @@
       "commit": "a885aa6",
       "date": "2026-11-20T13:25:33Z",
       "text": "L-bar switch: show in Show control what it found in vMix and why it does not change"
-    },
-    {
-      "version": "1.0.246",
-      "commit": "b87f47b",
-      "date": "2026-11-20T13:15:09Z",
-      "text": "L-bar switch: an L-bar title with a Swap picture cross-fades its second look every few seconds on air"
     }
   ]
 }
