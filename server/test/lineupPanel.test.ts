@@ -166,6 +166,29 @@ describe('line-up panel with team partners', () => {
     expect([ti.data[mid], ti.data[mid + 1], ti.data[mid + 2]]).toEqual([255, 255, 255]);
   });
 
+  it('GER: the first partner logo (upright) a third bigger on the line-up strip than for other teams', () => {
+    const { db, ctx } = setup();
+    for (const code of ['AAA', 'GER']) {
+      const id = createTeam(db, { name: code, code });
+      saveUpload(ctx, 'team', id, 'sponsor_1', logo(60, 200), 'tall.png');
+      saveUpload(ctx, 'team', id, 'sponsor_2', logo(300, 100), 'wide.png');
+    }
+    const STRIP = stripRect(9, PANEL.height);
+    const firstHeight = (code: string) => {
+      const img = decode(fs.readFileSync(lineupPanelFor(ctx, listTeams(ctx).find((t) => t.code === code) as never)!));
+      // the leftmost logo: the rows with white in the first columns that have any, under the label
+      const white = (x: number, y: number) => { const o = (y * img.width + x) * 4; return img.data[o] > 240 && img.data[o + 1] > 240 && img.data[o + 2] > 240; };
+      let x0 = Infinity;
+      for (let y = STRIP.y + 40; y < STRIP.y + STRIP.h; y++) for (let x = STRIP.x; x < Math.min(x0, STRIP.x + STRIP.w); x++) if (white(x, y)) x0 = x;
+      let top = Infinity, bottom = -1;
+      for (let y = STRIP.y + 40; y < STRIP.y + STRIP.h; y++) for (let x = x0; x < x0 + 10; x++) if (white(x, y)) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+      return bottom - top + 1;
+    };
+    const plain = firstHeight('AAA'), ger = firstHeight('GER');
+    expect(ger / plain).toBeGreaterThan(1.2);
+    expect(ger).toBeLessThanOrEqual(STRIP.h - 17 - 28);
+  });
+
   it('FRA: the line-up Sponsor logos 2 and 3 all white, the lower third Sponsor logo 1 in its own colours (a white one not turned dark)', () => {
     const { db, ctx } = setup();
     const f = createTeam(db, { name: 'France', code: 'FRA' });

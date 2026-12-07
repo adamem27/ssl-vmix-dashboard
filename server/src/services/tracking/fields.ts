@@ -275,6 +275,12 @@ const afterCode = (code: string) => textW(code.toUpperCase(), BOLD, CODE_PX, 0.7
 const afterName = (name: string, maxW: number) => Math.min(maxW, textW(name.toUpperCase(), BOLD, 40, 0.7)) + SPACE * 25;
 const beforeCode = (code: string, ranking?: string, span = 150) => span - afterCode(code) - textW(rankTag(ranking), REGULAR, RANK_PX, 0.55);
 
+/** The race has started (its start time passed); unknown start = started, as before. */
+function raceStarted(s: FeedSnapshot): boolean {
+  const start = Date.parse(s.race?.startTime ?? '');
+  return !Number.isFinite(start) || s.now >= start;
+}
+
 /** Start counter: time left to the official start, as -04:59 (rounded up, so -00:00 is never shown before it). */
 export function countdownFields(s: FeedSnapshot, ctx: FieldContext): F {
   const f: F = new Map();
@@ -292,8 +298,8 @@ export function clockFields(s: FeedSnapshot, ctx: FieldContext): F {
   const start = Date.parse(s.race?.startTime ?? '');
   if (!Number.isFinite(start)) { f.set('CLOCK.Text', ''); f.set('STATUS.Text', txt(ctx, 'raceTime')); return f; }
   const left = (start - s.now) / 1000;
-  // a finished race stops at the winner's time
-  const winner = s.phase === 'finished' ? board(s, ctx).find((r) => r.finished && r.raceTimeS != null) : undefined;
+  // the clock stops at the winner's time once the first boat crosses the line
+  const winner = s.phase === 'finished' || s.phase === 'finishing' ? board(s, ctx).find((r) => r.finished && r.raceTimeS != null) : undefined;
   f.set('CLOCK.Text', left > 0 ? `-${fmtClock(Math.ceil(left))}` : fmtClock(winner?.raceTimeS ?? Math.floor(-left)));
   f.set('STATUS.Text', txt(ctx, left > 0 ? 'startIn' : 'raceTime'));
   return f;
@@ -305,6 +311,7 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
   const n = ctx.rows ?? ROWS;
   const rows = board(s, ctx);
   header(f, s, ctx, rows);
+  const started = raceStarted(s);
   rows.slice(0, n).forEach((r, i) => {
     const t = teamOf(ctx, r);
     const k = i + 1;
@@ -316,16 +323,17 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     let gap: string;
     if (r.roster) gap = '';
     else if (r.finished) gap = i === 0 || r.gapToWinnerS == null ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : 'FINISHED') : fmtGapTime(r.gapToWinnerS);
+    else if (!started) gap = ''; // boats in the start box: nothing measured yet (no "+0 m")
     else if (r.stale) gap = 'NO DATA';
     else gap = i === 0 ? 'LEADER' : fmtGapMeters(r.gapMeters);
     f.set(`GAP ${k}.Text`, gap); // titles before the split: the whole text in one field
     splitGap(f, k, gap);
-    f.set(`SPEED ${k}.Text`, r.finished || r.stale || r.roster ? '' : `${r.speedKn.toFixed(1)} KN`);
+    f.set(`SPEED ${k}.Text`, r.finished || r.stale || r.roster || !started ? '' : `${r.speedKn.toFixed(1)} KN`);
   });
   blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'GAP', 'GAPN', 'GAPU', 'GAPW', 'GAPT', 'SPEED']);
   if (withPoints) {
-    // the race's order counts only once boats are racing (the group's own order is not a result)
-    const order = rows.filter((r) => !r.roster).map((r) => teamOf(ctx, r).teamId).filter(Boolean);
+    // the race's order counts only once boats are racing (the group's own order and the pre-start order are no result)
+    const order = started ? rows.filter((r) => !r.roster).map((r) => teamOf(ctx, r).teamId).filter(Boolean) : [];
     // every team of the group, those with no results yet at 0
     const base = [...ctx.standing, ...(ctx.roster ?? []).filter((t) => !ctx.standing.some((x) => x.teamId === t.teamId)).map((t) => ({ teamId: t.teamId, points: 0 }))];
     const proj = projectedStanding(base, order, ctx.pointsByPlace);
@@ -370,7 +378,9 @@ export function marksFields(s: FeedSnapshot, ctx: FieldContext): F {
   const m = marksTiming(s.splits);
   f.set('MARK.Text', m ? m.markName.toUpperCase() : '');
   f.set('SPLIT.Text', m ? `SPLIT AT ${m.markName.toUpperCase()}` : '');
-  f.set('MARKNO.Text', m ? `${m.index}/${m.count}` : '');
+  // of how many: the course's marks (GeoRacing's split times list only the marks passed so far)
+  const onCourse = (s.course?.objects ?? []).filter((o) => o.role !== 'start').length;
+  f.set('MARKNO.Text', m ? `${m.index}/${Math.max(m.count, onCourse)}` : '');
   const rows = m?.rows ?? [];
   rows.slice(0, n).forEach((r, i) => {
     const t = teamOf(ctx, { nationality: r.nationality, name: r.name });
@@ -507,7 +517,14 @@ function boatStats(s: FeedSnapshot): Map<string, TrackStats> {
   const c = statsCache.get(h);
   if (c && Math.abs(s.now - c.at) < 5000) return c.v;
   const from = Date.parse(s.race?.startTime ?? '');
-  const v = new Map([...h.tracks].map(([id, pts]) => [id, trackStats(pts, { from: Number.isFinite(from) ? from : undefined })]));
+  // each boat's track ends at its finish: sailing back to the dock after the line is not part of the race
+  const finish = new Map<string, number>();
+  for (const r of s.ranks ?? []) if (r.finishTime) finish.set(r.id, Date.parse(r.finishTime));
+  for (const p of s.live?.positions ?? []) if (p.finishTime && !finish.has(p.id)) finish.set(p.id, Date.parse(p.finishTime));
+  const v = new Map([...h.tracks].map(([id, pts]) => {
+    const to = finish.get(id);
+    return [id, trackStats(pts, { from: Number.isFinite(from) ? from : undefined, to: to != null && Number.isFinite(to) ? to : undefined })];
+  }));
   statsCache.set(h, { at: s.now, v });
   return v;
 }
@@ -525,7 +542,12 @@ export function statsFields(s: FeedSnapshot, ctx: FieldContext): F {
   f.set('TITLE.Text', txt(ctx, 'stats'));
   (['manoeuvres', 'inLead', 'gained', 'efficiency'] as const).forEach((h, j) => f.set(`MK${j + 1}.Text`, txt(ctx, h)));
   f.set('H5.Text', txt(ctx, 'sailed'));
-  const stats = boatStats(s);
+  // tracks still missing the minutes before the dashboard started: no numbers rather than wrong ones
+  const started = raceStarted(s);
+  const stats = !started || (s.history && !s.history.complete) ? new Map<string, TrackStats>() : boatStats(s);
+  const startT = Date.parse(s.race?.startTime ?? '');
+  const leadFrom = s.history?.leadFrom ?? NaN;
+  const leadKnown = !Number.isFinite(leadFrom) || !Number.isFinite(startT) || leadFrom <= startT + 20_000;
   const marks = courseMarkPositions(s);
   const startMark = s.splits.find((m) => m.role === 'start');
   const okMarks = marks.every((m) => m.pos) ? marks.map((m) => ({ id: m.id, name: m.name, role: m.role, pos: m.pos! })) : null;
@@ -541,7 +563,7 @@ export function statsFields(s: FeedSnapshot, ctx: FieldContext): F {
     rowBg(f, ctx, 'results', k, t.code);
     f.set(`T1 ${k}.Text`, st ? String(st.maneuvers) : '');
     const lead = s.history?.leadMs.get(r.actorId) ?? 0;
-    f.set(`T2 ${k}.Text`, r.roster ? '' : lead >= 1000 ? fmtClock(Math.round(lead / 1000)) : '–');
+    f.set(`T2 ${k}.Text`, r.roster || !leadKnown || !started ? '' : lead >= 1000 ? fmtClock(Math.round(lead / 1000)) : '–');
     const atStart = startMark?.splits.find((x) => x.startNumber === r.startNumber)?.rank;
     const gained = atStart ? atStart - r.position : null;
     f.set(`T3 ${k}.Text`, gained == null ? '' : gained > 0 ? `+${gained}` : String(gained));
@@ -559,7 +581,7 @@ export function statsFields(s: FeedSnapshot, ctx: FieldContext): F {
   blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'T1', 'T2', 'T3', 'T4', 'TIME']);
   for (let k = rows.length + 1; k <= 4; k++) rowBg(f, ctx, 'results', k, '');
   // the same numbers for a lower third or the commentators: lead changes over the race
-  f.set('LEADCHANGES.Text', String(s.history?.leadChanges ?? 0));
+  f.set('LEADCHANGES.Text', leadKnown ? String(s.history?.leadChanges ?? 0) : '');
   return f;
 }
 

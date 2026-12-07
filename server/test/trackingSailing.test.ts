@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, legAxes, reorderByCourse } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { fieldsFor, marksFields, rankAfter, rankAfterName, rankBefore } from '../src/services/tracking/fields.js';
+import { fieldsFor, marksFields, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
+import { parseRanks } from '../src/services/tracking/parse.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
 import { TrackingFeed } from '../src/services/tracking/feed.js';
@@ -100,6 +101,51 @@ describe('the split times board grows a row per boat', () => {
     expect(f.get('SB 1.Source')).toBe('');
     expect(f.get('CAP 0.Source')).toBe('cap'); // no boat yet: the bottom right under the band
     expect(f.get('CAP 1.Source')).toBe('');
+  });
+  it('counts the marks of the course, not only the ones passed so far', () => {
+    const sp = (rank: number) => ({ name: 'X', startNumber: String(rank), nationality: 'FRA', actorId: String(rank), rank, gap: 10, gapFormatted: '', time: '' });
+    const splits = [{ id: 's', name: 'START', role: 'start', lap: 0, splits: [sp(1)] }, { id: 'm1', name: 'MARK 1', role: 'none', lap: 1, splits: [sp(1)] }, { id: 'g2', name: 'GATE 2', role: 'none', lap: 1, splits: [sp(1)] }];
+    const obj = (id: string, role: string, order: number) => ({ id, name: id, order, type: '', role, lap: 1, elements: [] });
+    const course = { objects: [obj('s', 'start', 1), obj('m1', 'none', 2), obj('g2', 'none', 3), obj('m3', 'none', 4), obj('f', 'finish', 5)] };
+    const snap: any = { splits, race: null, live: null, ranks: [], actors: [], course, phase: 'racing', now: 0, races: [], history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0 } };
+    expect(marksFields(snap, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' }).get('MARKNO.Text')).toBe('2/4');
+  });
+});
+
+describe('race stats', () => {
+  it('end each boat\'s track at its finish', () => {
+    const t0 = Date.parse('2026-12-07T18:00:00Z');
+    // 5 m/s due north for 200 s, finished after 100 s, then sailing on to the dock
+    const track = Array.from({ length: 201 }, (_, i) => ({ id: '1', type: 1, time: new Date(t0 + i * 1000).toISOString(), lat: -22.9 + (i * 5) / 111_195, lng: -43.15, speed: 5, heading: 0 }));
+    const ranks = parseRanks(JSON.stringify([{ id: '1', name: 'FRANCE', nationality: 'FRA', rank: 1, distance: 500, finish_time: new Date(t0 + 100_000).toISOString(), gap_last_data: '0' }]));
+    const snap: any = { splits: [], race: { id: 'r', name: 'Race 1', startTime: new Date(t0).toISOString() }, live: null, ranks, actors: [], course: null, phase: 'finished', now: t0 + 200_000, races: [],
+      history: { tracks: new Map([['1', track]]), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: t0 } };
+    const f = statsFields(snap, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' });
+    expect(f.get('TIME 1.Text')).toBe('0.50 km');
+  });
+});
+
+describe('before the start and at the finish', () => {
+  const t0 = Date.parse('2026-12-07T18:00:00Z');
+  const ctx = { teams: new Map(), standing: [], pointsByPlace: [4, 3, 2, 1], groupLabel: '' };
+  const snap = (now: number, phase: string, ranks: any[]): any => ({ splits: [], race: { id: 'r', name: 'Race 1 - Group C', startTime: new Date(t0).toISOString(), availableTime: '', endTime: '' }, live: null,
+    ranks: parseRanks(JSON.stringify(ranks)), actors: [], course: null, phase, now, races: [], history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: NaN } });
+  it('shows no gaps, speeds or stats while the boats wait in the start box', () => {
+    const s = snap(t0 - 60_000, 'prestart', [
+      { id: '1', name: 'FRANCE', nationality: 'FRA', rank: 1, distance: 0, speed_kn: 4, gap_last_data: '0', finish_time: '' },
+      { id: '2', name: 'ITALY', nationality: 'ITA', rank: 2, distance: 0, speed_kn: 5, gap_last_data: '0', finish_time: '' },
+    ]);
+    const f = fieldsFor('trk_leader', s, ctx)!;
+    expect([f.get('GAP 1.Text'), f.get('GAP 2.Text'), f.get('SPEED 2.Text')]).toEqual(['', '', '']);
+    const st = statsFields(s, ctx);
+    expect([st.get('T1 1.Text'), st.get('T2 1.Text'), st.get('TIME 1.Text')]).toEqual(['', '', '']);
+  });
+  it('stops the race clock at the winner\'s time when the first boat finishes', () => {
+    const s = snap(t0 + 2200_000, 'finishing', [
+      { id: '1', name: 'FRANCE', nationality: 'FRA', rank: 1, distance: 8800, gap_last_data: '0', finish_time: new Date(t0 + 2113_000).toISOString() },
+      { id: '2', name: 'ITALY', nationality: 'ITA', rank: 2, distance: 8600, gap_last_data: '0', finish_time: '' },
+    ]);
+    expect(fieldsFor('trk_clock', s, ctx)!.get('CLOCK.Text')).toBe('35:13');
   });
 });
 
