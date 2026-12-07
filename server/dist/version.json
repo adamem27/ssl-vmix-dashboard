@@ -1,8 +1,14 @@
 {
-  "version": "1.0.326",
-  "commit": "849b6a5",
-  "date": "2026-12-07T16:16:13Z",
+  "version": "1.0.327",
+  "commit": "fe6657f",
+  "date": "2026-12-07T17:50:59Z",
   "changes": [
+    {
+      "version": "1.0.327",
+      "commit": "fe6657f",
+      "date": "2026-12-07T17:50:59Z",
+      "text": "Tracking: data age (NO DATA) from the live frame's last GPS time, not ranks gap_last_data (#43)"
+    },
     {
       "version": "1.0.326",
       "commit": "849b6a5",
@@ -476,12 +482,6 @@
       "commit": "cdbbc24",
       "date": "2026-11-20T13:36:11Z",
       "text": "L-bar switch: the two L-bar looks are uploaded on Show control and the dashboard makes the vMix pictures"
-    },
-    {
-      "version": "1.0.247",
-      "commit": "a885aa6",
-      "date": "2026-11-20T13:25:33Z",
-      "text": "L-bar switch: show in Show control what it found in vMix and why it does not change"
     }
   ]
 }
