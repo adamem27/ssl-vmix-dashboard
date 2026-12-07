@@ -20,6 +20,7 @@ import { loadArchiveRace, listArchiveRaces } from './archive.js';
 import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet, FleetRef } from './mapping.js';
 import { sponsorBarPath } from './sponsors.js';
+import { rowGradientPath } from './rowGradients.js';
 import { FieldContext, fieldsFor, GROW_ROWS, rawBoard, TeamInfo, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardRow, BoardSmoother } from './calc.js';
 import { marksPiecePath, positionChartPath, progressBarPath } from './images.js';
@@ -277,12 +278,19 @@ export class TrackingEngine {
       info.set(actorId, { teamId, code: t.code, name: t.name, flag: flag(t), ranking: (t as any).ranking ?? '' });
     }
     const fleets = this.stageFleets();
-    const fleet = (c.fleetId && fleets.find((f) => f.id === c.fleetId)) || (s.race ? pickFleet(s.race, [...byActor.values()], fleets, (n) => groupLabel(n).replace(/^group\s+/i, '')) : null);
+    // the group: picked here, else the one whose teams sail this race, else the one picked in Show control
+    const showFleet: string = JSON.parse(getSetting(this.ctx.db, 'show.config') || '{}').fleetId ?? '';
+    const fleet = (c.fleetId && fleets.find((f) => f.id === c.fleetId))
+      || (s.race && byActor.size ? pickFleet(s.race, [...byActor.values()], fleets, (n) => groupLabel(n).replace(/^group\s+/i, '')) : null)
+      || (showFleet && fleets.find((f) => f.id === showFleet)) || null;
+    // its teams in the group's order: on the boards while GeoRacing has no boats
+    const roster: TeamInfo[] = (fleet?.positions ?? []).filter((id): id is string => !!id).map((id) => teams.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t)
+      .map((t) => ({ teamId: t.id, code: t.code, name: t.name, flag: flag(t), ranking: (t as any).ranking ?? '' }));
     let standing: FieldContext['standing'] = [];
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => rowGradientPath(this.ctx, kind, code), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
     this.memo = { key, v };
     return v;
   }

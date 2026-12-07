@@ -37,6 +37,8 @@ export interface BoardRow {
   position: number; distance: number; gapMeters: number; apiGap: number | null;
   speedKn: number; finished: boolean; finishTime: string; raceTimeS: number | null; gapToWinnerS: number | null;
   secondsSinceData: number | null; stale: boolean;
+  /** a team of the dashboard's group shown while GeoRacing has no boats (no race yet): no position data */
+  roster?: boolean;
 }
 
 export interface BoardInput {

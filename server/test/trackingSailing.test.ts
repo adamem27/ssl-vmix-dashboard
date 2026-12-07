@@ -198,3 +198,35 @@ describe('the texts on the graphics', () => {
     expect(fieldsFor('trk_leader', snap, c)!.has('SPONSORS.Source')).toBe(false);
   });
 });
+
+describe('the boards before GeoRacing has boats', () => {
+  const snap: any = { splits: [], race: null, live: null, ranks: [], actors: [], course: null, phase: 'before', now: 0, races: [], history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0 } };
+  const roster = [
+    { teamId: 't1', code: 'BRN', name: 'Bahrain', flag: 'brn.png', ranking: '24' },
+    { teamId: 't2', code: 'IND', name: 'India', flag: 'ind.png', ranking: '8' },
+  ];
+  const ctx: any = { teams: new Map(), standing: [{ teamId: 't2', points: 5 }, { teamId: 't1', points: 3 }], pointsByPlace: [4, 3], groupLabel: 'Group A', roster, rowBg: (kind: string, code: string) => `${kind}_${code}.png` };
+  it('shows the group\'s teams from the dashboard, with nothing measured', () => {
+    const f = fieldsFor('trk_leader', snap, ctx)!;
+    expect(f.get('CODE 1.Text')).toBe('BRN');
+    expect(f.get('FLAG 2.Source')).toBe('ind.png');
+    expect(f.get('GAP 1.Text')).toBe('');
+    expect(f.get('SPEED 1.Text')).toBe('');
+    // projected points: the standing as it is, no race points for the group's own order
+    expect(f.get('PTEAM 1.Text')).toBe('INDIA');
+    expect(f.get('PROJ 1.Text')).toBe('5');
+    expect(fieldsFor('trk_leader', snap, { ...ctx, standing: [] })!.get('PTEAM 2.Text')).toBe('INDIA'); // no results yet: the group at 0
+    const fin = fieldsFor('trk_finish', snap, ctx)!;
+    expect(fin.get('TEAM 2.Text')).toBe('INDIA');
+    expect(fin.get('PTS 1.Text')).toBe('');
+    expect(fieldsFor('trk_h2h', snap, ctx)!.get('GAP.Text')).toBe('');
+  });
+  it('colours every row of the large boards in its team\'s gradient, and clears the empty ones', () => {
+    const f = fieldsFor('trk_results', snap, ctx)!;
+    expect(f.get('ROWBG 1.Source')).toBe('results_BRN.png');
+    expect(f.get('ROWBG 3.Source')).toBe('');
+    expect(fieldsFor('trk_chart', snap, ctx)!.get('ROWBG 2.Source')).toBe('chart_IND.png');
+    expect(fieldsFor('trk_finish', snap, ctx)!.get('ROWBG 1.Source')).toBe('finish_BRN.png');
+    expect(fieldsFor('trk_leader', snap, ctx)!.has('ROWBG 1.Source')).toBe(false);
+  });
+});
