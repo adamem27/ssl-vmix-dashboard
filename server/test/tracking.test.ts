@@ -93,6 +93,13 @@ describe('TRACKING GFX calculations', () => {
     const rows = projectedStanding(standing, ['ITA', 'FRA', 'GER', 'POL'], [4, 3, 2, 1]);
     expect(rows.map((r) => [r.teamId, r.projected, r.move])).toEqual([['ITA', 12, 2], ['POL', 11, -1], ['GER', 11, -1], ['FRA', 9, 0]]);
   });
+  it('shows no move between teams level on points before the race', () => {
+    const zero = ['ITA', 'ESP', 'BRA', 'FRA'].map((teamId) => ({ teamId, points: 0 }));
+    expect(projectedStanding(zero, ['FRA', 'BRA', 'ESP', 'ITA'], [4, 3, 2, 1]).map((r) => [r.teamId, r.move])).toEqual([['FRA', 0], ['BRA', 0], ['ESP', 0], ['ITA', 0]]);
+    const some = [{ teamId: 'A', points: 5 }, { teamId: 'B', points: 2 }, { teamId: 'C', points: 2 }, { teamId: 'D', points: 0 }];
+    expect(projectedStanding(some, ['D', 'C', 'B', 'A'], [4, 3, 2, 1]).map((r) => [r.teamId, r.move])).toEqual([['A', 0], ['C', 0], ['B', 0], ['D', 0]]);
+    expect(projectedStanding(some, ['D', 'A', 'C', 'B'], [4, 3, 2, 1]).map((r) => [r.teamId, r.move])).toEqual([['A', 0], ['C', 0], ['D', 1], ['B', -1]]);
+  });
   it('shows the last mark the leader passed, leader with race time, others with gaps', () => {
     const m = marksTiming(parseSplittimes(REAL_SPLITS))!;
     expect(m.markName).toBe('MARK 1');
@@ -263,6 +270,30 @@ describe('tracking feed and mapping', () => {
     expect(s.lastError).toContain('ETIMEDOUT');
     expect(s.dataAgeS).toBeGreaterThanOrEqual(29);
   });
+  it('fetches the minutes of GPS it missed when it starts mid-race, and the stats wait for them', async () => {
+    const race = syntheticRace({ startTime: T0 });
+    const clock = new ReplayClock(race.firstTime, race.lastTime, T0 + 600_000, { playing: false });
+    const feed = new TrackingFeed(simSource('synthetic', race, clock));
+    await feed.tick();
+    let s = feed.snapshot();
+    expect(s.history.complete).toBe(false);
+    expect(statsFields(s, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' }).get('T1 1.Text')).toBe('');
+    // a minute a tick; the minute the dashboard started in is served once it is over
+    for (let i = 0; i < 12; i++) await feed.tick();
+    clock.seek(T0 + 690_000);
+    for (let i = 0; i < 3 && !feed.snapshot().history.complete; i++) await feed.tick();
+    s = feed.snapshot();
+    expect(s.history.complete).toBe(true);
+    const tr = [...s.history.tracks.values()][0];
+    const start = Date.parse(s.race!.startTime);
+    expect(Date.parse(tr[0].time)).toBeLessThanOrEqual(start);
+    // a full track from the start: kilometres, not the few metres sailed since the dashboard started
+    const st = trackStats(tr, { from: start });
+    expect(st.distanceM).toBeGreaterThan(1000);
+    expect(statsFields(s, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' }).get('T1 1.Text')).not.toBe('');
+    // time in the lead was not seen from the start: blank, not wrong
+    expect(statsFields(s, { teams: new Map(), standing: [], pointsByPlace: [], groupLabel: '' }).get('T2 1.Text')).toBe('');
+  });
   it('picks the race of the moment and the next one shortly before its start', () => {
     const r = (id: string, start: string) => ({ id, eventId: '1', name: id, timeZone: '', availableTime: new Date(Date.parse(start) - 10 * 60_000).toISOString(), startTime: start, endTime: '2026-12-08T02:00:00Z' });
     const races = [r('A', '2026-12-07T15:05:00Z'), r('B', '2026-12-07T16:10:00Z')];
@@ -285,7 +316,7 @@ describe('tracking feed and mapping', () => {
 });
 
 import { projectedStanding as ps2 } from '../src/services/tracking/calc.js';
-import { legInfo, raceNumber } from '../src/services/tracking/fields.js';
+import { legInfo, raceNumber, statsFields } from '../src/services/tracking/fields.js';
 describe('tracking: design fields', () => {
   it('counts racing teams missing from the Results tab with 0 points', () => {
     const p = ps2([{ teamId: 'A', points: 5 }], ['B', 'A'], [4, 3]);
