@@ -1,8 +1,14 @@
 {
-  "version": "1.0.342",
-  "commit": "c45531d",
-  "date": "2026-12-08T01:17:12Z",
+  "version": "1.0.343",
+  "commit": "d3410ac",
+  "date": "2026-12-08T12:25:40Z",
   "changes": [
+    {
+      "version": "1.0.343",
+      "commit": "d3410ac",
+      "date": "2026-12-08T12:25:40Z",
+      "text": "ALL GFX OUT leaves the loop (overlays 5, 6) and the tracking graphics; TRACKING OUT on the TRACKING page; H2H keys on/off"
+    },
     {
       "version": "1.0.342",
       "commit": "c45531d",
@@ -476,12 +482,6 @@
       "commit": "508d2cd",
       "date": "2026-11-25T19:10:05Z",
       "text": "vMix copies of a title (virtual input, same name) get the same data: day schedule, results and every other filled title"
-    },
-    {
-      "version": "1.0.263",
-      "commit": "fb40f64",
-      "date": "2026-11-25T13:50:01Z",
-      "text": "Squads of CHI, CZE, ECU, HUN, JPN, PER, RSA, THA from their squad sheets: crews, positions, numbers, names, best results"
     }
   ]
 }

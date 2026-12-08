@@ -368,7 +368,7 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
                 k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug')),
                 // head to head (its own channel): on and off, or straight to a pair of places
                 row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt')),
-                nav(PRESET_PAGES.tracking),
+                trackingNavRow(nav(PRESET_PAGES.tracking)),
             ],
         },
     ];
@@ -376,7 +376,9 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
 const TEAMS_PER_PAGE = 16;
 /** The bottom row of every page: its way around, then OUT (OV1) and ALL OUT; the ATEM downstream key (DSK) in the last place. */
 // no UNDO key (the producer's ask); its place takes the ATEM downstream key in Companion where 2/7 is taken
-const navRow = (...keys) => row8(...Array.from({ length: 6 }, (_, i) => keys[i] ?? null), k('allout', 'ALL\\nOUT', 'safety'), null);
+const navRow = (...keys) => row8(...Array.from({ length: 6 }, (_, i) => keys[i] ?? null), k('allout', 'ALL GFX\\nOUT', 'safety'), null);
+/** The TRACKING page's nav row: TRACKING OUT (every tracking graphic out) where the other pages have ALL GFX OUT. */
+const trackingNavRow = (row) => row.map((x) => (x?.action === 'allout' ? k('trkout', 'TRACKING\\nOUT', 'safety') : x));
 /** The nav row with PHOTO AUTO / ON / OFF in its free place (team pages, PEOPLE). */
 const withPhoto = (row) => row.map((x, i) => (i === 4 ? k('photo', 'PHOTO\\nMODE', 'mode') : x));
 /**
@@ -1323,7 +1325,8 @@ export class Show {
     /** The rolling titles (a video) come in at once, held on their first frame, and play this long after the TITLES key. */
     titlesDelayMs = 3000;
     titlesTimer = null;
-    /** TRACKING head to head of places "a-b" (e.g. 1-2): the pair is set, the lower third comes in (stays if on air). */
+    /** TRACKING head to head of places "a-b" (e.g. 1-2): the pair is set, the lower third comes in (another pair on air: it
+     * changes to this one); this pair on air already: it goes out. */
     async trackingH2h(arg) {
         const m = arg.match(/^(\d)-(\d)$/);
         if (!m)
@@ -1334,10 +1337,17 @@ export class Show {
         catch {
             return {};
         } })();
-        setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...cfg, h2h: [Number(m[1]), Number(m[2])] }));
+        const pair = [Number(m[1]), Number(m[2])];
         const g = this.graphic('trk_h2h');
         const snap = await this.snapshot();
         const input = this.need(g, snap.inputs);
+        // the same pair again while it is on air: out (each H2H key is on / off)
+        if (snap.overlays[g.overlay] === input.number && Array.isArray(cfg.h2h) && cfg.h2h[0] === pair[0] && cfg.h2h[1] === pair[1]) {
+            this.pushUndo(snap.overlays);
+            await this.overlayOut(g.overlay, snap.overlays);
+            return { out: 'trk_h2h' };
+        }
+        setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...cfg, h2h: pair }));
         const f = this.trackingFields?.('trk_h2h');
         if (f)
             await this.set(input, f);
@@ -1946,15 +1956,42 @@ export class Show {
             await this.overlayOut(1, s.overlays);
         return { out: name };
     }
+    /** The overlay channels that hold a TRACKING GFX title now. */
+    trackingChannels(snap) {
+        const trk = new Set(this.graphics().filter((g) => g.id.startsWith('trk_')).flatMap((g) => {
+            const i = this.resolve(g, snap.inputs);
+            return i ? [i.number, ...copiesOf(i, snap.inputs).map((c) => c.number)] : [];
+        }));
+        // any ssl_trk_* title (a projected board of another width too)
+        for (const i of snap.inputs)
+            if (/^ssl_trk_/i.test(i.title))
+                trk.add(i.number);
+        return Array.from({ length: 8 }, (_, n) => n + 1).filter((n) => snap.overlays[n] && trk.has(snap.overlays[n]));
+    }
+    /** ALL GFX OUT: every graphic out, except the loop on its channels (5 and 6) and the TRACKING GFX titles. */
     async allOut() {
         this.stopRotation();
         const snap = await this.snapshot();
         this.pushUndo(snap.overlays);
-        const keep = this.mixChannels(); // the clean break Mix runs on for the ATEM
+        const c = this.config;
+        const keep = [...new Set([...this.mixChannels(), c.mixBoardLayer, c.mixLbarLayer].filter((n) => n > 0)), ...this.trackingChannels(snap)];
         for (let n = 1; n <= 8; n++)
             if (!keep.includes(n))
                 await this.overlayOut(n, snap.overlays);
         return { allOut: true };
+    }
+    /** TRACKING OUT: every TRACKING GFX title out (the other graphics stay). */
+    async trackingOut() {
+        const snap = await this.snapshot();
+        const out = this.trackingChannels(snap);
+        if (!out.length)
+            return { trackingOut: [] };
+        this.pushUndo(snap.overlays);
+        for (const n of out)
+            await this.overlayOut(n, snap.overlays);
+        this.trkPoints = { shown: false, rollUntil: 0 };
+        this.trkNames = { codes: false, both: 0 };
+        return { trackingOut: out };
     }
     /** First press arms, a second within 3 s cuts every overlay at once (no animation). */
     async panic() {
@@ -2379,6 +2416,7 @@ export class Show {
             case 'comparemark': return this.compareMark();
             case 'undo': return this.undo();
             case 'allout': return this.allOut();
+            case 'trkout': return this.trackingOut();
             case 'panic': return this.panic();
             default: throw badRequest(`Unknown action ${kind}`);
         }
