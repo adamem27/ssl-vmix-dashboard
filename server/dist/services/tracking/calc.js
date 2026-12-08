@@ -194,6 +194,26 @@ export function recentCog(track, now, windowS = 16, minM = 25, maxAgeS = 15) {
         return null;
     return bearing(first, last);
 }
+/**
+ * The distance a boat still has to sail to a mark, the way the tracking measures it: straight to it on a reach or once
+ * it can lay it, but on a beat (the mark less than TACK_ANGLE.up off the wind) along its two tacks, to the layline and
+ * up it, and on a run (less than TACK_ANGLE.down off dead downwind) along its two gybes. Whichever way the boat splits
+ * it, the tacks add up to the same: the straight line × cos(its angle off the wind axis) / cos(tack angle). In the
+ * middle of a beat that is 1.35 × the straight line; on the layline the two are equal. `wind`: where it blows from;
+ * null = the straight line.
+ */
+export function sailingDistance(from, to, wind) {
+    const d = distance(from, to);
+    if (wind == null || !Number.isFinite(wind) || d === 0)
+        return d;
+    const b = bearing(from, to);
+    const up = Math.abs(headingDelta(wind, b)), down = Math.abs(headingDelta(wind + 180, b));
+    const [off, A] = up < TACK_ANGLE.up ? [up, TACK_ANGLE.up] : down < TACK_ANGLE.down ? [down, TACK_ANGLE.down] : [0, 0];
+    if (!A)
+        return d;
+    const rad = Math.PI / 180;
+    return (d * Math.cos(off * rad)) / Math.cos(A * rad);
+}
 /** Mean of directions (degrees), weighted; null when they cancel out. */
 export function circularMean(dirs) {
     let x = 0, y = 0;

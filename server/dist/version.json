@@ -1,8 +1,14 @@
 {
-  "version": "1.0.344",
-  "commit": "a41aeaf",
-  "date": "2026-12-08T15:27:40Z",
+  "version": "1.0.345",
+  "commit": "b819d39",
+  "date": "2026-12-08T18:38:26Z",
   "changes": [
+    {
+      "version": "1.0.345",
+      "commit": "b819d39",
+      "date": "2026-12-08T18:38:26Z",
+      "text": "Tracking: distance to mark as sailed (tacks to the layline upwind, gybes downwind), as GeoRacing measures it (#58)"
+    },
     {
       "version": "1.0.344",
       "commit": "a41aeaf",
@@ -476,12 +482,6 @@
       "commit": "ce49899",
       "date": "2026-11-25T19:44:03Z",
       "text": "Clean break Mix loops all the time: day schedule and each group's results in turn on the Mix, on air or not; L-bar kept in step"
-    },
-    {
-      "version": "1.0.265",
-      "commit": "d887bfa",
-      "date": "2026-11-25T19:20:31Z",
-      "text": "Clean break scene on a vMix Mix: the boards' virtual copies fade in there as the break scene switches, without the ticker"
     }
   ]
 }
