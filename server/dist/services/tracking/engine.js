@@ -20,8 +20,9 @@ import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet } from './mapping.js';
 import { sponsorBarPath } from './sponsors.js';
 import { rowGradientPath } from './rowGradients.js';
-import { autoMark, board, fieldsFor, GROW_ROWS, markChoices, projectedCols, raceNumber, rawBoard, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
+import { autoMark, board, fieldsFor, GROW_ROWS, markChoices, projectedCols, raceNumber, rawBoard, windFromBoats, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardSmoother } from './calc.js';
+import { headingDelta } from './geo.js';
 import { countdownGoPath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
 export const trackingConfigSchema = z.object({
     /** off: nothing is polled and nothing is written to vMix */
@@ -48,6 +49,11 @@ export const trackingConfigSchema = z.object({
     delayS: z.number().min(0).max(15).default(0),
     /** the boards' distances refresh this often (s); a change of places shows once it has held this long too */
     boardRefreshS: z.number().min(1).max(10).default(2),
+    /** how the boards measure progress on a leg: course = along the line mark to mark; auto = along the wind axis, the wind
+     * worked out from the boats' courses (42° either side of it upwind, 35° off dead downwind); manual = along `windDir` */
+    windMode: z.enum(['course', 'auto', 'manual']).default('auto'),
+    /** the wind by hand: where it blows from, degrees (manual) */
+    windDir: z.number().min(0).max(360).default(0),
     /** points for 1st, 2nd… place in a race (projected points); empty = no race points */
     pointsByPlace: z.array(z.number()).default([4, 3, 2, 1]),
     /** double points races (e.g. 10 December): every place's points ×2 in the projection */
@@ -219,8 +225,30 @@ export class TrackingEngine {
     shownBoard = { rows: [], moved: [], rose: [] };
     settle(s, ctx) {
         this.smoother.refreshMs = this.smoother.settleMs = this.config.boardRefreshS * 1000;
-        this.shownBoard = this.smoother.update(rawBoard(s, ctx), s.now, `${s.source}|${s.race?.id ?? ''}`);
-        return { ...ctx, boardRows: this.shownBoard.rows };
+        const wind = this.windFor(s);
+        this.shownBoard = this.smoother.update(rawBoard(s, { ...ctx, wind }), s.now, `${s.source}|${s.race?.id ?? ''}`);
+        return { ...ctx, wind, boardRows: this.shownBoard.rows };
+    }
+    /** the wind worked out from the boats (auto), smoothed: a race of its own starts again */
+    autoWind = { key: '', dir: null, at: 0 };
+    /** the wind the boards measure on now (where it blows from, degrees); null = mark to mark */
+    windFor(s) {
+        const c = this.config;
+        const key = `${s.source}|${s.race?.id ?? ''}`;
+        if (this.autoWind.key !== key)
+            this.autoWind = { key, dir: null, at: 0 };
+        if (c.windMode === 'course')
+            return null;
+        if (c.windMode === 'manual')
+            return c.windDir % 360;
+        const w = this.autoWind;
+        const est = windFromBoats(s, w.dir, c.staleAfterS);
+        if (est != null) {
+            // a tenth of the way to each new reading (a tick a second): a shift shows over ~10 s, one odd reading hardly at all
+            w.dir = w.dir == null ? est : (w.dir + 0.1 * headingDelta(w.dir, est) + 360) % 360;
+            w.at = s.now;
+        }
+        return w.dir;
     }
     async tick(opts = {}) {
         const push = opts.push ?? true;
@@ -328,6 +356,8 @@ export class TrackingEngine {
             now: s.now, clockOffsetS: Math.round(this.feed.clockOffset / 1000), phase: s.phase, race: s.race, races: s.races, dataAgeS: s.dataAgeS, lastError: s.lastError, requests: s.requests,
             // timing at mark: the course's marks to pick from, the one the board shows now and the one it would by itself
             marks: { choices: markChoices(s), shown: this.marksKey || autoMark(s, board(s, ctx)), auto: autoMark(s, board(s, this.shownBoard.rows.length ? { ...ctx, boardRows: this.shownBoard.rows } : ctx)) },
+            // the wind the boards measure on: the mode, the one set by hand, the one the boats show (auto) and when it was last read
+            wind: { mode: c.windMode, manual: c.windDir, auto: this.autoWind.dir == null ? null : Math.round(this.autoWind.dir), autoAgeS: this.autoWind.dir == null ? null : Math.round((s.now - this.autoWind.at) / 1000) },
             group: ctx.groupLabel, mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
             texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt, label })),
             graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),

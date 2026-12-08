@@ -1,8 +1,14 @@
 {
-  "version": "1.0.343",
-  "commit": "d3410ac",
-  "date": "2026-12-08T12:25:40Z",
+  "version": "1.0.344",
+  "commit": "a41aeaf",
+  "date": "2026-12-08T15:27:40Z",
   "changes": [
+    {
+      "version": "1.0.344",
+      "commit": "a41aeaf",
+      "date": "2026-12-08T15:27:40Z",
+      "text": "Tracking: distances measured on the wind axis, the wind read from the boats' courses (or set by hand) and shown live in the panel (#57)"
+    },
     {
       "version": "1.0.343",
       "commit": "d3410ac",
@@ -476,12 +482,6 @@
       "commit": "d887bfa",
       "date": "2026-11-25T19:20:31Z",
       "text": "Clean break scene on a vMix Mix: the boards' virtual copies fade in there as the break scene switches, without the ticker"
-    },
-    {
-      "version": "1.0.264",
-      "commit": "508d2cd",
-      "date": "2026-11-25T19:10:05Z",
-      "text": "vMix copies of a title (virtual input, same name) get the same data: day schedule, results and every other filled title"
     }
   ]
 }

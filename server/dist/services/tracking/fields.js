@@ -3,7 +3,7 @@
  * matches them loosely (case, spaces, GT's 15-character cut), so "POS 1.Text" also fills "pos1.Text".
  * Rows are numbered from 1 in race order; rows beyond the boats in the race are sent empty.
  */
-import { alongCourse, courseDistance, legAxes, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats } from './calc.js';
+import { alongCourse, courseDistance, estimateWind, legAxes, recentCog, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats } from './calc.js';
 import { distance, midpoint } from './geo.js';
 export const TRACKING_GRAPHICS = [
     { id: 'trk_countdown', label: 'Tracking: start counter', input: 'ssl_trk_countdown' },
@@ -116,9 +116,10 @@ export function rawBoard(s, ctx) {
     const rows = leaderboard({ ranks: s.ranks, live: s.live, actors: s.actors, startTime: s.race?.startTime, staleAfterS: ctx.staleAfterS, now: s.now });
     if (s.phase !== 'racing' && s.phase !== 'finished')
         return rows;
-    const legs = legAxes(courseMarkPositions(s).map((m) => m.pos));
-    if (!legs)
+    const axes = legAxes(courseMarkPositions(s).map((m) => m.pos));
+    if (!axes)
         return rows;
+    const legs = windLegs(axes, ctx.wind);
     const pos = new Map((s.live?.positions ?? []).filter((p) => p.type === 1 && (p.lat || p.lng)).map((p) => [p.id, p]));
     const along = new Map();
     for (const r of rows) {
@@ -142,6 +143,28 @@ export function courseMarkPositions(s) {
             .filter((p) => !!p && (p.lat !== 0 || p.lng !== 0));
         return { id: o.id, name: o.name, role: o.role, pos: pts.length ? midpoint(pts) : null };
     });
+}
+/** The wind as the boats sailing show it (estimateWind on their courses over ground, by leg); null = can't tell
+ * (before the start, no course, all on a reach). `prev`: the wind found before. */
+export function windFromBoats(s, prev, staleAfterS) {
+    if (s.phase !== 'racing')
+        return null;
+    const legs = legAxes(courseMarkPositions(s).map((m) => m.pos));
+    if (!legs)
+        return null;
+    const rows = leaderboard({ ranks: s.ranks, live: s.live, actors: s.actors, startTime: s.race?.startTime, staleAfterS, now: s.now });
+    const boats = [];
+    for (const r of rows) {
+        if (r.finished || r.stale)
+            continue;
+        const passed = passedBy(s, r.startNumber);
+        if (passed < 1 || passed > legs.length)
+            continue;
+        const cog = recentCog(s.history.tracks.get(r.actorId) ?? [], s.now);
+        if (cog != null)
+            boats.push({ leg: passed - 1, cog });
+    }
+    return estimateWind(legs, boats, prev);
 }
 /** How many split marks (start included) a boat has passed, by start number. */
 function passedBy(s, startNumber) {
