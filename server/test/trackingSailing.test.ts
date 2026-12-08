@@ -66,6 +66,18 @@ describe('the board on air', () => {
     expect(u.moved).toEqual([1, 2]);
     expect(u.rose).toEqual([1]);   // B came up into 1 (the board brings it in from below), A went down into 2
   });
+  it('while a pass is not shown yet, the boat that got ahead shows the gap of the one above it, never a smaller one', () => {
+    const sm = new BoardSmoother(2000, 2000);
+    const ABC = (a: number, b: number, c: number) => [row('A', a), row('B', b), row('C', c)].sort((x, y) => y.distance - x.distance).map((r, i, all) => ({ ...r, position: i + 1, gapMeters: all[0].distance - r.distance }));
+    sm.update(ABC(500, 480, 470), 0, 'r');
+    // C passes B at 2 s: still shown 3rd, at B's +12 m (it is at +8 m), not +8 m under +12 m
+    const u = sm.update(ABC(600, 588, 592), 2000, 'r');
+    expect(u.rows.map((r) => r.actorId)).toEqual(['A', 'B', 'C']);
+    expect(u.rows.map((r) => r.gapMeters)).toEqual([0, 12, 12]);
+    // the pass holds: it shows, with each boat's own gap
+    const v = sm.update(ABC(640, 628, 632), 4000, 'r');
+    expect(v.rows.map((r) => [r.actorId, r.gapMeters])).toEqual([['A', 0], ['C', 8], ['B', 12]]);
+  });
   it('shows a finish at once', () => {
     const sm = new BoardSmoother();
     sm.update([row('A', 900, { position: 1 }), row('B', 890, { position: 2 })], 0, 'r');
