@@ -1,8 +1,14 @@
 {
-  "version": "1.0.345",
-  "commit": "b819d39",
-  "date": "2026-12-08T18:38:26Z",
+  "version": "1.0.346",
+  "commit": "a278864",
+  "date": "2026-12-08T18:48:50Z",
   "changes": [
+    {
+      "version": "1.0.346",
+      "commit": "a278864",
+      "date": "2026-12-08T18:48:50Z",
+      "text": "Tracking: the race clock and start counter go out on their own second, not after GeoRacing answers (#59)"
+    },
     {
       "version": "1.0.345",
       "commit": "b819d39",
@@ -476,12 +482,6 @@
       "commit": "b02cd08",
       "date": "2026-11-25T20:05:47Z",
       "text": "Clean break Mix on overlay channels 5 and 6 with Mix=1: board copies named 2 loop with their animations, L-bar copy changes look; UNDO/ALL OUT leave them"
-    },
-    {
-      "version": "1.0.266",
-      "commit": "ce49899",
-      "date": "2026-11-25T19:44:03Z",
-      "text": "Clean break Mix loops all the time: day schedule and each group's results in turn on the Mix, on air or not; L-bar kept in step"
     }
   ]
 }
