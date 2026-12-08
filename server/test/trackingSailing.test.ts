@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alongCourse, BoardRow, BoardSmoother, estimateWind, legAxes, recentCog, reorderByCourse, windLegs } from '../src/services/tracking/calc.js';
+import { alongCourse, BoardRow, BoardSmoother, estimateWind, legAxes, recentCog, reorderByCourse, sailingDistance, windLegs } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
 import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
 import { parseRanks } from '../src/services/tracking/parse.js';
@@ -64,6 +64,20 @@ describe('the wind', () => {
     // a leg across the wind is a reach: mark to mark
     expect(windLegs(legs, 90)).toEqual(legs.map((l) => ({ ...l })));
     expect(windLegs(legs, null)).toBe(legs);
+  });
+  it('distance to the mark as sailed: on the tacks up a beat, on the gybes down a run, straight on a reach or the layline', () => {
+    const cos = (d: number) => Math.cos((d * Math.PI) / 180);
+    const below = destination(M1, 180, 1500); // 1500 m straight downwind of the mark, wind from the north
+    expect(sailingDistance(below, M1, 0)).toBeCloseTo(1500 / cos(42), 0); // ≈ 2018 m, 518 m more than the line
+    const onLayline = destination(M1, 180 + 42, 1000); // on the starboard layline: it can lay the mark
+    expect(sailingDistance(onLayline, M1, 0)).toBeCloseTo(1000, 0);
+    const between = destination(M1, 180 + 20, 1000);
+    expect(sailingDistance(between, M1, 0)).toBeCloseTo((1000 * cos(20)) / cos(42), 0);
+    // downwind: 1000 m straight down to the gate, gybes 35° off the run
+    expect(sailingDistance(M1, destination(M1, 180, 1000), 0)).toBeCloseTo(1000 / cos(35), 0);
+    // a reach and no wind: the straight line
+    expect(sailingDistance(START, destination(START, 90, 800), 0)).toBeCloseTo(800, 0);
+    expect(sailingDistance(below, M1, null)).toBeCloseTo(1500, 0);
   });
   it('reads the wind from the boats: tacks 42° either side of it upwind, 145° to it downwind', () => {
     const W = 12;

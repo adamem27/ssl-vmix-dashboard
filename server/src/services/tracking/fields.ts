@@ -3,7 +3,7 @@
  * matches them loosely (case, spaces, GT's 15-character cut), so "POS 1.Text" also fills "pos1.Text".
  * Rows are numbered from 1 in race order; rows beyond the boats in the race are sent empty.
  */
-import { alongCourse, courseDistance, estimateWind, legAxes, recentCog, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats, BoardRow, TrackStats } from './calc.js';
+import { alongCourse, courseDistance, estimateWind, legAxes, legBearing, recentCog, sailingDistance, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats, BoardRow, TrackStats } from './calc.js';
 import { FeedSnapshot, RaceHistory } from './feed.js';
 import { distance, midpoint, LatLng } from './geo.js';
 
@@ -217,8 +217,10 @@ function passedBy(s: FeedSnapshot, startNumber: string): number {
 }
 
 /** The leader's leg (1…legs), the mark it sails to (its name in the course: MARK 1, GATE 2, FINISH; '' = none or
- * unknown) and the distance to it in metres (null = unknown). */
-export function legInfo(s: FeedSnapshot, rows: BoardRow[]) {
+ * unknown) and the distance it still has to sail to it in metres (sailingDistance: on its tacks upwind, its gybes
+ * downwind, as GeoRacing measures it; null = unknown). `wind`: where it blows from; none = the course laid square to
+ * it (the first leg straight upwind). */
+export function legInfo(s: FeedSnapshot, rows: BoardRow[], wind?: number | null) {
   const marks = courseMarkPositions(s);
   const legs = Math.max(0, marks.length - 1);
   const lead = rows.find((r) => !r.finished) ?? rows[0];
@@ -229,7 +231,8 @@ export function legInfo(s: FeedSnapshot, rows: BoardRow[]) {
   const leg = Math.min(legs, Math.max(1, passed));
   const next = marks[Math.max(1, passed)];
   const p = s.live?.positions.find((x) => x.id === lead.actorId);
-  const toMark = next?.pos && p && (p.lat || p.lng) ? distance({ lat: p.lat, lng: p.lng }, next.pos) : null;
+  const first = marks[0]?.pos && marks[1]?.pos ? legBearing({ from: marks[0].pos, to: marks[1].pos }) : null;
+  const toMark = next?.pos && p && (p.lat || p.lng) ? sailingDistance({ lat: p.lat, lng: p.lng }, next.pos, wind ?? first) : null;
   return { leg, legs, toMark, nextName: next?.name ?? '' };
 }
 
@@ -252,7 +255,7 @@ function header(f: F, s: FeedSnapshot, ctx: FieldContext, rows?: BoardRow[]) {
   f.set('RACENO.Text', String(no ?? ''));
   const raceWord = txt(ctx, 'race');
   f.set('RACETITLE.Text', no ? `${raceWord.charAt(0).toUpperCase()}${raceWord.slice(1).toLowerCase()} ${no}` : s.race?.name ?? '');
-  const li = legInfo(s, rows ?? board(s, ctx));
+  const li = legInfo(s, rows ?? board(s, ctx), ctx.wind);
   // four leg places: the current leg bright (LEGON n), the others dim (LEGOFF n)
   for (let n = 1; n <= LEG_SLOTS; n++) {
     f.set(`LEGON ${n}.Text`, n === li.leg ? String(n) : '');
