@@ -1,8 +1,14 @@
 {
-  "version": "1.0.340",
-  "commit": "e5bd325",
-  "date": "2026-12-07T23:25:22Z",
+  "version": "1.0.341",
+  "commit": "468644b",
+  "date": "2026-12-08T00:53:55Z",
   "changes": [
+    {
+      "version": "1.0.341",
+      "commit": "468644b",
+      "date": "2026-12-08T00:53:55Z",
+      "text": "Tracking: a pass not shown yet never puts a smaller gap under a bigger one (#55)"
+    },
     {
       "version": "1.0.340",
       "commit": "e5bd325",
@@ -476,12 +482,6 @@
       "commit": "69c00ef",
       "date": "2026-11-24T23:08:08Z",
       "text": "Commentator screen: Dashboard / Tracking tabs; the tracking iframe is set in Settings (address or pasted iframe code) (#26)"
-    },
-    {
-      "version": "1.0.261",
-      "commit": "2682937",
-      "date": "2026-11-24T23:07:54Z",
-      "text": "Static commentator page: new data shows within ~3 s (watches status.json, ?refresh=<s> sets how often) (#25)"
     }
   ]
 }

@@ -187,14 +187,18 @@ export class BoardSmoother {
             const rose = moved.filter((k) => prev.findIndex((p) => p.actorId === raw[k - 1].actorId) > k - 1);
             return { rows: raw, moved, rose };
         }
-        // places as shown before, distances of now; a boat that is ahead of the one shown above it shows no gap
+        // places as shown before, distances of now. A boat that has got ahead of the one shown above it (the pass not
+        // shown yet) shows that boat's gap, never a smaller one: +12 m over +8 m read as a mistake on air (Adam, 7 Dec)
         const byId = new Map(raw.map((r) => [r.actorId, r]));
         const rows = prev.map((p, i) => ({ ...(byId.get(p.actorId) ?? p), position: i + 1 }));
         const lead = rows.find((r) => !r.finished);
+        let floor = 0;
         if (lead)
             for (const r of rows)
-                if (!r.finished)
-                    r.gapMeters = Math.max(0, lead.distance - r.distance);
+                if (!r.finished && r.gapMeters != null) {
+                    r.gapMeters = Math.max(floor, lead.distance - r.distance);
+                    floor = r.gapMeters;
+                }
         this.shown = rows;
         return { rows, moved: [], rose: [] };
     }
