@@ -87,6 +87,8 @@ export const setTrackingToken = (db: AssetCtx['db'], token: string) => setSettin
 /** What Show control needs from the engine. */
 export interface TrackingShowPort {
   pushTracking(id: string, fields: Map<string, string>): Promise<number>;
+  /** the same, at once: on what vMix held at its last read, without reading it first (the race clock, on its second) */
+  pushTrackingNow?: (id: string, fields: Map<string, string>) => Promise<number>;
   trackingLayer: number;
   trackingFields?: (id: string) => Map<string, string> | null;
   /** the projected board's race columns now (1–4): Show picks the title as wide as them */
@@ -98,6 +100,9 @@ export interface TrackingShowPort {
   /** places changed on the leaderboard: its rows swap on air with their animation (false = not on air, push as usual) */
   trackingSwap?: (moved: number[], fields: Map<string, string>, id?: 'trk_leader' | 'trk_names' | 'trk_points', rose?: number[]) => Promise<boolean>;
 }
+
+/** the titles that count seconds: written by their own timer (TrackingEngine.start), not by the tick */
+const CLOCK_TITLES = ['trk_clock', 'trk_countdown'];
 
 export type ReplayRequest =
   | { kind: 'synthetic'; scenario?: Scenario; startInS?: number; seed?: number }
@@ -202,8 +207,45 @@ export class TrackingEngine {
       this.timer = setTimeout(loop, wait);
     };
     this.timer = setTimeout(loop, 1030 - (Date.now() % 1000));
+    const clockLoop = async () => {
+      if (this.clockOn && this.last) await this.pushClock().catch(() => { /* vMix away: the tick reports it */ });
+      this.clockTimer = setTimeout(clockLoop, this.clockWait());
+    };
+    this.clockTimer = setTimeout(clockLoop, this.clockWait());
   }
-  stop() { if (this.timer) clearTimeout(this.timer); this.timer = null; }
+  stop() {
+    if (this.timer) clearTimeout(this.timer);
+    if (this.clockTimer) clearTimeout(this.clockTimer);
+    this.timer = this.clockTimer = null;
+  }
+
+  /**
+   * The race clock and the start counter go out on a timer of their own, the moment their second changes (the start's
+   * time + whole seconds, + 20 ms), from the data of the last tick: the tick waits for GeoRacing (0.1–2 s, never the
+   * same), so clocks written by it stood still a second and then jumped two (Adam, 8 Dec).
+   */
+  private clockTimer: NodeJS.Timeout | null = null;
+  /** the last tick's data and whether it was written to vMix (the clock goes out only then) */
+  private last: { s: FeedSnapshot; ctx: FieldContext } | null = null;
+  private clockOn = false;
+  /** the race's time now, as the tick's data has it (data delay included) */
+  private clockNow() { return this.feed.now() - this.config.delayS * 1000; }
+  /** ms until the race clock's next second, + 20 ms */
+  private clockWait() {
+    const start = Date.parse(this.last?.s.race?.startTime ?? '');
+    const into = (((this.clockNow() - (Number.isFinite(start) ? start : 0)) % 1000) + 1000) % 1000;
+    return 1000 - into + 20;
+  }
+  private async pushClock() {
+    const { s, ctx } = this.last!;
+    const now = { ...s, now: this.clockNow() };
+    for (const id of CLOCK_TITLES) {
+      const f = fieldsFor(id, now, ctx);
+      if (!f) continue;
+      this.lastFields.set(id, f);
+      await (this.show.pushTrackingNow ? this.show.pushTrackingNow(id, f) : this.show.pushTracking(id, f));
+    }
+  }
 
   /** timing at mark: the mark the board shows now (markChoices key) */
   private marksKey = '';
@@ -268,6 +310,8 @@ export class TrackingEngine {
     await this.feed.tick();
     const s = this.feed.snapshot();
     const ctx = await this.markFor(s, this.settle(s, this.fieldContext(s)));
+    this.last = { s, ctx };
+    this.clockOn = push;
     let sent = 0;
     const errors: string[] = [];
     let vmixDown = false;
@@ -276,6 +320,7 @@ export class TrackingEngine {
       if (!f) continue;
       this.lastFields.set(g.id, f);
       if (!push || vmixDown) continue; // preview only, or vMix away: the preview still updates, nothing is sent until it answers again
+      if (this.clockTimer && CLOCK_TITLES.includes(g.id)) continue; // written on their second by the clock timer (start())
       try {
         // places changed: a leaderboard on air moves the rows whose boat changed and writes them itself (titles with
         // the swap copies, SWAP3, or the older out/in pages, SWAP2; others get the rows written straight)

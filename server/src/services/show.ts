@@ -566,6 +566,16 @@ export class Show {
     return this.set(input, this.trackingFor(id, input, fields));
   }
 
+  /** a tracking title written at once, on what vMix held at its last read (no read first, which takes a varying
+   * 50–300 ms): the race clock on its second (TrackingEngine). Before any read, it reads. */
+  async pushTrackingNow(id: string, fields: Map<string, string>) {
+    const g = this.graphic(id);
+    const inputs = this.lastInputs.length ? this.lastInputs : (await this.snapshot()).inputs;
+    const input = this.resolve(g, inputs);
+    if (!input || !input.fields.length) return 0;
+    return this.set(input, this.trackingFor(id, input, fields));
+  }
+
   /** the bottom ticker translated onto the streaming PCs (Show control → Ticker languages) */
   private langsV?: TickerLangs;
   get langs() { return (this.langsV ??= new TickerLangs(this.ctx.db, () => this.tickerSource(), undefined, undefined, this.log)); }

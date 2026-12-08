@@ -17,6 +17,34 @@ function stage() {
 }
 
 describe('TRACKING GFX engine', () => {
+  it('writes the race clock on its own second, steady even when GeoRacing answers slowly', async () => {
+    const s = stage();
+    const clock: { at: number; v: string }[] = [];
+    const port = {
+      trackingLayer: 7,
+      pushTracking: async (id: string, f: Map<string, string>) => { if (id === 'trk_clock') throw new Error('the tick wrote the clock'); return f.size; },
+      pushTrackingNow: async (id: string, f: Map<string, string>) => { if (id === 'trk_clock') clock.push({ at: Date.now(), v: f.get('CLOCK.Text')! }); return 1; },
+    };
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId });
+    const engine = new TrackingEngine(s.ctx, port);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    engine.control({ fromStartS: 100 });
+    // GeoRacing taking 0–900 ms, never the same
+    const tick = engine.feed.tick.bind(engine.feed);
+    let n = 0;
+    engine.feed.tick = async () => { await new Promise((r) => setTimeout(r, [850, 50, 600, 0, 900, 300][n++ % 6])); return tick(); };
+    engine.start();
+    await new Promise((r) => setTimeout(r, 5600));
+    engine.stop();
+    const secs = clock.map((c) => c.v.split(':').reduce((a, b) => a * 60 + Number(b), 0));
+    expect(clock.length).toBeGreaterThanOrEqual(3);
+    // one second at a time, on the second: a second apart, whatever GeoRacing took (alone it is ±20 ms; the median,
+    // as a test machine running every test file at once can hold one timer back)
+    for (let i = 1; i < clock.length; i++) expect(secs[i] - secs[i - 1]).toBe(1);
+    const gaps = clock.slice(1).map((c, i) => c.at - clock[i].at).sort((a, b) => a - b);
+    expect(Math.abs(gaps[Math.floor(gaps.length / 2)] - 1000)).toBeLessThan(100);
+  }, 10_000);
+
   it('reads the wind from the boats every tick and shows it in the panel; by hand and course modes too', async () => {
     const s = stage();
     const port = { trackingLayer: 7, pushTracking: async (_id: string, f: Map<string, string>) => f.size };
