@@ -108,7 +108,12 @@ export function leaderboard(inp: BoardInput): BoardRow[] {
 
 // ---------- distance along the course (sailing) ----------
 
-export interface CourseLeg { from: LatLng; to: LatLng; len: number; before: number }
+export interface CourseLeg {
+  from: LatLng; to: LatLng; len: number; before: number;
+  /** the direction progress is measured in (degrees), when it is not the line to the next mark: the wind axis on a beat
+   * or a run (windLegs). `len` is then the next mark's distance along it. */
+  axis?: number;
+}
 
 /** The legs between consecutive marks (a gate counts at its middle), each with the course length before it.
  * null when a mark has no position. */
@@ -136,9 +141,130 @@ export function alongCourse(legs: CourseLeg[], passed: number, pos: LatLng): num
   if (passed > legs.length) return total;
   const leg = legs[Math.min(legs.length - 1, Math.max(0, passed - 1))];
   if (leg.len <= 0) return leg.before;
-  const a = toXY(leg.from, leg.to), p = toXY(leg.from, pos);
-  const along = (p.x * a.x + p.y * a.y) / leg.len;
+  const p = toXY(leg.from, pos);
+  let along: number;
+  if (leg.axis != null) {
+    const t = (leg.axis * Math.PI) / 180;
+    along = p.x * Math.sin(t) + p.y * Math.cos(t);
+  } else {
+    const a = toXY(leg.from, leg.to);
+    along = (p.x * a.x + p.y * a.y) / leg.len;
+  }
   return leg.before + Math.max(0, Math.min(leg.len, along));
+}
+
+// ---------- wind (sailing) ----------
+
+/** How far off the wind the boats sail, degrees: 42° on a beat, 35° off dead downwind on a run (145° true wind angle). */
+export const TACK_ANGLE = { up: 42, down: 35 };
+/** A leg within this many degrees of the wind (or of dead downwind) is a beat (a run) and is measured on the wind axis. */
+const WIND_LEG = 45;
+
+/** The bearing of a leg's line, mark to mark, degrees 0–360 (in the same flat projection as alongCourse). */
+export function legBearing(leg: Pick<CourseLeg, 'from' | 'to'>): number {
+  const a = toXY(leg.from, leg.to);
+  return ((Math.atan2(a.x, a.y) * 180) / Math.PI + 360) % 360;
+}
+
+/** The leg's offset from the wind axis: + when the wind axis is to the right of the line to the mark. Beats against
+ * the wind direction `wind` (where it blows from), runs against wind + 180; null = a reach, measured mark to mark. */
+export function windOffset(leg: Pick<CourseLeg, 'from' | 'to'>, wind: number): { offset: number; up: boolean } | null {
+  const b = legBearing(leg);
+  const up = headingDelta(b, wind);
+  if (Math.abs(up) <= WIND_LEG) return { offset: up, up: true };
+  const down = headingDelta(b, wind + 180);
+  if (Math.abs(down) <= WIND_LEG) return { offset: down, up: false };
+  return null;
+}
+
+/**
+ * The legs measured the way the wind is, not the way the marks lie: on a beat progress counts towards the wind
+ * (straight into where it blows from), on a run straight downwind, so a wind shift with the marks left where they were
+ * puts the boat on the favoured side ahead, as on the water. Each leg's length becomes the next mark's distance along
+ * that axis and the course length before it follows. Reaches stay mark to mark. `wind`: where it blows from, degrees.
+ */
+export function windLegs(legs: CourseLeg[], wind: number | null | undefined): CourseLeg[] {
+  if (wind == null || !Number.isFinite(wind)) return legs;
+  let before = 0;
+  return legs.map((leg) => {
+    const w = windOffset(leg, wind);
+    const out: CourseLeg = w
+      ? { ...leg, before, axis: (legBearing(leg) + w.offset + 360) % 360, len: leg.len * Math.cos((w.offset * Math.PI) / 180) }
+      : { ...leg, before };
+    before += out.len;
+    return out;
+  });
+}
+
+/**
+ * A boat's course over ground lately, from where it went (not the heading it reports): the line from its position
+ * `windowS` seconds before its latest one to that one. null when it moved less than `minM` (stopped, no data), when the
+ * latest point is older than `maxAgeS` before `now`, or when it was turning (a tack, a gybe, a mark): the two halves
+ * of the window more than 20° apart.
+ */
+export function recentCog(track: GrRawPos[], now: number, windowS = 16, minM = 25, maxAgeS = 15): number | null {
+  if (track.length < 3) return null;
+  const last = track.at(-1)!;
+  const t1 = Date.parse(last.time);
+  if (!Number.isFinite(t1) || now - t1 > maxAgeS * 1000) return null;
+  const at = (t: number) => {
+    let i = track.length - 1;
+    while (i > 0 && Date.parse(track[i].time) > t) i--;
+    return track[i];
+  };
+  const first = at(t1 - windowS * 1000), mid = at(t1 - (windowS * 1000) / 2);
+  if (Date.parse(first.time) > t1 - windowS * 500 || mid === first || mid === last) return null;
+  if (distance(first, last) < minM) return null;
+  const a = bearing(first, mid), b = bearing(mid, last);
+  if (Math.abs(headingDelta(a, b)) > 20) return null;
+  return bearing(first, last);
+}
+
+/** Mean of directions (degrees), weighted; null when they cancel out. */
+export function circularMean(dirs: { dir: number; w: number }[]): number | null {
+  let x = 0, y = 0;
+  for (const d of dirs) { x += Math.sin((d.dir * Math.PI) / 180) * d.w; y += Math.cos((d.dir * Math.PI) / 180) * d.w; }
+  if (Math.hypot(x, y) < 1e-9) return null;
+  return ((Math.atan2(x, y) * 180) / Math.PI + 360) % 360;
+}
+
+/**
+ * The wind direction (where it blows from, degrees) as the boats show it: on a beat they sail TACK_ANGLE.up either side
+ * of the wind, on a run TACK_ANGLE.down either side of dead downwind, so the two tacks' courses over ground lie
+ * symmetric about the wind axis. For each beat and run, finds the axis the boats' courses fit best (each boat counts
+ * the nearer tack, a boat far off both, turning or rounding, counts a fixed amount) and the legs' winds average by
+ * the boats on them. Which legs are beats: by `prev` (the wind found before) when there is one, else the first leg
+ * and the ones near its direction. Without `prev`, a leg whose boats are all on one tack says nothing (the wind
+ * could be either side). null = no beat or run with boats to tell.
+ */
+export function estimateWind(legs: CourseLeg[], boats: { leg: number; cog: number }[], prev: number | null = null): number | null {
+  const found: { dir: number; w: number }[] = [];
+  const first = legBearing(legs[0]);
+  legs.forEach((leg, i) => {
+    const cogs = boats.filter((b) => b.leg === i).map((b) => b.cog);
+    if (!cogs.length) return;
+    const b = legBearing(leg);
+    let up: boolean;
+    if (prev != null) {
+      const w = windOffset(leg, prev);
+      if (!w) return; // a reach
+      up = w.up;
+    } else up = Math.abs(headingDelta(first, b)) <= 90;
+    const axis = up ? b : (b + 180) % 360; // the wind if the leg were laid square to it
+    const A = up ? TACK_ANGLE.up : TACK_ANGLE.down;
+    // the boats sail towards the mark: on a beat into the wind (axis ± A), on a run away from it (axis + 180 ± A)
+    const rel = cogs.map((c) => headingDelta(up ? axis : axis + 180, c));
+    const prior = prev != null ? headingDelta(axis, prev) : 0;
+    const cost = (d: number) => rel.reduce((s, r) => s + Math.min(25, Math.abs(r - d - A), Math.abs(r - d + A)), 0) / rel.length + 0.02 * Math.abs(d - prior);
+    let best = 0, bestCost = Infinity;
+    for (let d = -WIND_LEG; d <= WIND_LEG; d += 0.5) { const c = cost(d); if (c < bestCost) { best = d; bestCost = c; } }
+    const near = rel.filter((r) => Math.min(Math.abs(r - best - A), Math.abs(r - best + A)) < 15);
+    if (near.length < Math.max(1, rel.length / 2)) return; // the boats fit no wind: a reach, a start, a muddle
+    const plus = near.filter((r) => Math.abs(r - best - A) < Math.abs(r - best + A)).length;
+    if (prev == null && (plus === 0 || plus === near.length)) return; // one tack only: the wind could be either side
+    found.push({ dir: (axis + best + 360) % 360, w: near.length });
+  });
+  return circularMean(found);
 }
 
 /**

@@ -17,6 +17,21 @@ function stage() {
 }
 
 describe('TRACKING GFX engine', () => {
+  it('reads the wind from the boats every tick and shows it in the panel; by hand and course modes too', async () => {
+    const s = stage();
+    const port = { trackingLayer: 7, pushTracking: async (_id: string, f: Map<string, string>) => f.size };
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId });
+    const engine = new TrackingEngine(s.ctx, port);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    expect(engine.view().wind).toMatchObject({ mode: 'auto', auto: null });
+    for (let i = 0; i < 40; i++) { engine.control({ fromStartS: 200 + i }); await engine.tick({ push: false }); }
+    const w = engine.view().wind;
+    expect(Math.abs(((w.auto! - 150 + 540) % 360) - 180)).toBeLessThan(8); // the synthetic race's wind is 150°
+    expect(w.autoAgeS).toBeLessThanOrEqual(2);
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId, windMode: 'manual', windDir: 200 });
+    expect(engine.view().wind).toMatchObject({ mode: 'manual', manual: 200 });
+  });
+
   it('writes every tracking title once a tick, from a synthetic race of the picked group', async () => {
     const s = stage();
     const pushed = new Map<string, Map<string, string>>();

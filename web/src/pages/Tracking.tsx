@@ -7,7 +7,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; texts: Record<string, string>; sponsors: string[];
-  marksMark: string; gradLarge: boolean; gradSmall: boolean;
+  marksMark: string; gradLarge: boolean; gradSmall: boolean; windMode: 'course' | 'auto' | 'manual'; windDir: number;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -17,6 +17,7 @@ interface TrackingView {
   now: number; clockOffsetS: number; phase: 'none' | 'before' | 'prestart' | 'racing' | 'finishing' | 'finished';
   race: GrRace | null; races: GrRace[]; dataAgeS: number | null; lastError: string; requests: number;
   marks: { choices: { key: string; name: string; no: number }[]; shown: string; auto: string };
+  wind: { mode: TrackingConfig['windMode']; manual: number; auto: number | null; autoAgeS: number | null };
   group: string; mapped: { actorId: string; name: string; nationality: string; team: string }[];
   graphics: { id: string; input: string; label: string; fields: Record<string, string> }[];
   push: { at: number; sent: number; error: string };
@@ -103,6 +104,7 @@ export function TrackingPage() {
           </section>
         </div>
         <div className="space-y-4">
+          <WindCard v={v} save={save} />
           <OutputCard v={v} save={save} />
           <MoreTabs v={v} save={save} refresh={refresh} />
         </div>
@@ -283,6 +285,66 @@ function OutputCard({ v, save }: { v: TrackingView; save: Save }) {
         onChange={(n) => save({ delayS: n })} />
       <Stepper label="Board refresh" unit="s" value={c.boardRefreshS} min={1} max={10} step={0.5} presets={[1, 2, 3]}
         hint="How often places and distances on the boards may change." onChange={(n) => save({ boardRefreshS: n })} />
+    </section>
+  );
+}
+
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const compass = (d: number) => COMPASS[Math.round((((d % 360) + 360) % 360) / 22.5) % 16];
+
+/** The wind the boards measure distances on: worked out from the boats (refreshed every second), set by hand, or none. */
+function WindCard({ v, save }: { v: TrackingView; save: Save }) {
+  const w = v.wind;
+  const used = w.mode === 'manual' ? w.manual : w.mode === 'auto' ? w.auto : null;
+  const setDir = (d: number) => save({ windDir: ((Math.round(d) % 360) + 360) % 360 });
+  const autoText = w.auto === null ? 'no reading yet: needs boats racing upwind or downwind'
+    : `from the boats${w.autoAgeS !== null ? (w.autoAgeS <= 2 ? ' · now' : ` · read ${w.autoAgeS} s ago`) : ''}`;
+  return (
+    <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+      <div className="flex items-center gap-2">
+        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Wind</h2>
+        <span className="text-xs text-ink-500">distance to leader measured on it</span>
+      </div>
+      <div className="flex items-center gap-4">
+        <svg viewBox="-50 -50 100 100" className="h-20 w-20 shrink-0" aria-hidden>
+          <circle r="46" className="fill-ink-950 stroke-ink-700" strokeWidth="2" />
+          {['N', 'E', 'S', 'W'].map((t, i) => (
+            <text key={t} x={[0, 36, 0, -36][i]} y={[-32, 4, 40, 4][i]} textAnchor="middle" className="fill-ink-500 text-[11px] font-bold">{t}</text>
+          ))}
+          {used !== null && (
+            // the arrow blows the way the wind does: from `used` across the dial
+            <g transform={`rotate(${used + 180})`}>
+              <line x1="0" y1="24" x2="0" y2="-14" className="stroke-sky-400" strokeWidth="5" strokeLinecap="round" />
+              <path d="M0 -26 L-9 -10 L9 -10 Z" className="fill-sky-400" />
+            </g>
+          )}
+        </svg>
+        <div className="min-w-0">
+          {used !== null
+            ? <div className="font-mono text-3xl font-black tabular-nums text-ink-50">{used}° <span className="text-xl text-ink-300">{compass(used)}</span></div>
+            : <div className="text-lg font-bold text-ink-300">{w.mode === 'course' ? 'Course axis' : 'Course axis for now'}</div>}
+          <div className="text-xs text-ink-400">
+            {w.mode === 'auto' ? autoText : w.mode === 'manual' ? `set by hand · boats show ${w.auto === null ? '—' : `${w.auto}° ${compass(w.auto)}`}` : `wind not used, mark to mark · boats show ${w.auto === null ? '—' : `${w.auto}° ${compass(w.auto)}`}`}
+          </div>
+        </div>
+      </div>
+      <div className="flex gap-1" role="radiogroup" aria-label="Wind">
+        <Seg wide on={w.mode === 'auto'} onClick={() => save({ windMode: 'auto' })}>AUTO</Seg>
+        <Seg wide on={w.mode === 'manual'} onClick={() => save({ windMode: 'manual', ...(w.mode !== 'manual' && w.auto !== null ? { windDir: w.auto } : {}) })}>BY HAND</Seg>
+        <Seg wide on={w.mode === 'course'} onClick={() => save({ windMode: 'course' })}>COURSE</Seg>
+      </div>
+      {w.mode === 'manual' && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button className="h-9 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-200 hover:border-ink-500" onClick={() => setDir(w.manual - 5)}>−5°</button>
+          <input type="number" min={0} max={359} className="h-9 w-20 rounded-md border border-ink-700 bg-ink-950 text-center font-mono text-base font-bold tabular-nums"
+            value={w.manual} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) setDir(n); }} aria-label="Wind from, degrees" />
+          <button className="h-9 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-200 hover:border-ink-500" onClick={() => setDir(w.manual + 5)}>+5°</button>
+          {w.auto !== null && <Button size="sm" className="ml-auto" onClick={() => setDir(w.auto!)}>Take {w.auto}° from the boats</Button>}
+        </div>
+      )}
+      <div className="text-xs text-ink-500">
+        Where the wind blows from. AUTO reads it from the boats' courses (42° either side of the wind upwind, 145° to it downwind) and follows shifts over ~10 s. Upwind and downwind legs then count progress straight into or away from the wind, so a shift puts the boat on the lifted side ahead. COURSE measures mark to mark.
+      </div>
     </section>
   );
 }

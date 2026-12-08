@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { alongCourse, BoardRow, BoardSmoother, legAxes, reorderByCourse } from '../src/services/tracking/calc.js';
+import { alongCourse, BoardRow, BoardSmoother, estimateWind, legAxes, recentCog, reorderByCourse, windLegs } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { fieldsFor, marksFields, projectedAs4, projectedCols, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
+import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
 import { parseRanks } from '../src/services/tracking/parse.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
@@ -43,6 +43,69 @@ describe('distance along the course, the sailing way', () => {
     const out = reorderByCourse(rows, new Map([['A', 900], ['B', 1250]]));
     expect(out.map((r) => r.actorId)).toEqual(['B', 'A', 'D']);
     expect(out[2].gapMeters).toBe(40);
+  });
+});
+
+describe('the wind', () => {
+  const legs = legAxes([START, M1, M2])!; // a beat to the north, a run back
+  it('measures beats and runs on the wind axis: after a shift the boat on the lifted side leads', () => {
+    const left = destination(destination(START, 0, 500), 270, 200);
+    const right = destination(destination(START, 0, 500), 90, 200);
+    // marks square to a northerly: level
+    expect(alongCourse(legs, 1, left)).toBeCloseTo(alongCourse(legs, 1, right), 0);
+    // the wind veers to 20°: the boat out right is nearer the wind, ahead by 2·200·sin 20° ≈ 137 m
+    const w = windLegs(legs, 20);
+    expect(alongCourse(w, 1, right) - alongCourse(w, 1, left)).toBeCloseTo(400 * Math.sin((20 * Math.PI) / 180), 0);
+    // the mark is still the end of the leg, at its distance along the wind; the run after it goes on from there
+    expect(w[0].len).toBeCloseTo(1000 * Math.cos((20 * Math.PI) / 180), 0);
+    expect(alongCourse(w, 1, M1)).toBeCloseTo(w[0].len, 0);
+    expect(alongCourse(w, 2, M1)).toBeCloseTo(w[1].before, 0);
+    expect(alongCourse(w, 3, START)).toBeCloseTo(w[1].before + w[1].len, 0);
+    // a leg across the wind is a reach: mark to mark
+    expect(windLegs(legs, 90)).toEqual(legs.map((l) => ({ ...l })));
+    expect(windLegs(legs, null)).toBe(legs);
+  });
+  it('reads the wind from the boats: tacks 42° either side of it upwind, 145° to it downwind', () => {
+    const W = 12;
+    const boats = [
+      { leg: 0, cog: W + 42 }, { leg: 0, cog: W - 42 + 2 }, { leg: 0, cog: W + 42 - 1 }, { leg: 0, cog: 200 }, // one rounding
+      { leg: 1, cog: W + 180 + 35 }, { leg: 1, cog: W + 180 - 35 },
+    ];
+    expect(estimateWind(legs, boats)).toBeCloseTo(W, 0);
+    // one tack only: either side, unless the wind found before tells
+    const port = [{ leg: 0, cog: W + 42 }, { leg: 0, cog: W + 43 }];
+    expect(estimateWind(legs, port)).toBeNull();
+    expect(estimateWind(legs, port, 5)).toBeCloseTo(W + 0.5, 0);
+    expect(estimateWind(legs, [])).toBeNull();
+  });
+  it('takes a boat\'s course over ground from its track, not while it turns', () => {
+    const t0 = Date.parse('2026-12-08T15:00:00Z');
+    const track = (headings: number[]) => {
+      let p = START;
+      return headings.map((h, i) => { p = destination(p, h, 4); return { id: 'A', type: 1, time: new Date(t0 + i * 1000).toISOString(), lat: p.lat, lng: p.lng, speed: 4, heading: null }; });
+    };
+    const now = t0 + 20_000;
+    expect(recentCog(track(Array(20).fill(54)), now)).toBeCloseTo(54, 0);
+    expect(recentCog(track([...Array(12).fill(54), ...Array(8).fill(330)]), now)).toBeNull(); // a tack
+    expect(recentCog(track(Array(20).fill(54)), now + 60_000)).toBeNull(); // no data lately
+    expect(recentCog(track(Array(5).fill(54)), t0 + 5000)).toBeNull(); // too short
+  });
+  it('the synthetic race (wind 150°): the boats show it', async () => {
+    const T0 = Date.parse('2026-12-08T15:00:00Z');
+    const race = syntheticRace({ startTime: T0, windFrom: 150 });
+    const clock = new ReplayClock(race.firstTime, race.lastTime, T0 + 60_000, { playing: false });
+    const feed = new TrackingFeed(simSource('synthetic', race, clock));
+    let wind: number | null = null;
+    const seen: number[] = [];
+    for (let i = 0; i < 600; i++) {
+      clock.seek(T0 + 60_000 + i * 1000);
+      await feed.tick();
+      const est = windFromBoats(feed.snapshot(), wind);
+      if (est != null) { wind = est; seen.push(est); }
+    }
+    expect(seen.length).toBeGreaterThan(100);
+    const off = seen.map((w) => Math.abs(((w - 150 + 540) % 360) - 180));
+    expect(Math.max(...off)).toBeLessThan(8);
   });
 });
 
