@@ -301,6 +301,28 @@ describe('show control', () => {
     expect(v.overlays[1]).toBe('10');
   });
 
+  it('ALL GFX OUT leaves the loop on 5 and 6 and the tracking graphics; TRACKING OUT takes only those; H2H keys on and off', async () => {
+    const { s } = race();
+    const v = fakeVmix({ ...TITLES, ssl_trk_clock: ['CLOCK.Text'], ssl_trk_leader: ['TEAM 1.Text'], ssl_trk_h2h: ['GAP.Text'], 'ssl_schedule 2': [], 'ssl_lbar 2': [] });
+    const show = new Show(s.ctx, new LowerThirds(s.ctx, v.fetcher), v.fetcher);
+    const on = { 1: 'ssl_welcome', 4: 'ssl_schedule', 5: 'ssl_lbar 2', 6: 'ssl_schedule 2', 7: 'ssl_trk_leader', 8: 'ssl_trk_clock' } as Record<number, string>;
+    for (const [n, t] of Object.entries(on)) v.overlays[Number(n)] = v.num(t);
+    await show.run('allout');
+    expect(Object.fromEntries(Object.entries(v.overlays).filter(([, x]) => x))).toEqual({ 5: v.num('ssl_lbar 2'), 6: v.num('ssl_schedule 2'), 7: v.num('ssl_trk_leader'), 8: v.num('ssl_trk_clock') });
+    await show.run('trkout');
+    expect(Object.fromEntries(Object.entries(v.overlays).filter(([, x]) => x))).toEqual({ 5: v.num('ssl_lbar 2'), 6: v.num('ssl_schedule 2') });
+    // H2H 1 v 2: in, again: out; 1 v 2 on air and 2 v 3 pressed: it changes and stays
+    await show.run('trkh2h:1-2');
+    expect(v.overlays[2]).toBe(v.num('ssl_trk_h2h'));
+    await show.run('trkh2h:1-2');
+    expect(v.overlays[2]).toBe('');
+    await show.run('trkh2h:1-2');
+    await show.run('trkh2h:2-3');
+    expect(v.overlays[2]).toBe(v.num('ssl_trk_h2h'));
+    await show.run('trkh2h:2-3');
+    expect(v.overlays[2]).toBe('');
+  });
+
   it('clean break on a vMix Mix: started in vMix with its first board, only channel 6 of Mix 2 (Mix=1) switches; UNDO and ALL OUT leave it', async () => {
     const { s } = race();
     setShowConfig(s.db, { breakMix: 2, rotateSeconds: 30, breakOutMs: 0 });
@@ -617,7 +639,8 @@ describe('show control', () => {
     expect(page(f.pages[1].controls[3][5])).toBe(8);
     expect(url(f.pages[8].controls[0][0])).toBe('http://10.0.0.5:8088/api/?Function=OverlayInput1&Input=ssl_welcome');
     // every page keeps the safety row in the same place
-    for (const p of show.pages()) expect(p.keys[3].slice(6).map((k) => k?.action ?? null)).toEqual(['allout', null]);
+    // TRACKING OUT on the TRACKING page, ALL GFX OUT on every other
+    for (const p of show.pages()) expect(p.keys[3].slice(6).map((k) => k?.action ?? null)).toEqual([p.name === 'TRACKING' ? 'trkout' : 'allout', null]);
     // no PANIC key: the downstream key in its place on every page
     expect(JSON.stringify(f)).not.toMatch(/a=panic|PANIC/);
     for (const pg of Object.values(f.pages) as any[]) expect(JSON.stringify(pg.controls[3]?.[7] ?? {})).toMatch(/"definitionId":"dsk/);
