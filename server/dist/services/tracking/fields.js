@@ -147,23 +147,32 @@ export function courseMarkPositions(s) {
 function passedBy(s, startNumber) {
     return s.splits.filter((m) => m.splits.some((x) => x.startNumber === startNumber)).length;
 }
-/** The leader's leg (1…legs) and distance to the next mark in metres (null = unknown). */
+/** The leader's leg (1…legs), the mark it sails to (its name in the course: MARK 1, GATE 2, FINISH; '' = none or
+ * unknown) and the distance to it in metres (null = unknown). */
 export function legInfo(s, rows) {
     const marks = courseMarkPositions(s);
     const legs = Math.max(0, marks.length - 1);
     const lead = rows.find((r) => !r.finished) ?? rows[0];
     if (!legs)
-        return { leg: 0, legs: 0, toMark: null };
+        return { leg: 0, legs: 0, toMark: null, nextName: '' };
     if (!lead)
-        return { leg: 1, legs, toMark: null };
+        return { leg: 1, legs, toMark: null, nextName: marks[1]?.name ?? '' };
     const passed = passedBy(s, lead.startNumber);
     if (lead.finished || passed >= marks.length)
-        return { leg: legs, legs, toMark: null };
+        return { leg: legs, legs, toMark: null, nextName: '' };
     const leg = Math.min(legs, Math.max(1, passed));
     const next = marks[Math.max(1, passed)];
     const p = s.live?.positions.find((x) => x.id === lead.actorId);
     const toMark = next?.pos && p && (p.lat || p.lng) ? distance({ lat: p.lat, lng: p.lng }, next.pos) : null;
-    return { leg, legs, toMark };
+    return { leg, legs, toMark, nextName: next?.name ?? '' };
+}
+/** "DISTANCE TO MARK" with the leader's next mark (Adam, 7 Dec): DISTANCE TO MARK 1, … GATE 2, … FINISH. The word MARK
+ * at the end of the label (TRACKING_TEXTS, set in the tab) gives way to the mark's name; a bare number is a mark. */
+export function distanceLabel(label, next) {
+    const name = next.trim().toUpperCase();
+    if (!name || !/\bMARK\s*$/i.test(label))
+        return label;
+    return label.replace(/\bMARK\s*$/i, /^\d+$/.test(name) ? `MARK ${name}` : name);
 }
 const fmtMeters = (m) => (m >= 9950 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`);
 function header(f, s, ctx, rows) {
@@ -183,6 +192,7 @@ function header(f, s, ctx, rows) {
     }
     const dtm = li.toMark != null && s.phase === 'racing' ? fmtMeters(li.toMark) : '';
     f.set('DTM.Text', dtm);
+    f.set('LDTM.Text', distanceLabel(txt(ctx, 'distanceToMark'), li.nextName));
     // as designed: the number bold, its unit smaller (two fields: DTMN "126", DTMU "m")
     const u = UNIT.exec(dtm);
     f.set('DTMN.Text', u ? u[1] : dtm);
