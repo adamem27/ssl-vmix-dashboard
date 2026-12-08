@@ -110,6 +110,45 @@ describe('row gradients of the boards', () => {
   });
 });
 
+describe('tracking bars from the results bar of Provisional overall', () => {
+  it('makes an element per row size in the PNG generator from bar_results, keeps them in step, and the boards use them', async () => {
+    const { rowGradientPath, syncTrackingBars, TRACKING_BARS } = await import('../src/services/tracking/rowGradients.js');
+    const { GeneratorExporter, seedGenerator, setNeutral, listTemplates, createTemplate, updateTemplate, setGradientsFromColors } = await import('../src/services/generator/generator.js');
+    const { createTeam } = await import('../src/services/teams.js');
+    const { db, ctx } = setup();
+    const team = createTeam(db, { name: 'Poland', code: 'POL' });
+    seedGenerator(db);
+    setNeutral(db, { enabled: false });
+    setGradientsFromColors(db, team, ['#ff0000', '#ffffff']);
+    expect(syncTrackingBars(db)).toBe(false);   // no results bar: nothing made
+    const base = listTemplates(db).find((t) => t.fileName === 'bar_long')!;
+    const { id: _i, sort: _s, ...spec } = base;
+    createTemplate(db, { ...spec, name: 'Bar results', fileName: 'bar_results', width: 1129, height: 76, radius: 10, patternScale: 76, patternOpacity: 14, variant: 2 });
+    expect(syncTrackingBars(db)).toBe(true);
+    const byFile = (f: string) => listTemplates(db).find((t) => t.fileName === f)!;
+    const small = byFile(TRACKING_BARS.small.fileName);
+    expect([small.width, small.height, small.radius, small.variant, small.patternOpacity, small.patternScale]).toEqual([289, 40, 0, 2, 14, 40]);
+    expect([byFile('trk_bar_proj3').width, byFile('trk_bar_results').width, byFile('trk_bar_finish').width]).toEqual([353, 1276, 930]);
+    expect(syncTrackingBars(db)).toBe(false);   // in step: nothing to do
+    updateTemplate(db, listTemplates(db).find((t) => t.fileName === 'bar_results')!.id, { patternOpacity: 30 });
+    expect(syncTrackingBars(db)).toBe(true);
+    expect(byFile('trk_bar_small').patternOpacity).toBe(30);
+    new GeneratorExporter(ctx).flush();
+    const own = path.join(ctx.assetsDir, 'PNG generator', 'POL', 'POL_trk_bar_small.png');
+    expect(fs.existsSync(own)).toBe(true);
+    expect(rowGradientPath(ctx, 'small', 'POL')).toBe(own);
+    // the last row of a small board: the panel's rounded corners, one pixel deeper (drawn from the same element)
+    const last = rowGradientPath(ctx, 'small', 'POL', true);
+    expect(last).toContain(path.join('Tracking', 'rows'));
+    const im = PNG.sync.read(fs.readFileSync(last));
+    expect([im.width, im.height]).toEqual([289, 41]);
+    const a = (x: number, y: number) => im.data[(y * im.width + x) * 4 + 3];
+    expect([a(0, 40), a(288, 40)]).toEqual([0, 0]);          // the corners cut round
+    expect(a(0, 20)).toBeGreaterThan(0);                       // above the corner the bar as it is
+    expect([a(144, 40), a(144, 0)]).toEqual([255, 255]);
+  });
+});
+
 describe('tracking settings', () => {
   it('a save changes only the fields sent (the overlays, LIVE and the rest stay as set)', async () => {
     const { db, ctx, sync } = setup();

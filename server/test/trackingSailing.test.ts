@@ -230,12 +230,12 @@ describe('before the start and at the finish', () => {
     const st = statsFields(s, ctx);
     expect([st.get('T1 1.Text'), st.get('T2 1.Text'), st.get('TIME 1.Text')]).toEqual(['', '', '']);
   });
-  it('stops the race clock at the winner\'s time when the first boat finishes', () => {
-    const s = snap(t0 + 2200_000, 'finishing', [
-      { id: '1', name: 'FRANCE', nationality: 'FRA', rank: 1, distance: 8800, gap_last_data: '0', finish_time: new Date(t0 + 2113_000).toISOString() },
-      { id: '2', name: 'ITALY', nationality: 'ITA', rank: 2, distance: 8600, gap_last_data: '0', finish_time: '' },
-    ]);
-    expect(fieldsFor('trk_clock', s, ctx)!.get('CLOCK.Text')).toBe('35:13');
+  it('keeps the race clock running after the first boat finishes, and stops it at the last boat\'s time', () => {
+    const fra = { id: '1', name: 'FRANCE', nationality: 'FRA', rank: 1, distance: 8800, gap_last_data: '0', finish_time: new Date(t0 + 2113_000).toISOString() };
+    const ita = { id: '2', name: 'ITALY', nationality: 'ITA', rank: 2, distance: 8600, gap_last_data: '0', finish_time: '' };
+    expect(fieldsFor('trk_clock', snap(t0 + 2200_000, 'finishing', [fra, ita]), ctx)!.get('CLOCK.Text')).toBe('36:40');
+    const done = { ...ita, finish_time: new Date(t0 + 2245_000).toISOString() };
+    expect(fieldsFor('trk_clock', snap(t0 + 2400_000, 'finished', [fra, done]), ctx)!.get('CLOCK.Text')).toBe('37:25');
   });
   it('start counter: counts down on red, at the start turns green and counts up', () => {
     const at = (ms: number) => fieldsFor('trk_countdown', snap(t0 + ms, ms < 0 ? 'prestart' : 'racing', []), ctx)!;
@@ -289,9 +289,11 @@ describe('the texts on the graphics', () => {
     expect(fieldsFor('trk_finish', snap, ctx())!.get('LPTS.Text')).toBe('Points');
     expect(fieldsFor('trk_projected', snap, ctx())!.get('LPTS.Text')).toBe('Pts');
   });
-  it('fills the long sponsor bar of the large boards only, the narrower one on result + points', () => {
+  it('fills the sponsor bar of the large boards only, as wide as each board (results and stats the widest)', () => {
     const c = { ...ctx(), sponsorBar: (k: string) => `bar_${k}.png` };
-    expect(fieldsFor('trk_results', snap, c)!.get('SPONSORS.Source')).toBe('bar_wide.png');
+    expect(fieldsFor('trk_results', snap, c)!.get('SPONSORS.Source')).toBe('bar_full.png');
+    expect(fieldsFor('trk_stats', snap, c)!.get('SPONSORS.Source')).toBe('bar_full.png');
+    expect(fieldsFor('trk_chart', snap, c)!.get('SPONSORS.Source')).toBe('bar_wide.png');
     expect(fieldsFor('trk_finish', snap, c)!.get('SPONSORS.Source')).toBe('bar_narrow.png');
     expect(fieldsFor('trk_leader', snap, c)!.has('SPONSORS.Source')).toBe(false);
   });
@@ -370,12 +372,20 @@ describe('team gradients on the small boards', () => {
     const snap: any = { splits: [{ id: 'm1', name: 'MARK 1', role: 'none', lap: 1, splits: [sp('1', 1), sp('2', 2)] }], race: { id: 'r', name: 'Race 1', startTime: new Date(t0).toISOString() }, live: null, ranks, actors: [], course: null, phase: 'racing', now: t0 + 500_000, races: [],
       history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: t0 } };
     const teams = new Map([['FRA', { teamId: 'tf', code: 'FRA', name: 'FRANCE', flag: '', ranking: '' }], ['ITA', { teamId: 'ti', code: 'ITA', name: 'ITALY', flag: '', ranking: '' }]]);
-    const ctx: any = { teams, standing: [{ teamId: 'ti', points: 4 }, { teamId: 'tf', points: 2 }], pointsByPlace: [4, 3], groupLabel: '', rowBg: (kind: string, code: string) => `${kind}:${code}` };
+    const ctx: any = { teams, standing: [{ teamId: 'ti', points: 4 }, { teamId: 'tf', points: 2 }], pointsByPlace: [4, 3], groupLabel: '', rowBg: (kind: string, code: string, last?: boolean) => `${kind}:${code}${last ? ':last' : ''}` };
     const lead = fieldsFor('trk_points', snap, ctx)!;
     expect([lead.get('ROWBG 1.Source'), lead.get('ROWBG 2.Source'), lead.get('ROWBG 3.Source')]).toEqual(['small:FRA', 'small:ITA', '']);
-    expect([lead.get('PROWBG 1.Source'), lead.get('PROWBG 2.Source')]).toEqual(['proj1:ITA', 'proj1:FRA']);
-    // race 1: one race column (the race being sailed, white on the gradient), the board as narrow as that
-    expect([lead.get('PCOLS.Text'), lead.get('RH 1.Text'), lead.get('RH 2.Text'), lead.get('R1 1.Colour')]).toEqual(['1', 'R1', '', '#FFFFFF']);
+    expect([lead.get('PROWBG 1.Source'), lead.get('PROWBG 2.Source')]).toEqual(['proj2:ITA', 'proj2:FRA']);
+    // the same teams' bars for a 4-column title (projectedAs4 puts them in), never sent themselves
+    expect(lead.get('~PROWBG4 1.Source')).toBe('proj4:ITA');
+    expect(projectedAs4(lead).get('PROWBG 1.Source')).toBe('proj4:ITA');
+    expect([...projectedAs4(lead).keys()].some((k) => k.startsWith('~'))).toBe(false);
+    // race 1: the 2-column board (no 1-race title), the race being sailed in the second, white on the gradient
+    expect([lead.get('PCOLS.Text'), lead.get('RH 1.Text'), lead.get('RH 2.Text'), lead.get('R2 1.Colour')]).toEqual(['2', '', 'R1', '#131823']);
+    // the bars off for this graphic in the tab: its rows emptied
+    const off = fieldsFor('trk_points', snap, { ...ctx, barsOn: (id: string) => id !== 'trk_points' })!;
+    expect([off.get('ROWBG 1.Source'), off.get('PROWBG 1.Source')]).toEqual(['', '']);
+    expect(fieldsFor('trk_marks', snap, { ...ctx, barsOn: (id: string) => id !== 'trk_points' })!.get('ROWBG 1.Source')).toBe('small:FRA');
     const m = marksFields(snap, ctx);
     expect([m.get('ROWBG 1.Source'), m.get('ROWBG 2.Source'), m.get('ROWBG 4.Source')]).toEqual(['small:FRA', 'small:ITA', '']);
   });

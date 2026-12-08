@@ -232,12 +232,12 @@ describe('TRACKING GFX engine', () => {
   it('places change on a leaderboard with swap copies: only the rows that changed move, the new boat from the side it came from', async () => {
     const s = stage();
     const calls: string[] = [];
-    const row = (k: number, code: string) => ['', 'X', 'U', 'D'].map((p) => `<text name="${p}CODE ${k}.Text">${p ? '' : code}</text><image name="${p}FLAG ${k}.Source">${p ? '' : `${code}.png`}</image>`).join('');
+    const row = (k: number, code: string) => ['', 'X', 'U', 'D'].map((p) => `<text name="${p}CODE ${k}.Text">${p ? '' : code}</text><image name="${p}FLAG ${k}.Source">${p ? '' : `${code}.png`}</image><image name="${p}ROWBG ${k}.Source">${p ? '' : `bar_${code}.png`}</image>`).join('');
     const xml = `<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip">${row(1, 'BRN')}${row(2, 'IND')}${row(3, 'KAZ')}<text name="SWAP3.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>`;
     const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
     const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
-    show.swapLoadMs = 5; show.swapDoneMs = 40;
-    const now = new Map([['CODE 1.Text', 'BRN'], ['FLAG 1.Source', 'BRN.png'], ['CODE 2.Text', 'KAZ'], ['FLAG 2.Source', 'KAZ.png'], ['CODE 3.Text', 'IND'], ['FLAG 3.Source', 'IND.png']]);
+    show.swapLoadMs = 5; show.swapDoneMs = 40; show.swapSettleMs = 5;
+    const now = new Map([['CODE 1.Text', 'BRN'], ['FLAG 1.Source', 'BRN.png'], ['ROWBG 1.Source', 'bar_BRN.png'], ['CODE 2.Text', 'KAZ'], ['FLAG 2.Source', 'KAZ.png'], ['ROWBG 2.Source', 'bar_KAZ.png'], ['CODE 3.Text', 'IND'], ['FLAG 3.Source', 'IND.png'], ['ROWBG 3.Source', 'bar_IND.png']]);
     show.trackingFields = () => now;
     // KAZ (3rd) passes IND: rows 2 and 3 change, KAZ came up into 2
     expect(await show.trackingSwap([2, 3], now, 'trk_leader', [2])).toBe(true);
@@ -257,6 +257,14 @@ describe('TRACKING GFX engine', () => {
     expect(at('SelectedName=UCODE 2.Text&Value=')).toBeGreaterThan(rowBack);
     expect(calls.some((c) => /SelectedName=[XUD]?CODE 1\.Text/.test(c))).toBe(false);   // row 1 never moved
     expect(calls.some((c) => c.includes('SelectedName=DCODE 2.Text&Value=K'))).toBe(false);
+    // the bars never flicker: the row's bar is never copied or blanked, the new one wipes in over it (UP) and the row
+    // takes it under the copies before they go
+    expect(calls.some((c) => /SelectedName=XROWBG \d\.Source&Value=./.test(c))).toBe(false);
+    expect(calls.some((c) => /SelectedName=ROWBG \d\.Source&Value=$/.test(c))).toBe(false);
+    expect(page).toBeLessThan(at('SelectedName=UROWBG 2.Source&Value=bar_KAZ.png'));
+    const barBack = at('SelectedName=ROWBG 2.Source&Value=bar_KAZ.png');
+    expect(barBack).toBeGreaterThan(page);
+    expect(barBack).toBeLessThan(at('SelectedName=UROWBG 2.Source&Value='));
   });
   it('a title with the old one-page swaps (SWAP only) gets the rows written straight, no storyboard', async () => {
     const s = stage();

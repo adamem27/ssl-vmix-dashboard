@@ -526,6 +526,14 @@ export class Show {
   get trackingH2hLayer() {
     try { return Math.min(8, Math.max(1, Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').h2hLayer) || 2)); } catch { return 2; }
   }
+  /** a tracking title's own channel (tracking.config → overlays[id], Adam 8 Dec: each graphic on its own), else its
+   * group's: the clock's, the head to head's or the boards' */
+  trackingOverlay(id: string) {
+    let own = NaN;
+    try { own = Number(JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').overlays?.[id]); } catch { /* none */ }
+    if (own >= 1 && own <= 8) return Math.round(own);
+    return id === 'trk_clock' ? this.trackingClockLayer : id === 'trk_h2h' ? this.trackingH2hLayer : this.trackingLayer;
+  }
   /** set by the tracking engine: the fields of a tracking title now */
   trackingFields?: (id: string) => Map<string, string> | null;
   /** the projected board's race columns now (1–4, fields.ts projectedCols), set by the tracking engine */
@@ -533,7 +541,11 @@ export class Show {
   /** the fields of a tracking title as this input takes them (the 4-race projected board while fewer were sailed) */
   private trackingFor(id: string, input: VmixInput, f: Map<string, string>) {
     if (id === 'trk_names') f = this.namesFields(f);
-    if (id === 'trk_projected' && !/_\d\.gtzip$/i.test(input.title) && !/_\d$/.test(input.title)) return projectedAs4(f);
+    if (id === 'trk_projected') {
+      // a title of 4 race columns (ssl_trk_projected_4 or the plain one) while fewer were sailed: the columns moved right
+      const cols = Number(/_(\d)(?:\.gtzip)?$/i.exec(input.title)?.[1] ?? 4);
+      return cols === 4 ? projectedAs4(f) : f;
+    }
     // a leaderboard's swap copies stay empty except while a change of places runs (one cut short leaves none behind)
     const copies = swapCopies(input);
     if (copies.length && !(this.trkSwap.id === id && Date.now() < this.trkSwap.copiesUntil)) f = new Map([...f, ...copies.map(([c]) => [c, ''] as [string, string])]);
@@ -615,10 +627,12 @@ export class Show {
     const overlay: Record<string, number> = { tickertop: cfg.tickerTopLayer };
     return DEFAULT_GRAPHICS.map((g) => {
       const x = over[g.id]?.trim() ? { ...g, inputs: over[g.id].split(',').map((s) => s.trim()).filter(Boolean) } : g;
-      // the projected board as wide as the group's races so far (ssl_trk_projected_1…_3), else the 4-race one
-      const cols = g.id === 'trk_projected' && !over[g.id]?.trim() ? this.cached('projCols', () => this.trackingProjectedCols?.() ?? 4) : 4;
-      if (cols < 4) return { ...x, inputs: [`ssl_trk_projected_${cols}`, ...g.inputs], overlay: this.trackingLayer };
-      if (g.id.startsWith('trk_')) return { ...x, overlay: g.id === 'trk_clock' ? this.trackingClockLayer : g.id === 'trk_h2h' ? this.trackingH2hLayer : this.trackingLayer };
+      // the projected board as wide as the group's races so far (ssl_trk_projected_2…_4), else the plain one (4 races)
+      if (g.id === 'trk_projected' && !over[g.id]?.trim()) {
+        const cols = this.cached('projCols', () => this.trackingProjectedCols?.() ?? 4);
+        return { ...x, inputs: [`ssl_trk_projected_${cols}`, ...(cols < 4 ? ['ssl_trk_projected_4'] : []), ...g.inputs], overlay: this.trackingOverlay(g.id) };
+      }
+      if (g.id.startsWith('trk_')) return { ...x, overlay: this.trackingOverlay(g.id) };
       if (mine[g.id]) return { ...x, overlay: mine[g.id] };
       return overlay[g.id] ? { ...x, overlay: overlay[g.id] } : x;
     });
@@ -1366,7 +1380,9 @@ export class Show {
   /** the running change of places (tests wait for it) */
   swapRun: Promise<void> = Promise.resolve();
   /** after the copies of the rows are written, before the swap page starts (vMix loads their pictures) */
-  swapLoadMs = 150;
+  swapLoadMs = 250;
+  /** after the rows themselves are written again under the copies, before the copies go (vMix loads the new bars) */
+  swapSettleMs = 400;
   /** from the swap page's start until its new rows have wiped in (title: SWAP_HOLD 0.35 s + 3 × 0.05 s + 0.42 s) */
   swapDoneMs = 1000;
   /**
@@ -1383,13 +1399,16 @@ export class Show {
     const now = new Map([...this.trackingFor(id, input, fields)].map(([k, v]) => [k.toLowerCase(), v]));
     const copies = swapCopies(input).filter(([, , k]) => rows.includes(k));
     const old = new Map<string, string>(), into = new Map<string, string>(), blank = new Map<string, string>();
+    // the row's bar is never taken away or copied (Adam, 8 Dec: the bars flickered): it stays under the old boat's
+    // text, the new boat's bar wipes in over it, and it changes under the copies once they cover it
+    const isBar = (f: string) => /ROWBG \d\.Source$/i.test(f);
     for (const [copy, row, k] of copies) {
       const was = input.values?.[row] ?? '';
-      if (copy[0] === 'X') old.set(copy, was);
+      if (copy[0] === 'X' && !isBar(row)) old.set(copy, was);
       if (copy[0] === (rose.includes(k) ? 'U' : 'D')) into.set(copy, now.get(row.toLowerCase()) ?? was);
       blank.set(copy, '');
     }
-    const under = new Map(copies.filter(([c]) => c[0] === 'X').map(([, row]) => [row, ''] as [string, string]));
+    const under = new Map(copies.filter(([c, row]) => c[0] === 'X' && !isBar(row)).map(([, row]) => [row, ''] as [string, string]));
     const t0 = Date.now();
     this.trkSwap = { id, rows, rowsUntil: t0 + 5000, copiesUntil: t0 + 6000 };
     const at = encodeURIComponent(input.key || input.number);
@@ -1404,7 +1423,7 @@ export class Show {
         // the rows themselves again, under the new boats (the latest fields: a second may have passed)
         this.trkSwap.rowsUntil = 0;
         await this.pushTracking(id, this.trackingFields?.(id) ?? fields);
-        await this.wait(this.swapLoadMs);
+        await this.wait(this.swapSettleMs);
         await this.set(input, blank);
       } finally {
         this.trkSwap.rowsUntil = 0;

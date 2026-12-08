@@ -7,7 +7,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; texts: Record<string, string>; sponsors: string[];
-  marksMark: string; gradLarge: boolean; gradSmall: boolean; windMode: 'course' | 'auto' | 'manual'; windDir: number;
+  marksMark: string; gradLarge: boolean; gradSmall: boolean; overlays: Record<string, number>; bars: Record<string, boolean>; windMode: 'course' | 'auto' | 'manual'; windDir: number;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -19,7 +19,7 @@ interface TrackingView {
   marks: { choices: { key: string; name: string; no: number }[]; shown: string; auto: string };
   wind: { mode: TrackingConfig['windMode']; manual: number; auto: number | null; autoAgeS: number | null };
   group: string; mapped: { actorId: string; name: string; nationality: string; team: string }[];
-  graphics: { id: string; input: string; label: string; fields: Record<string, string> }[];
+  graphics: { id: string; input: string; label: string; overlay: number; bars: boolean | null; fields: Record<string, string> }[];
   push: { at: number; sent: number; error: string };
   texts: { key: string; dflt: string; label: string }[];
   groups: { id: string; label: string }[]; teams: { code: string; name: string }[];
@@ -255,9 +255,7 @@ function OutputCard({ v, save }: { v: TrackingView; save: Save }) {
   return (
     <section className="space-y-4 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
       <h2 className="text-sm font-bold uppercase tracking-widest text-ink-300">vMix output</h2>
-      <OverlayPick label="Boards" hint="leaderboard, results, chart, timing…" value={c.layer} onChange={(n) => save({ layer: n })} />
-      <OverlayPick label="Race clock" value={c.clockLayer} onChange={(n) => save({ clockLayer: n })} />
-      <OverlayPick label="Head to head" value={c.h2hLayer} onChange={(n) => save({ h2hLayer: n })} />
+      <GraphicOutputs v={v} save={save} />
       <div>
         <div className="label">Head to head: places compared</div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -271,13 +269,6 @@ function OutputCard({ v, save }: { v: TrackingView; save: Save }) {
           <select className="rounded-md border border-ink-700 bg-ink-950 px-1.5 py-1 text-xs" value={c.h2h[1]} onChange={(e) => save({ h2h: [c.h2h[0], Number(e.target.value)] })}>
             {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}.</option>)}
           </select>
-        </div>
-      </div>
-      <div>
-        <div className="label">Team colours on the rows<span className="ml-1 font-normal normal-case tracking-normal text-ink-500">· each row in its team's gradient (PNG generator)</span></div>
-        <div className="flex gap-1">
-          <Seg wide on={v.config.gradSmall} onClick={() => save({ gradSmall: !v.config.gradSmall })}>Small boards {v.config.gradSmall ? 'ON' : 'OFF'}</Seg>
-          <Seg wide on={v.config.gradLarge} onClick={() => save({ gradLarge: !v.config.gradLarge })}>Large boards {v.config.gradLarge ? 'ON' : 'OFF'}</Seg>
         </div>
       </div>
       <Stepper label="Data delay" unit="s" value={c.delayS} min={0} max={15} step={0.5} presets={[0, 2, 4]}
@@ -349,16 +340,41 @@ function WindCard({ v, save }: { v: TrackingView; save: Save }) {
   );
 }
 
-function OverlayPick({ label, hint, value, onChange }: { label: string; hint?: string; value: number; onChange: (n: number) => void }) {
+const SMALL_BOARDS = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks'];
+
+/** Each graphic on its own (Adam, 8 Dec): its overlay channel and its rows in the teams' gradients (PNG generator). */
+function GraphicOutputs({ v, save }: { v: TrackingView; save: Save }) {
+  const c = v.config;
+  // as the server has it (engine.ts overlayOf, barsOn), from the settings here so a change shows at once
+  const overlayOf = (id: string) => c.overlays?.[id] ?? (id === 'trk_clock' ? c.clockLayer : id === 'trk_h2h' ? c.h2hLayer : c.layer);
+  const barsOf = (id: string) => c.bars?.[id] ?? (SMALL_BOARDS.includes(id) ? c.gradSmall : c.gradLarge);
   return (
     <div>
-      <div className="label">{label}{hint && <span className="ml-1 font-normal normal-case tracking-normal text-ink-500">· {hint}</span>}</div>
-      <div className="flex gap-1" role="radiogroup" aria-label={`${label} overlay`}>
-        {OVERLAYS.map((n) => <Seg key={n} on={value === n} onClick={() => onChange(n)} wide>{n}</Seg>)}
+      <div className="label">Each graphic<span className="ml-1 font-normal normal-case tracking-normal text-ink-500">· its overlay and team colours on its rows (PNG generator)</span></div>
+      <div className="divide-y divide-ink-800 rounded-lg border border-ink-800">
+        {v.graphics.map((g) => {
+          const bars = g.bars === null ? null : barsOf(g.id);
+          return (
+            <div key={g.id} className="flex items-center gap-2 px-2.5 py-1.5">
+              <span className="min-w-0 flex-1 truncate text-sm text-ink-200" title={g.input}>{g.label.replace(/^Tracking: /, '')}</span>
+              <select aria-label={`${g.label} overlay`} className="rounded-md border border-ink-700 bg-ink-950 px-1.5 py-1 text-xs font-bold tabular-nums"
+                value={overlayOf(g.id)} onChange={(e) => save({ overlays: { ...c.overlays, [g.id]: Number(e.target.value) } })}>
+                {OVERLAYS.map((n) => <option key={n} value={n}>Overlay {n}</option>)}
+              </select>
+              {bars === null ? <span className="w-[74px]" /> : (
+                <button onClick={() => save({ bars: { ...c.bars, [g.id]: !bars } })} title="Rows in the teams' gradients"
+                  className={cx('w-[74px] rounded-md border py-1 text-xs font-bold transition', bars ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-400 hover:border-ink-500')}>
+                  {bars ? 'BARS ON' : 'BARS OFF'}
+                </button>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
+
 
 function Seg({ on, onClick, children, wide }: { on: boolean; onClick: () => void; children: React.ReactNode; wide?: boolean }) {
   return (

@@ -42,6 +42,10 @@ export const trackingConfigSchema = z.object({
   /** rows in their teams' gradients: on the large boards (results, stats, chart, finish), on the small ones (leaderboards, projected, timing at mark) */
   gradLarge: z.boolean().default(true),
   gradSmall: z.boolean().default(true),
+  /** each graphic on its own (Adam, 8 Dec): its overlay channel (graphic id → 1–8; none = layer / clockLayer / h2hLayer)
+   * and its rows in the teams' gradients or not (none = gradSmall / gradLarge) */
+  overlays: z.record(z.string(), z.number().int().min(1).max(8)).default({}),
+  bars: z.record(z.string(), z.boolean()).default({}),
   /** timing at mark: the mark shown (course object id); '' = by itself, the mark the leader sails to */
   marksMark: z.string().max(80).default(''),
   /** the two boats of the head to head, by place in the race (1 = leader) */
@@ -100,6 +104,16 @@ export interface TrackingShowPort {
   /** places changed on the leaderboard: its rows swap on air with their animation (false = not on air, push as usual) */
   trackingSwap?: (moved: number[], fields: Map<string, string>, id?: 'trk_leader' | 'trk_names' | 'trk_points', rose?: number[]) => Promise<boolean>;
 }
+
+/** the graphics whose rows can be in the teams' gradients: the small boards (top left) and the large ones */
+export const SMALL_BOARDS = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks'];
+export const LARGE_BOARDS = ['trk_finish', 'trk_results', 'trk_stats', 'trk_chart'];
+/** a graphic's rows in the teams' gradients: as set for it, else as for its kind of board */
+export const barsOn = (c: Pick<TrackingConfig, 'bars' | 'gradSmall' | 'gradLarge'>, id: string) => c.bars[id] ?? (SMALL_BOARDS.includes(id) ? c.gradSmall : c.gradLarge);
+
+/** a graphic's overlay channel: its own, else its group's (show.ts trackingOverlay reads the same) */
+export const overlayOf = (c: Pick<TrackingConfig, 'overlays' | 'layer' | 'clockLayer' | 'h2hLayer'>, id: string) =>
+  c.overlays[id] ?? (id === 'trk_clock' ? c.clockLayer : id === 'trk_h2h' ? c.h2hLayer : c.layer);
 
 /** the titles that count seconds: written by their own timer (TrackingEngine.start), not by the tick */
 const CLOCK_TITLES = ['trk_clock', 'trk_countdown'];
@@ -389,7 +403,7 @@ export class TrackingEngine {
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code) => ((kind === 'small' || kind.startsWith('proj') ? c.gradSmall : c.gradLarge) ? rowGradientPath(this.ctx, kind, code) : ''), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code, last) => rowGradientPath(this.ctx, kind, code, last), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
     this.memo = { key, v };
     return v;
   }
@@ -410,7 +424,8 @@ export class TrackingEngine {
       wind: { mode: c.windMode, manual: c.windDir, auto: this.autoWind.dir == null ? null : Math.round(this.autoWind.dir), autoAgeS: this.autoWind.dir == null ? null : Math.round((s.now - this.autoWind.at) / 1000) },
       group: ctx.groupLabel, mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
       texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt, label })),
-      graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),
+      // each graphic's overlay channel and whether its rows are in the teams' gradients (null: a graphic without rows)
+      graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, overlay: overlayOf(c, g.id), bars: SMALL_BOARDS.includes(g.id) || LARGE_BOARDS.includes(g.id) ? barsOn(c, g.id) : null, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),
       push: this.lastPush,
       // for the TRACKING GFX tab: the groups of the stage and the teams (mapping by hand)
       groups: this.stageFleets().map((f) => ({ id: f.id, label: groupLabel(f.name) })),
