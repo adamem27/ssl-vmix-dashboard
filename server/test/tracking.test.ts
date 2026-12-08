@@ -354,7 +354,7 @@ describe('tracking feed and mapping', () => {
 });
 
 import { projectedStanding as ps2 } from '../src/services/tracking/calc.js';
-import { legInfo, raceNumber, statsFields } from '../src/services/tracking/fields.js';
+import { distanceLabel, legInfo, raceNumber, statsFields } from '../src/services/tracking/fields.js';
 describe('tracking: design fields', () => {
   it('counts racing teams missing from the Results tab with 0 points', () => {
     const p = ps2([{ teamId: 'A', points: 5 }], ['B', 'A'], [4, 3]);
@@ -365,7 +365,22 @@ describe('tracking: design fields', () => {
     expect(raceNumber('Group A R3')).toBeNull();
   });
   it('gives leg 0 without a course', () => {
-    expect(legInfo({ course: null, splits: [], live: null } as any, [])).toEqual({ leg: 0, legs: 0, toMark: null });
+    expect(legInfo({ course: null, splits: [], live: null } as any, [])).toEqual({ leg: 0, legs: 0, toMark: null, nextName: '' });
+  });
+  it('names the leader\'s next mark on the distance board: DISTANCE TO MARK 1, GATE 2, FINISH', () => {
+    const obj = (id: string, name: string, order: number, role = 'mark') => ({ id, name, order, role, elements: [{ id: `${id}e`, lat: -22.9 - order / 100, lng: -43.1 }] });
+    const course = { objects: [obj('s', 'Start', 0, 'start'), obj('m1', 'Mark 1', 1), obj('g2', 'Gate 2', 2), obj('f', 'Finish', 3, 'finish')] };
+    const lead = [{ actorId: 'a', startNumber: '7', finished: false } as any];
+    const passed = (n: number) => ({ course, live: null, splits: ['s', 'm1', 'g2'].slice(0, n).map((id) => ({ id, name: id, role: id === 's' ? 'start' : 'mark', splits: [{ startNumber: '7', time: '' }] })) } as any);
+    expect(legInfo(passed(1), lead).nextName).toBe('Mark 1');
+    expect(legInfo(passed(2), lead).nextName).toBe('Gate 2');
+    expect(legInfo(passed(3), lead).nextName).toBe('Finish');
+    expect(distanceLabel('DISTANCE TO MARK', 'Mark 1')).toBe('DISTANCE TO MARK 1');
+    expect(distanceLabel('DISTANCE TO MARK', 'Gate 2')).toBe('DISTANCE TO GATE 2');
+    expect(distanceLabel('DISTANCE TO MARK', 'Finish')).toBe('DISTANCE TO FINISH');
+    expect(distanceLabel('DISTANCE TO MARK', '3')).toBe('DISTANCE TO MARK 3');
+    expect(distanceLabel('DISTANCE TO MARK', '')).toBe('DISTANCE TO MARK');   // finished / no course: as set
+    expect(distanceLabel('DO BOI', 'Gate 2')).toBe('DO BOI');                // a label set without MARK stays as it is
   });
 });
 
