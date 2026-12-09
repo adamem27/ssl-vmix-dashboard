@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, estimateWind, legAxes, recentCog, reorderByCourse, sailingDistance, windLegs } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, projectedVersion, standingBefore, groupRaceNow, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
+import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, projectedRace, projectedVersion, standingBefore, groupRaceNow, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
 import { parseRanks } from '../src/services/tracking/parse.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
@@ -482,6 +482,15 @@ describe('projected results: a title for race 2, 3 and 4, each with the races be
     expect([f.get('PCOLS.Text'), cells(f, 'FRA')]).toEqual(['2', ['4', '4', '3', '', '', '7']]);
     const d = fieldsFor('trk_points', snap, ctx({ projRace: 3 }))!;
     expect([d.get('TOT 1.Text'), d.get('TOT 2.Text')]).toEqual(['10', '11']);
+  });
+  it('a dash in the results is no race sailed; the race\'s own number in its name decides while it is one of the group\'s', () => {
+    const dash = [{ teamId: 'tf', points: 9, races: ['2', '4', '3', '-'] }, { teamId: 'ti', points: 7, races: ['3', '1', '3', '–'] }];
+    expect(groupRaceNow(dash)).toBe(4);
+    expect(projectedRace({ standing: dash }, 'Race 3 - Group A')).toBe(3);
+    expect(projectedRace({ standing: dash }, 'Race 9')).toBe(4);   // more than the group's races: a number of the event
+    expect(projectedRace({ standing: dash, projRace: 2 }, 'Race 3 - Group A')).toBe(2);
+    // race 3 played again with its result already in: races 1–2 only
+    expect(standingBefore(dash, 3).map((t) => [t.teamId, t.points])).toEqual([['tf', 6], ['ti', 4]]);
   });
   it('the standing before a race: its own results only once later races are in, best first', () => {
     expect(standingBefore(standing, 2).map((t) => [t.teamId, t.points])).toEqual([['tf', 4], ['ti', 3]]);

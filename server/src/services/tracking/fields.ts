@@ -116,13 +116,23 @@ export const projectedCols = (raceNo: number) => Math.min(RACE_COLS, Math.max(2,
  */
 export function groupRaceNow(standing: { races?: string[] }[]): number {
   let done = 0;
-  for (const t of standing) (t.races ?? []).forEach((v, i) => { if (String(v ?? '').trim()) done = Math.max(done, i + 1); });
+  for (const t of standing) (t.races ?? []).forEach((v, i) => { if (sailed(v)) done = Math.max(done, i + 1); });
   return done + 1;
 }
+/** a result in the group's results: a score or a letter code (DNF); blank and a dash ("-", "–") are no race sailed (Adam, 9 Dec) */
+export const sailed = (v: unknown) => /[0-9A-Za-z]/.test(String(v ?? ''));
 
-/** The race the projected board is for: the one picked in the panel, else the group's next race (groupRaceNow). */
-export function projectedRace(ctx: Pick<FieldContext, 'standing' | 'projRace'>): number {
-  return ctx.projRace && ctx.projRace >= 1 ? Math.round(ctx.projRace) : groupRaceNow(ctx.standing);
+/**
+ * The race the projected board is for: the one picked in the panel; else the race's own number in its GeoRacing name
+ * ("Race 3 - Group A", as the titles' header shows it) while it is one of the group's races (a race played again
+ * after later results were entered is still itself); else the group's next race by its results (groupRaceNow).
+ */
+export function projectedRace(ctx: Pick<FieldContext, 'standing' | 'projRace'>, raceName?: string): number {
+  if (ctx.projRace && ctx.projRace >= 1) return Math.round(ctx.projRace);
+  const no = raceNumber(raceName);
+  const races = Math.max(0, ...ctx.standing.map((t) => t.races?.length ?? 0)) || 12;
+  if (no && no >= 1 && no <= races) return no;
+  return groupRaceNow(ctx.standing);
 }
 
 /**
@@ -131,7 +141,7 @@ export function projectedRace(ctx: Pick<FieldContext, 'standing' | 'projRace'>):
  * (points typed there by hand count); a race shown again after later results were entered counts only those before it.
  */
 export function standingBefore<T extends { teamId: string; points: number; races?: string[] }>(standing: T[], race: number): T[] {
-  const later = standing.some((t) => (t.races ?? []).some((v, i) => i >= race - 1 && String(v ?? '').trim() !== ''));
+  const later = standing.some((t) => (t.races ?? []).some((v, i) => i >= race - 1 && sailed(v)));
   const num = (v: string) => { const x = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : 0; };
   const rows = later ? standing.map((t) => ({ ...t, points: Math.round((t.races ?? []).slice(0, Math.max(0, race - 1)).reduce((a, v) => a + num(v), 0) * 100) / 100 })) : standing;
   return rows.map((t, i) => ({ t, i })).sort((a, b) => b.t.points - a.t.points || a.i - b.i).map((x) => x.t);
@@ -444,7 +454,7 @@ export function clockFields(s: FeedSnapshot, ctx: FieldContext): F {
  * on the light pill; the last 4 from race 5 on) and Pts. The titles are as wide as their columns
  * (ssl_trk_projected_2…_4: PCOLS tells Show which one); projectedAs4 fits a 4-race title.
  */
-function projectedBoard(f: F, ctx: FieldContext, proj: ProjectedRow[], info: Map<string, TeamInfo>, n: number, race = projectedRace(ctx)) {
+function projectedBoard(f: F, ctx: FieldContext, proj: ProjectedRow[], info: Map<string, TeamInfo>, n: number, race: number) {
   const races = new Map(ctx.standing.map((x) => [x.teamId, x.races ?? []]));
   const cols = projectedCols(race);
   const first = race - cols + 1;
@@ -508,7 +518,8 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     const order = started ? rows.filter((r) => !r.roster).map((r) => teamOf(ctx, r).teamId).filter(Boolean) : [];
     // every team of the group, those with no results yet at 0
     const base = [...ctx.standing, ...(ctx.roster ?? []).filter((t) => !ctx.standing.some((x) => x.teamId === t.teamId)).map((t) => ({ teamId: t.teamId, points: 0 }))];
-    const proj = projectedStanding(standingBefore(base, projectedRace(ctx)), order, ctx.pointsByPlace);
+    const race = projectedRace(ctx, s.race?.name);
+    const proj = projectedStanding(standingBefore(base, race), order, ctx.pointsByPlace);
     const info = new Map([...(ctx.roster ?? []), ...ctx.teams.values()].map((t) => [t.teamId, t]));
     // the side column of the distance board: each boat's projected group points, on its own row
     const projOf = new Map(proj.map((p) => [p.teamId, p.projected]));
@@ -517,13 +528,12 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     // the projected results board (Adam, 9 Dec): the race shown (the group's next race, or the one picked in the
     // panel) with the group's results of the races before it; every title width (ssl_trk_projected_2…_4) gets its
     // own race too, ~V<k> keys (projectedVersion), so each of the three inputs is right whichever is put on air
-    projectedBoard(f, ctx, proj, info, n);
+    projectedBoard(f, ctx, proj, info, n, race);
     if (variants) for (let k = 2; k <= RACE_COLS; k++) {
       const v: F = new Map();
       // race k; before any result the 2-race title is race 1's, from race 5 on the 4-race title the race now
-      const now = projectedRace(ctx);
-      const race = k === 2 && now === 1 ? 1 : k === RACE_COLS && now > RACE_COLS ? now : k;
-      projectedBoard(v, ctx, projectedStanding(standingBefore(base, race), order, ctx.pointsByPlace), info, n, race);
+      const r = k === 2 && race === 1 ? 1 : k === RACE_COLS && race > RACE_COLS ? race : k;
+      projectedBoard(v, ctx, projectedStanding(standingBefore(base, r), order, ctx.pointsByPlace), info, n, r);
       for (const [key, val] of v) f.set(`~V${k} ${key}`, val);
     }
   }

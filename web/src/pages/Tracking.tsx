@@ -227,7 +227,7 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
         </Field>
         <Field label="Group projected: race of the group (GROUP PROJECTED key)">
           <select className={INPUT} value={c.projRace ?? 0} onChange={(e) => save({ projRace: Number(e.target.value) })}>
-            <option value={0}>Automatic (race {v.projRace?.auto ?? 1}: the group's next race by its results)</option>
+            <option value={0}>Automatic (race {v.projRace?.auto ?? 1}: the race's number, else the group's next race)</option>
             {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>Race {n}{n > 1 ? ` (races 1–${n - 1} from Results)` : ''}</option>)}
           </select>
         </Field>

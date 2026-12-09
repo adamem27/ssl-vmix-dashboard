@@ -117,9 +117,10 @@ describe('TRACKING GFX engine', () => {
     expect(lead.get('POS 5.Text')).toBe(''); // rows past the boats are blank
     const pts = pushed.get('trk_points')!;
     const leaderCode = lead.get('CODE 1.Text');
-    const before = { CAN: 4, SWE: 3, LTU: 2, HUN: 1 }[leaderCode!]!;
+    // the synthetic race is "Race 1": its projection counts no race before it (race 1's result already in the
+    // results is that race itself), so the leader has its 4 points of the race
     const row = [1, 2, 3, 4].find((k) => pts.get(`PCODE ${k}.Text`) === leaderCode)!;
-    expect(Number(pts.get(`PROJ ${row}.Text`))).toBe(before + 4);
+    expect(Number(pts.get(`PROJ ${row}.Text`))).toBe(4);
     expect(pushed.get('trk_marks')!.get('MARK.Text')).toMatch(/MARK 1|GATE 2|MARK 3/);
 
     engine.control({ fromStartS: 4 * 3600 });

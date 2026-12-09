@@ -144,7 +144,7 @@ export class TrackingEngine {
     show.trackingFields = (id) => this.fields(id);
     show.trackingProjectedCols = () => {
       const s = this.feed.snapshot();
-      return projectedCols(projectedRace(this.fieldContext(s)));
+      return projectedCols(projectedRace(this.fieldContext(s), s.race?.name));
     };
   }
 
@@ -457,7 +457,7 @@ export class TrackingEngine {
       // the wind the boards measure on: the mode, the one set by hand, the one the boats show (auto) and when it was last read
       wind: { mode: c.windMode, manual: c.windDir, auto: this.autoWind.dir == null ? null : Math.round(this.autoWind.dir), autoAgeS: this.autoWind.dir == null ? null : Math.round((s.now - this.autoWind.at) / 1000) },
       // the race the projected board is for: picked by hand, or the group's next race by its results (auto)
-      projRace: { shown: projectedRace(ctx), auto: groupRaceNow(ctx.standing) },
+      projRace: { shown: projectedRace(ctx, s.race?.name), auto: projectedRace({ standing: ctx.standing }, s.race?.name) },
       group: ctx.groupLabel, mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
       texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt, label })),
       // each graphic's overlay channel and whether its rows are in the teams' gradients (null: a graphic without rows)
