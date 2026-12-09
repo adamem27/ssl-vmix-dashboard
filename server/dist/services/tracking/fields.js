@@ -56,13 +56,18 @@ const ROWS = 8;
 /** race columns of the projected results board (R1…R4) */
 const RACE_COLS = 4;
 /** The projected board's race columns for the race being sailed: 1–4 (from race 5 on the last four). */
-export const projectedCols = (raceNo) => Math.min(RACE_COLS, Math.max(1, Math.round(raceNo) || 1));
+/** the projected board's race columns: the races so far, 2 at least (no 1-race title: Adam, 8 Dec), 4 at most */
+export const projectedCols = (raceNo) => Math.min(RACE_COLS, Math.max(2, Math.round(raceNo) || 1));
 /**
  * The projected board's fields for the 4-race title (ssl_trk_projected) while fewer races were sailed: the columns
  * moved right, so the race being sailed stays on its light pill (R4) and the ones before it come before it.
  */
 export function projectedAs4(f) {
     const cols = Number(f.get('PCOLS.Text') ?? RACE_COLS);
+    // the rows' bars as wide as the 4-column title (~PROWBG4 k: the same team's bar for it, never sent itself)
+    const wide = /^~PROWBG4 (\d)\.Source$/;
+    const bars = [...f].filter(([k]) => wide.test(k)).map(([k, v]) => [`PROWBG ${wide.exec(k)[1]}.Source`, v]);
+    f = new Map([...[...f].filter(([k]) => !wide.test(k)), ...(cols >= 1 && cols < RACE_COLS ? bars : [])]);
     if (!(cols >= 1 && cols < RACE_COLS))
         return f;
     const d = RACE_COLS - cols;
@@ -106,9 +111,10 @@ export function rosterRows(ctx) {
 }
 /** The finished boats, or the group's teams while there are no boats at all (the board is never empty). */
 const finishedOrRoster = (rows) => (rows.length && rows.every((r) => r.roster) ? rows : rows.filter((r) => r.finished));
-function rowBg(f, ctx, kind, k, code, prefix = '') {
+function rowBg(f, ctx, kind, k, code, prefix = '', suffix = '') {
+    // row 4 of a small board: its bar's bottom corners rounded like the panel's (rowGradients LAST_ROW)
     if (ctx.rowBg)
-        f.set(`${prefix}ROWBG ${k}.Source`, code ? ctx.rowBg(kind, code) : '');
+        f.set(`${prefix}ROWBG${suffix} ${k}.Source`, code ? ctx.rowBg(kind, code, k === 4) : '');
 }
 /** The board right now: GeoRacing's rows, then, once racing and with the course known, ordered and spaced by
  * distance along the course (alongCourse: progress on the leg's axis, not straight-line distance). */
@@ -324,9 +330,15 @@ export function clockFields(s, ctx) {
         return f;
     }
     const left = (start - s.now) / 1000;
-    // the clock stops at the winner's time once the first boat crosses the line
-    const winner = s.phase === 'finished' || s.phase === 'finishing' ? board(s, ctx).find((r) => r.finished && r.raceTimeS != null) : undefined;
-    f.set('CLOCK.Text', left > 0 ? `-${fmtClock(Math.ceil(left))}` : fmtClock(winner?.raceTimeS ?? Math.floor(-left)));
+    // the clock runs until the race is over (Adam, 8 Dec: not stopped by the first boat home), then stands at the last
+    // boat's time (the race's end when no boat finished)
+    let stop = null;
+    if (s.phase === 'finished') {
+        const times = board(s, ctx).filter((r) => r.finished && r.raceTimeS != null).map((r) => r.raceTimeS);
+        const end = Date.parse(s.race?.endTime ?? '');
+        stop = times.length ? Math.max(...times) : Number.isFinite(end) && end > start ? (end - start) / 1000 : null;
+    }
+    f.set('CLOCK.Text', left > 0 ? `-${fmtClock(Math.ceil(left))}` : fmtClock(stop ?? Math.floor(-left)));
     f.set('STATUS.Text', txt(ctx, left > 0 ? 'startIn' : 'raceTime'));
     return f;
 }
@@ -393,6 +405,8 @@ export function leaderFields(s, ctx, withPoints = false) {
             setRank(f, `PRANK ${k}`, t?.ranking, afterCode(t?.code ?? ""));
             f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
             rowBg(f, ctx, `proj${cols}`, k, t?.code ?? '', 'P');
+            if (cols < RACE_COLS)
+                rowBg(f, ctx, 'proj4', k, t?.code ?? '', '~P', '4');
             f.set(`PTS ${k}.Text`, String(p.points));
             f.set(`PROJ ${k}.Text`, String(p.projected));
             f.set(`MOVE ${k}.Text`, p.move > 0 ? `▲${p.move}` : p.move < 0 ? `▼${-p.move}` : '–');
@@ -401,11 +415,14 @@ export function leaderFields(s, ctx, withPoints = false) {
                 const race = first + j - 1;
                 f.set(`R${j} ${k}.Text`, j === cols ? String(p.projected - p.points) : j < cols && race >= 1 ? String(past[race - 1] ?? '') : '');
             }
-            // the race being sailed: dark on the light pill, white on the team's gradient over it
-            f.set(`R${cols} ${k}.Colour`, f.get(`PROWBG ${k}.Source`) ? '#FFFFFF' : '#131823');
+            // the race being sailed: dark on the light pill, which sits above the team's bar
+            f.set(`R${cols} ${k}.Colour`, '#131823');
         });
-        for (let k = proj.length + 1; k <= 4; k++)
+        for (let k = proj.length + 1; k <= 4; k++) {
             rowBg(f, ctx, `proj${cols}`, k, '', 'P');
+            if (cols < RACE_COLS)
+                rowBg(f, ctx, 'proj4', k, '', '~P', '4');
+        }
         blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PRANKH', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
         for (let j = 1; j <= RACE_COLS; j++) {
             const race = first + j - 1;
@@ -764,10 +781,13 @@ export function textFields(id, ctx) {
     f.set('LPTS.Text', txt(ctx, id === 'trk_finish' ? 'points' : 'pts'));
     // the long sponsor bar: the logos spread evenly round the emblem (result + points has the narrower bar)
     if (big && ctx.sponsorBar)
-        f.set('SPONSORS.Source', ctx.sponsorBar(id === 'trk_finish' ? 'narrow' : 'wide'));
+        f.set('SPONSORS.Source', ctx.sponsorBar(id === 'trk_finish' ? 'narrow' : id === 'trk_chart' ? 'wide' : 'full'));
     return f;
 }
 export function fieldsFor(id, s, ctx) {
+    // the graphic's bars switched off in the tab: its rows dark (the fields emptied, not left as they were)
+    if (ctx.rowBg && ctx.barsOn && !ctx.barsOn(id))
+        ctx = { ...ctx, rowBg: () => '' };
     const f = graphicFields(id, s, ctx);
     return f && new Map([...textFields(id, ctx), ...f]);
 }

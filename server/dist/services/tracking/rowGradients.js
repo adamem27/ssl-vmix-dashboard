@@ -15,7 +15,7 @@ import { encodePng } from '../png.js';
 import { joinVmixPath } from '../paths.js';
 import { nationColours } from '../nationColours.js';
 import { gradientVersions, renderElement } from '../generator/render.js';
-import { getStrokeGradient, listTemplates, outputRel, plannedJobs } from '../generator/generator.js';
+import { createTemplate, getStrokeGradient, listTemplates, outputRel, plannedJobs, updateTemplate } from '../generator/generator.js';
 /** A row's box on each board (px; the large boards from finals-broadcast_ssl26_v2.pdf p27, p28, p54, rows 75 apart from
  * y 405.5). The chart's row leaves a gap where the white F pill of the background shows through. */
 export const ROW_BARS = {
@@ -25,15 +25,15 @@ export const ROW_BARS = {
     // the small boards (leaderboards, timing at mark): the panel's inside between its 1 px edges at x 96 and 386, rows
     // 40 px = the PNG generator's Bar small (289 × 40) as it is
     small: { x: 97, w: 289, h: 40, hole: null },
-    // the projected board with 1–4 race columns (ssl_trk_projected_1…_4, a column 34 px); the row runs on over the
-    // light pill of the race being sailed (Adam): its number turns white on the gradient
+    // the projected board with 2–4 race columns (ssl_trk_projected_2…_4, a column 34 px); the row runs on under the
+    // light pill of the race being sailed (the pill is over the rows since the v6 titles)
     proj1: { x: 97, w: 387 - 3 * 34, h: 40, hole: null },
     proj2: { x: 97, w: 387 - 2 * 34, h: 40, hole: null },
     proj3: { x: 97, w: 387 - 34, h: 40, hole: null },
     proj4: { x: 97, w: 387, h: 40, hole: null },
 };
 export const ROW_H = 75;
-/** the PNG generator's element (its file name) each board's rows are made of */
+/** the PNG generator's element (its file name) each board's rows were made of before the tracking bars (TRACKING_BARS) */
 export const ROW_ELEMENT = {
     finish: 'bar', results: 'bar_long', chart: 'bar_long', small: 'bar_small', proj1: 'bar_small', proj2: 'bar_small', proj3: 'bar_small', proj4: 'bar_small',
 };
@@ -49,17 +49,109 @@ export function teamGradient(db, code) {
     const cols = nationColours(db, code);
     return cols.length ? gradientVersions(cols)[0] : null;
 }
-/** A row picture: the element `spec` drawn at the row's size in `g` (the chart's gap cut out). */
-export function drawRowGradient(kind, g, spec = PLAIN, stroke = null) {
+/**
+ * The tracking boards' bars as elements of the PNG generator of their own, one per row size (Adam, 8 Dec: every bar
+ * from the generator, the bars with the waves of Provisional overall, new ones where the size differs). They are made
+ * from the generator's results bar (bar_results, the bars of Provisional overall): its gradient version, waves, stroke
+ * and the rest, at the row's size, square corners (the rows sit edge to edge) and the waves scaled with the height.
+ * Kept in step with it (syncTrackingBars): a change to the results bar changes these too.
+ */
+export const TRACKING_BARS = {
+    small: { fileName: 'trk_bar_small', name: 'Tracking bar small' },
+    proj2: { fileName: 'trk_bar_proj2', name: 'Tracking bar projected 2 races' },
+    proj3: { fileName: 'trk_bar_proj3', name: 'Tracking bar projected 3 races' },
+    proj4: { fileName: 'trk_bar_proj4', name: 'Tracking bar projected 4 races' },
+    finish: { fileName: 'trk_bar_finish', name: 'Tracking bar result + points' },
+    results: { fileName: 'trk_bar_results', name: 'Tracking bar race results' },
+    chart: { fileName: 'trk_bar_chart', name: 'Tracking bar position chart' },
+};
+/** the generator's element the tracking bars are made from: the results bar of Provisional overall (bar_results), else
+ * one named like it */
+function barSource(list) {
+    const own = new Set(Object.values(TRACKING_BARS).map((b) => b.fileName));
+    const cand = list.filter((t) => !own.has(t.fileName.toLowerCase()));
+    return cand.find((t) => t.fileName.toLowerCase() === 'bar_results')
+        ?? cand.find((t) => /result|overall/i.test(t.fileName) && /bar/i.test(t.fileName))
+        ?? cand.find((t) => /result|overall/i.test(t.fileName)) ?? null;
+}
+/** what a tracking bar's element is: the source's settings at the row's size */
+function barSpec(src, kind) {
+    const { id: _i, sort: _s, name: _n, fileName: _f, ...own } = src;
     const bar = ROW_BARS[kind];
-    const W = Math.round(bar.w), H = bar.h;
+    const h = bar.h;
+    return {
+        ...own, name: TRACKING_BARS[kind].name, fileName: TRACKING_BARS[kind].fileName,
+        width: Math.round(bar.w), height: h, radius: 0, corner: 'round', cutX: 0, cutY: 0, notch: undefined, padBottom: undefined,
+        scope: 'teams', enabled: true,
+        patternScale: Math.max(5, Math.round(own.patternScale * (h / Math.max(1, own.height)) * 10) / 10),
+    };
+}
+/** The tracking bars in the PNG generator made or brought in step with the results bar; nothing without one. */
+export function syncTrackingBars(db) {
+    let list;
+    try {
+        list = listTemplates(db);
+    }
+    catch {
+        return false;
+    }
+    const src = barSource(list);
+    if (!src)
+        return false;
+    let changed = false;
+    for (const kind of Object.keys(TRACKING_BARS)) {
+        const want = barSpec(src, kind);
+        const have = list.find((t) => t.fileName.toLowerCase() === want.fileName);
+        if (!have) {
+            createTemplate(db, want);
+            changed = true;
+            continue;
+        }
+        const { id: _i, sort: _s, ...cur } = have;
+        const norm = (o) => JSON.stringify(Object.entries(o).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+        if (norm(cur) !== norm({ ...cur, ...want })) {
+            updateTemplate(db, have.id, want);
+            changed = true;
+        }
+    }
+    return changed;
+}
+/** the element a board's rows are made of: its tracking bar when the generator has it, else the older element */
+function elementOf(kind, list) {
+    const trk = kind !== 'proj1' ? TRACKING_BARS[kind].fileName : null;
+    return trk && list.some((j) => j.rel.toLowerCase().endsWith(`_${trk}.png`)) ? trk : ROW_ELEMENT[kind];
+}
+/**
+ * The last row of a small board (row 4): its bottom corners follow the panel's (finals-broadcast_ssl26_v2.pdf p9, p10,
+ * p14, p15: the outline's corner has a 26.7 px radius, its inside 25.7 px from x 96 / y 334.25), so the bar never
+ * pokes out over the rounded frame (Adam, 8 Dec); one pixel deeper, as the title's last row is (41 px).
+ */
+export const LAST_ROW = { h: 41, r: 25.7, cy: 307.55 - 277 };
+const lastKinds = new Set(['small', 'proj1', 'proj2', 'proj3', 'proj4']);
+/** A row picture: the element `spec` drawn at the row's size in `g` (the chart's gap cut out; the last row of a small
+ * board with the panel's rounded corners). */
+export function drawRowGradient(kind, g, spec = PLAIN, stroke = null, last = false) {
+    const bar = ROW_BARS[kind];
+    const W = Math.round(bar.w), H = last ? LAST_ROW.h : bar.h;
     const r = renderElement({ ...spec, width: W, height: H }, g, 1, spec.strokeGradient && spec.strokeWidth > 0 ? stroke : null);
     const hole = bar.hole ? bar.hole.map((v) => Math.round(v - bar.x)) : null;
+    const { r: R, cy } = LAST_ROW;
+    const corner = (x, y) => {
+        if (!last)
+            return 1;
+        const px = x + 0.5, py = y + 0.5;
+        if (py <= cy)
+            return 1;
+        const cx = px < R ? R : px > W - R ? W - R : null;
+        if (cx === null)
+            return 1;
+        return Math.max(0, Math.min(1, R - Math.hypot(px - cx, py - cy) + 0.5));
+    };
     return encodePng(W, H, (x, y) => {
         const o = (y * W + x) * 4;
         if (hole && x >= hole[0] && x < hole[1])
             return [0, 0, 0, 0];
-        return [r.data[o], r.data[o + 1], r.data[o + 2], r.data[o + 3]];
+        return [r.data[o], r.data[o + 1], r.data[o + 2], Math.round(r.data[o + 3] * corner(x, y))];
     });
 }
 // the generator's jobs (every element of every team, with what goes into its pixels), read again when the db changes
@@ -74,6 +166,9 @@ function generatorJobs(ctx) {
         return jobsMemo;
     let jobs = [], written = new Map();
     try {
+        // the tracking bars made or brought in step with the results bar first (a change counts as a change of the db)
+        if (syncTrackingBars(ctx.db))
+            n = ctx.db.prepare('SELECT total_changes() AS n').get().n;
         jobs = plannedJobs(ctx);
         written = new Map(ctx.db.prepare('SELECT rel_path, hash FROM gen_outputs').all().map((r) => [r.rel_path, r.hash]));
     }
@@ -85,16 +180,18 @@ const vmixPath = (ctx, rel) => {
     const root = getSetting(ctx.db, 'paths.vmixAssetsRoot');
     return root ? joinVmixPath(root, rel) : path.join(ctx.assetsDir, ...rel.split('/'));
 };
-/** The row picture of a team for a board ('' when the team has no colours: the dark row shows). */
-export function rowGradientPath(ctx, kind, code) {
+/** The row picture of a team for a board ('' when the team has no colours: the dark row shows). `last`: row 4 of a
+ * small board, its bottom corners rounded like the panel's (drawn by the dashboard from the same element). */
+export function rowGradientPath(ctx, kind, code, last = false) {
     if (!code)
         return '';
     const bar = ROW_BARS[kind];
-    const el = ROW_ELEMENT[kind];
+    const lastRow = last && lastKinds.has(kind);
     const { jobs, written } = generatorJobs(ctx);
+    const el = elementOf(kind, jobs);
     const job = jobs.find((j) => j.code.toUpperCase() === code.toUpperCase() && j.rel === outputRel(j.code, el));
     // the generator's own file when it is the row's size and up to date
-    if (job && !bar.hole && job.spec.width === Math.round(bar.w) && job.spec.height === bar.h && written.get(job.rel) === job.hash
+    if (job && !bar.hole && !lastRow && job.spec.width === Math.round(bar.w) && job.spec.height === bar.h && written.get(job.rel) === job.hash
         && fs.existsSync(path.join(ctx.assetsDir, ...job.rel.split('/'))))
         return vmixPath(ctx, job.rel);
     // else the element drawn at the row's size (the team's gradient from its colours when the generator has none)
@@ -119,12 +216,12 @@ export function rowGradientPath(ctx, kind, code) {
         stroke = spec.strokeGradient && spec.strokeWidth > 0 ? getStrokeGradient(ctx.db) : null;
     }
     catch { /* no generator tables */ }
-    const key = crypto.createHash('sha1').update(JSON.stringify([kind, bar, spec, g, stroke, 2])).digest('hex').slice(0, 10);
-    const rel = `Tracking/rows/${code.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${kind}_${key}.png`;
+    const key = crypto.createHash('sha1').update(JSON.stringify([kind, bar, spec, g, stroke, lastRow ? LAST_ROW : null, 3])).digest('hex').slice(0, 10);
+    const rel = `Tracking/rows/${code.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${kind}${lastRow ? '_last' : ''}_${key}.png`;
     const abs = path.join(ctx.assetsDir, rel);
     if (!fs.existsSync(abs)) {
         fs.mkdirSync(path.dirname(abs), { recursive: true });
-        fs.writeFileSync(abs, drawRowGradient(kind, g, spec, stroke));
+        fs.writeFileSync(abs, drawRowGradient(kind, g, spec, stroke, lastRow));
     }
     return vmixPath(ctx, rel);
 }

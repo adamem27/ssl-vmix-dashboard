@@ -30,8 +30,10 @@ function canvas() {
  * where the PDF has its SPONSOR placeholders.
  */
 export const SPONSOR_BARS = {
-    /** race results, race stats, position chart (p28, p54) */
+    /** position chart (p54) */
     wide: { x: 395, y: 742.9, w: 1130, h: 65, zones: [[435, 875], [1045, 1485]] },
+    /** race results, race stats (p28): as wide as their panel, 322–1598 (Adam, 8 Dec; the PDF's bar was the chart's) */
+    full: { x: 322, y: 742.9, w: 1276, h: 65, zones: [[362, 875], [1045, 1558]] },
     /** result + points (p27) */
     narrow: { x: 495, y: 742.9, w: 930, h: 65, zones: [[517.5, 891.5], [1028.5, 1402.5]] },
 };
