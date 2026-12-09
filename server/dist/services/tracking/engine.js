@@ -295,10 +295,7 @@ export class TrackingEngine {
         const key = `${s.source}|${s.race?.id ?? ''}`;
         if (this.autoWind.key !== key)
             this.autoWind = { key, dir: null, at: 0 };
-        if (c.windMode === 'course')
-            return null;
-        if (c.windMode === 'manual')
-            return c.windDir % 360;
+        // the boats' wind is read every tick whatever the mode, so the panel shows it beside the one set by hand (Adam, 9 Dec)
         const w = this.autoWind;
         const est = windFromBoats(s, w.dir, c.staleAfterS);
         if (est != null) {
@@ -306,6 +303,10 @@ export class TrackingEngine {
             w.dir = w.dir == null ? est : (w.dir + 0.1 * headingDelta(w.dir, est) + 360) % 360;
             w.at = s.now;
         }
+        if (c.windMode === 'course')
+            return null;
+        if (c.windMode === 'manual')
+            return c.windDir % 360;
         return w.dir;
     }
     async tick(opts = {}) {
