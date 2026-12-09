@@ -310,6 +310,13 @@ function WindCard({ v, save }: { v: TrackingView; save: Save }) {
           {['N', 'E', 'S', 'W'].map((t, i) => (
             <text key={t} x={[0, 36, 0, -36][i]} y={[-32, 4, 40, 4][i]} textAnchor="middle" className="fill-ink-500 text-[11px] font-bold">{t}</text>
           ))}
+          {w.mode !== 'auto' && w.auto !== null && (
+            // the boats' wind (AUTO) as a faint arrow beside the one used, to compare
+            <g transform={`rotate(${w.auto + 180})`} opacity={0.75}>
+              <line x1="0" y1="24" x2="0" y2="-14" className="stroke-amber-400" strokeWidth="3" strokeDasharray="5 4" strokeLinecap="round" />
+              <path d="M0 -26 L-7 -13 L7 -13 Z" className="fill-amber-400" />
+            </g>
+          )}
           {used !== null && (
             // the arrow blows the way the wind does: from `used` across the dial
             <g transform={`rotate(${used + 180})`}>
@@ -323,8 +330,19 @@ function WindCard({ v, save }: { v: TrackingView; save: Save }) {
             ? <div className="font-mono text-3xl font-black tabular-nums text-ink-50">{used}° <span className="text-xl text-ink-300">{compass(used)}</span></div>
             : <div className="text-lg font-bold text-ink-300">{w.mode === 'course' ? 'Course axis' : 'Course axis for now'}</div>}
           <div className="text-xs text-ink-400">
-            {w.mode === 'auto' ? autoText : w.mode === 'manual' ? `set by hand · boats show ${w.auto === null ? '—' : `${w.auto}° ${compass(w.auto)}`}` : `wind not used, mark to mark · boats show ${w.auto === null ? '—' : `${w.auto}° ${compass(w.auto)}`}`}
+            {w.mode === 'auto' ? autoText : w.mode === 'manual' ? 'set by hand' : 'wind not used, mark to mark'}
           </div>
+          {w.mode !== 'auto' && (
+            // AUTO's reading, kept up to date while the wind is set by hand (or not used), to compare
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm">
+              <span className="text-xs font-bold uppercase tracking-widest text-amber-400">Auto</span>
+              {w.auto === null ? <span className="text-xs text-ink-400">no reading yet: needs boats racing upwind or downwind</span> : (<>
+                <span className="font-mono font-bold tabular-nums text-amber-300">{w.auto}° {compass(w.auto)}</span>
+                {w.mode === 'manual' && <span className="font-mono text-xs tabular-nums text-ink-300">{(() => { const d = ((w.auto - w.manual + 540) % 360) - 180; return d === 0 ? 'same as by hand' : `${d > 0 ? '+' : '−'}${Math.abs(d)}° from by hand`; })()}</span>}
+                <span className="text-xs text-ink-500">{w.autoAgeS !== null ? (w.autoAgeS <= 2 ? 'now' : `read ${w.autoAgeS} s ago`) : ''}</span>
+              </>)}
+            </div>
+          )}
         </div>
       </div>
       <div className="flex gap-1" role="radiogroup" aria-label="Wind">
