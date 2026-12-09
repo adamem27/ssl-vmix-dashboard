@@ -66,3 +66,22 @@ describe('split and finish times put right by hand', () => {
     expect(order(applyCorrections(s, c))).toEqual(['IND', 'BRN', 'OMN']);
   });
 });
+
+describe('split times shown by their own time when the graphics run late (delay)', async () => {
+  const { splitsUntil } = await import('../src/services/tracking/feed.js');
+  it('a split that has come shows once the delayed clock reaches its time, not a delay after it came', () => {
+    const newest = snap().splits;   // MARK 1: BRN at 400 s, IND 401 s, OMN 430 s
+    const then = [{ ...newest[0], splits: [] }];   // nothing had come by the delayed time
+    const at = (s: number) => splitsUntil(newest, then, T0 + s * 1000)[0].splits.map((x: any) => x.nationality);
+    expect(at(399)).toEqual([]);
+    expect(at(400)).toEqual(['BRN']);
+    expect(at(429)).toEqual(['BRN', 'IND']);
+    expect(at(431)).toEqual(['BRN', 'IND', 'OMN']);
+    // all there: the mark as it is
+    expect(splitsUntil(newest, then, T0 + 2000_000)[0]).toBe(newest[0]);
+    // no readable time: as it was at the delayed time
+    const odd = [{ ...newest[0], splits: [{ ...newest[0].splits[0], time: '' }] }];
+    expect(splitsUntil(odd, then, T0)[0].splits).toEqual([]);
+    expect(splitsUntil(odd, odd, T0)[0].splits.length).toBe(1);
+  });
+});
