@@ -39,6 +39,32 @@ export interface BoardRow {
   secondsSinceData: number | null; stale: boolean;
   /** a team of the dashboard's group shown while GeoRacing has no boats (no race yet): no position data */
   roster?: boolean;
+  /** out of the race, set by hand (BOAT_STATUS: DNF, RET, OCS…): last on the boards, the code instead of its gap, no points */
+  status?: string;
+}
+
+/**
+ * What can take a boat out of a race (Racing Rules of Sailing, Appendix A scoring abbreviations): on the boards the
+ * code instead of the boat's gap, the boat last, no race points (Adam, 9 Dec).
+ */
+export const BOAT_STATUS: { code: string; label: string }[] = [
+  { code: 'DNF', label: 'Did not finish' },
+  { code: 'RET', label: 'Retired' },
+  { code: 'DNS', label: 'Did not start' },
+  { code: 'DNC', label: 'Did not come to the start' },
+  { code: 'OCS', label: 'On course side at the start (did not return)' },
+  { code: 'UFD', label: 'U flag disqualification (start)' },
+  { code: 'BFD', label: 'Black flag disqualification (start)' },
+  { code: 'NSC', label: 'Did not sail the course' },
+  { code: 'DSQ', label: 'Disqualified' },
+  { code: 'DNE', label: 'Disqualification not excludable' },
+];
+
+/** The boats out of the race (actor id → code) last, in the order they were in, the places counted again. */
+export function withStatus(rows: BoardRow[], status?: Record<string, string>): BoardRow[] {
+  if (!status || !rows.some((r) => status[r.actorId])) return rows;
+  const out = rows.map((r) => (status[r.actorId] ? { ...r, status: status[r.actorId] } : r));
+  return [...out.filter((r) => !r.status), ...out.filter((r) => r.status)].map((r, i) => ({ ...r, position: i + 1 }));
 }
 
 export interface BoardInput {
