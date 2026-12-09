@@ -58,6 +58,16 @@ describe('TRACKING GFX engine', () => {
     expect(w.autoAgeS).toBeLessThanOrEqual(2);
     setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId, windMode: 'manual', windDir: 200 });
     expect(engine.view().wind).toMatchObject({ mode: 'manual', manual: 200 });
+    // set by hand from the start: the boats' reading still comes, to compare (Adam, 9 Dec)
+    const s2 = stage();
+    setTrackingConfig(s2.db, { enabled: true, fleetId: s2.fleetId, windMode: 'manual', windDir: 200 });
+    const e2 = new TrackingEngine(s2.ctx, port);
+    e2.replay({ kind: 'synthetic', startInS: 0 });
+    for (let i = 0; i < 40; i++) { e2.control({ fromStartS: 200 + i }); await e2.tick({ push: false }); }
+    const w2 = e2.view().wind;
+    expect(w2.manual).toBe(200);
+    expect(Math.abs(((w2.auto! - 150 + 540) % 360) - 180)).toBeLessThan(8);
+    expect(w2.autoAgeS).toBeLessThanOrEqual(2);
   });
 
   it('finish order put right by hand: ▲ on the finish card reorders every board at the next tick', async () => {
