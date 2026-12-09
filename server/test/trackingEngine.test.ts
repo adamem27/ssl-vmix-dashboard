@@ -70,6 +70,29 @@ describe('TRACKING GFX engine', () => {
     expect(w2.autoAgeS).toBeLessThanOrEqual(2);
   });
 
+  it('a boat put out of the race in the tab (OCS) goes last with its code at the next tick, and back in', async () => {
+    const s = stage();
+    const port = { trackingLayer: 7, pushTracking: async (_id: string, f: Map<string, string>) => f.size };
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId });
+    const engine = new TrackingEngine(s.ctx, port);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    engine.control({ fromStartS: 300 });
+    await engine.tick({ push: false });
+    const v = engine.statusView();
+    const lead = engine.fields('trk_leader')!.get('CODE 1.Text');
+    const id = v.boats.find((b) => b.code === lead)!.actorId;
+    expect(() => engine.setStatus(id, 'XYZ')).toThrow(/one of DNF/);
+    expect(engine.setStatus(id, 'OCS').boats.find((b) => b.actorId === id)!.status).toBe('OCS');
+    await engine.tick({ push: false });
+    const f = engine.fields('trk_leader')!;
+    const last = v.boats.length;
+    expect([f.get(`CODE ${last}.Text`), f.get(`GAP ${last}.Text`)]).toEqual([lead, 'OCS']);
+    engine.setStatus(id, '');
+    await engine.tick({ push: false });
+    expect(engine.statusView().boats.every((b) => !b.status)).toBe(true);
+    expect(engine.fields('trk_leader')!.get(`GAP ${last}.Text`)).not.toBe('OCS');
+  });
+
   it('finish order put right by hand: ▲ on the finish card reorders every board at the next tick', async () => {
     const s = stage();
     const pushed = new Map<string, Map<string, string>>();

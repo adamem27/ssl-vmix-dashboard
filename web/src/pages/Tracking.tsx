@@ -104,6 +104,7 @@ export function TrackingPage() {
             </div>
           </section>
           <TimesCard />
+          <StatusCard />
         </div>
         <div className="space-y-4">
           <WindCard v={v} save={save} />
@@ -384,6 +385,48 @@ const fmtOff = (s: number) => `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(Math.
  * ▲ ▼ swap a boat with its neighbour (they swap times), −1 s / +1 s move one boat's time. Every graphic follows within a
  * second.
  */
+type BoatStatusView = { raceId: string; raceName: string; codes: { code: string; label: string }[]; boats: { actorId: string; name: string; code: string; status: string }[] };
+
+/** Boats out of the race (DNF, RET, OCS…): last on every board, the code instead of the distance, no points. */
+function StatusCard() {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['tracking-status'], queryFn: () => api.get<BoatStatusView>('/api/tracking/status'), refetchInterval: 2000 });
+  const [busy, setBusy] = useState(false);
+  const set = async (boat: string, status: string) => {
+    if (busy) return;
+    setBusy(true);
+    try { qc.setQueryData(['tracking-status'], await api.post<BoatStatusView>('/api/tracking/status', { boat, status })); } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  const v = q.data;
+  return (
+    <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+      <div className="flex items-center gap-2">
+        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Boat out of the race</h2>
+        <span className="text-xs text-ink-500">DNF, RET, OCS… instead of the distance</span>
+      </div>
+      {!v?.raceId ? <div className="text-sm text-ink-400">No race picked.</div> : !v.boats.length ? <div className="text-sm text-ink-400">No boats in this race yet.</div> : (
+        <ul className="space-y-1">
+          {v.boats.map((b) => (
+            <li key={b.actorId} className={cx('flex items-center gap-2 rounded-lg border px-2 py-1.5', b.status ? 'border-red-600/60 bg-red-950/30' : 'border-ink-800 bg-ink-950/60')}>
+              <span className="w-14 font-bold text-ink-50">{b.code}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-ink-400">{b.name}</span>
+              <select className="h-9 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-100" value={b.status} disabled={busy}
+                aria-label={`${b.code} status`} onChange={(e) => set(b.actorId, e.target.value)}>
+                <option value="">Racing</option>
+                {v.codes.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.label}</option>)}
+              </select>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="text-xs text-ink-500">
+        A boat out of the race goes last on every board with its code instead of the distance or time, and gets 0 points in group projected and on result + points (the boats behind it move up a place). Racing puts it back.
+      </div>
+    </section>
+  );
+}
+
 function TimesCard() {
   const toast = useToast();
   const qc = useQueryClient();
