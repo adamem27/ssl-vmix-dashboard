@@ -81,7 +81,7 @@ describe('row gradients of the boards', () => {
     expect(left).toBeGreaterThan(200); expect(right).toBeLessThan(40);   // red on the left, blue on the right
   });
 
-  it('the rows are the PNG generator\'s elements: its own Bar small file on the small boards, Bar long drawn to the chart\'s row', async () => {
+  it('the rows are the PNG generator\'s elements: its own Bar file as it is where the row is its size, drawn to the row elsewhere', async () => {
     const { rowGradientPath } = await import('../src/services/tracking/rowGradients.js');
     const { GeneratorExporter, seedGenerator, setNeutral, listTemplates, updateTemplate } = await import('../src/services/generator/generator.js');
     const { createTeam } = await import('../src/services/teams.js');
@@ -91,19 +91,23 @@ describe('row gradients of the boards', () => {
     seedGenerator(db);   // the starter elements (Bar small 289 × 40, Bar long 1130 × 75…)
     setNeutral(db, { enabled: false });
     setGradientsFromColors(db, team, ['#ff0000', '#ffffff']);
+    updateTemplate(db, listTemplates(db).find((t) => t.fileName === 'bar')!.id, { width: 930 });   // the result board's row
     new GeneratorExporter(ctx).flush();
-    const own = path.join(ctx.assetsDir, 'PNG generator', 'POL', 'POL_bar_small.png');
+    const own = path.join(ctx.assetsDir, 'PNG generator', 'POL', 'POL_bar.png');
     expect(fs.existsSync(own)).toBe(true);
-    expect(rowGradientPath(ctx, 'small', 'POL')).toBe(own);
+    expect(rowGradientPath(ctx, 'finish', 'POL')).toBe(own);
+    // the small boards: drawn, the last column left clear for the panel's right edge (Adam, 9 Dec)
+    const small = PNG.sync.read(fs.readFileSync(rowGradientPath(ctx, 'small', 'POL')));
+    expect([small.width, small.height, small.data[(20 * 289 + 288) * 4 + 3], small.data[(20 * 289 + 287) * 4 + 3]]).toEqual([289, 40, 0, 255]);
     // a board whose rows are another size: the element drawn to it (waves and all), not stretched
     const chart = rowGradientPath(ctx, 'chart', 'POL');
     expect(chart).toContain(path.join('Tracking', 'rows'));
     const im = PNG.sync.read(fs.readFileSync(chart));
     expect([im.width, im.height]).toEqual([1130, 75]);
     // the element changed in the generator and not yet written: drawn from its new settings until the generator catches up
-    const bar = listTemplates(db).find((t) => t.fileName === 'bar_small')!;
+    const bar = listTemplates(db).find((t) => t.fileName === 'bar')!;
     updateTemplate(db, bar.id, { radius: 8 });
-    const drawn = rowGradientPath(ctx, 'small', 'POL');
+    const drawn = rowGradientPath(ctx, 'finish', 'POL');
     expect(drawn).not.toBe(own);
     expect(PNG.sync.read(fs.readFileSync(drawn)).data[3]).toBe(0);   // the new rounded corner
     expect(rowGradientPath(ctx, 'small', '')).toBe('');
@@ -134,18 +138,21 @@ describe('tracking bars from the results bar of Provisional overall', () => {
     expect(syncTrackingBars(db)).toBe(true);
     expect(byFile('trk_bar_small').patternOpacity).toBe(30);
     new GeneratorExporter(ctx).flush();
-    const own = path.join(ctx.assetsDir, 'PNG generator', 'POL', 'POL_trk_bar_small.png');
+    const own = path.join(ctx.assetsDir, 'PNG generator', 'POL', 'POL_trk_bar_proj4.png');
     expect(fs.existsSync(own)).toBe(true);
-    expect(rowGradientPath(ctx, 'small', 'POL')).toBe(own);
+    expect(rowGradientPath(ctx, 'proj4', 'POL')).toBe(own);
     // the last row of a small board: the panel's rounded corners, one pixel deeper (drawn from the same element)
     const last = rowGradientPath(ctx, 'small', 'POL', true);
     expect(last).toContain(path.join('Tracking', 'rows'));
     const im = PNG.sync.read(fs.readFileSync(last));
     expect([im.width, im.height]).toEqual([289, 41]);
     const a = (x: number, y: number) => im.data[(y * im.width + x) * 4 + 3];
-    expect([a(0, 40), a(288, 40)]).toEqual([0, 0]);          // the corners cut round
+    expect([a(0, 40), a(287, 40)]).toEqual([0, 0]);          // the corners cut round (the inside ends at 288)
     expect(a(0, 20)).toBeGreaterThan(0);                       // above the corner the bar as it is
+    expect([a(288, 0), a(288, 20)]).toEqual([0, 0]);          // the panel's right edge stays clear
     expect([a(144, 40), a(144, 0)]).toEqual([255, 255]);
+    // the inside of the panel's corner as the titles have it: x 99…382 on the row's last line (y 317)
+    expect([a(2, 40) > 0, a(285, 40) > 0, a(286, 40) < a(286, 0) / 2]).toEqual([true, true, true]);
   });
 });
 
