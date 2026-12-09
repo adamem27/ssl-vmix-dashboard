@@ -1,8 +1,14 @@
 {
-  "version": "1.0.357",
-  "commit": "92f96bf",
-  "date": "2026-12-09T22:12:49Z",
+  "version": "1.0.358",
+  "commit": "039d3d5",
+  "date": "2026-12-09T22:30:52Z",
   "changes": [
+    {
+      "version": "1.0.358",
+      "commit": "039d3d5",
+      "date": "2026-12-09T22:30:52Z",
+      "text": "Tracking: POINTS + QUALIFIED (SF beside the group's top two), ties by RRS A8 (#72)"
+    },
     {
       "version": "1.0.357",
       "commit": "92f96bf",
@@ -476,12 +482,6 @@
       "commit": "36db049",
       "date": "2026-11-26T14:19:39Z",
       "text": "Mix loop never sticks: a refused out on the Mix no longer stops the next board, an error keeps the board on the channel; Show control lists the boards in turn, the next switch time and what was sent to vMix with its answers"
-    },
-    {
-      "version": "1.0.278",
-      "commit": "7c7d933",
-      "date": "2026-11-26T14:01:49Z",
-      "text": "Mix loop: only the boards on channel 6, started in vMix; MIX LOOP on again switches at once; Mix counted from 0 by default; loop and next buttons in Show control"
     }
   ]
 }

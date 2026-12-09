@@ -19,6 +19,7 @@ export const TRACKING_GRAPHICS = [
     { id: 'trk_finish', label: 'Tracking: result + points', input: 'ssl_trk_finish' },
     { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
     { id: 'trk_marks_points', label: 'Tracking: timing at mark + projected points', input: 'ssl_trk_marks_points' },
+    { id: 'trk_points_q', label: 'Tracking: points + qualified (SF)', input: 'ssl_trk_points_qualified' },
     { id: 'trk_results', label: 'Tracking: detailed results', input: 'ssl_trk_results' },
 ];
 /**
@@ -56,6 +57,8 @@ const bigHeader = (ctx) => txt(ctx, 'headerBig') || txt(ctx, 'header');
 const ROWS = 8;
 /** race columns of the projected results board (R1…R4) */
 const RACE_COLS = 4;
+/** the group's places that go to the semifinals (POINTS + QUALIFIED: SF beside their points) */
+const SF_PLACES = 2;
 /** The projected board's race columns for the race being sailed: 1–4 (from race 5 on the last four). */
 /** the projected board's race columns: the races so far, 2 at least (no 1-race title: Adam, 8 Dec), 4 at most */
 export const projectedCols = (raceNo) => Math.min(RACE_COLS, Math.max(2, Math.round(raceNo) || 1));
@@ -83,7 +86,9 @@ export function projectedRace(ctx) {
 export function standingBefore(standing, race) {
     const later = standing.some((t) => (t.races ?? []).some((v, i) => i >= race - 1 && String(v ?? '').trim() !== ''));
     const num = (v) => { const x = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : 0; };
-    const rows = later ? standing.map((t) => ({ ...t, points: Math.round((t.races ?? []).slice(0, Math.max(0, race - 1)).reduce((a, v) => a + num(v), 0) * 100) / 100 })) : standing;
+    // each team's scores of the races before this one (ties: RRS A8, calc.ts tieA8)
+    const withScores = standing.map((t) => ({ ...t, scores: (t.races ?? []).slice(0, Math.max(0, race - 1)).map(num) }));
+    const rows = later ? withScores.map((t) => ({ ...t, points: Math.round(t.scores.reduce((a, v) => a + v, 0) * 100) / 100 })) : withScores;
     return rows.map((t, i) => ({ t, i })).sort((a, b) => b.t.points - a.t.points || a.i - b.i).map((x) => x.t);
 }
 /** the fields that belong to the projected results board (written again for each title width) */
@@ -438,7 +443,7 @@ function projectedBoard(f, ctx, proj, info, n, race = projectedRace(ctx)) {
     }
 }
 /** Distance to leader (and, with `points`, the projected group standing). */
-export function leaderFields(s, ctx, withPoints = false, variants = false) {
+export function leaderFields(s, ctx, withPoints = false, variants = false, qualified = false) {
     const f = new Map();
     const n = ctx.rows ?? ROWS;
     const rows = board(s, ctx);
@@ -491,6 +496,16 @@ export function leaderFields(s, ctx, withPoints = false, variants = false) {
         const projOf = new Map(proj.map((p) => [p.teamId, p.projected]));
         rows.slice(0, n).forEach((r, i) => { const id = teamOf(ctx, r).teamId; f.set(`TOT ${i + 1}.Text`, id && projOf.has(id) ? String(projOf.get(id)) : ''); });
         blankRows(f, rows.length + 1, n, ['TOT']);
+        if (qualified) {
+            // POINTS + QUALIFIED (the last day): the group's top two in the projection (ties by RRS A8) go to the semifinals,
+            // a light pill with SF sticking out of the points bar beside their points
+            const sf = new Set(proj.slice(0, SF_PLACES).map((p) => p.teamId));
+            const pill = ctx.piecePath ? ctx.piecePath('sfpill') : 'sfpill';
+            rows.slice(0, n).forEach((r, i) => { const on = !r.roster && sf.has(teamOf(ctx, r).teamId); f.set(`SF ${i + 1}.Text`, on ? 'SF' : ''); f.set(`SFBG ${i + 1}.Source`, on ? pill : ''); });
+            blankRows(f, rows.length + 1, n, ['SF']);
+            for (let k = rows.length + 1; k <= n; k++)
+                f.set(`SFBG ${k}.Source`, '');
+        }
         // the projected results board (Adam, 9 Dec): the race shown (the group's next race, or the one picked in the
         // panel) with the group's results of the races before it; every title width (ssl_trk_projected_2…_4) gets its
         // own race too, ~V<k> keys (projectedVersion), so each of the three inputs is right whichever is put on air
@@ -916,6 +931,7 @@ function graphicFields(id, s, ctx) {
         case 'trk_clock': return clockFields(s, ctx);
         case 'trk_leader': return leaderFields(s, ctx, true); // with TOT n: the points bar folded behind the board
         case 'trk_points': return leaderFields(s, ctx, true);
+        case 'trk_points_q': return leaderFields(s, ctx, true, false, true);
         // the leaderboard that opens with the full names (TEAM n); Show control writes the fields of the state on air
         case 'trk_names': return leaderFields(s, ctx);
         case 'trk_projected': return leaderFields(s, ctx, true, true);

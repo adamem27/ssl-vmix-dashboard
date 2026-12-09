@@ -96,7 +96,7 @@ export function setTrackingConfig(db, patch) {
 export const hasTrackingToken = (db) => !!getSetting(db, TOKEN);
 export const setTrackingToken = (db, token) => setSetting(db, TOKEN, token.trim());
 /** the graphics whose rows can be in the teams' gradients: the small boards (top left) and the large ones */
-export const SMALL_BOARDS = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks', 'trk_marks_points'];
+export const SMALL_BOARDS = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks', 'trk_marks_points', 'trk_points_q'];
 export const LARGE_BOARDS = ['trk_finish', 'trk_results', 'trk_stats', 'trk_chart'];
 /** a graphic's rows in the teams' gradients: as set for it, else as for its kind of board */
 export const barsOn = (c, id) => c.bars[id] ?? (SMALL_BOARDS.includes(id) ? c.gradSmall : c.gradLarge);
