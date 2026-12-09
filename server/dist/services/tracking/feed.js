@@ -28,6 +28,18 @@ export function racePhase(race, now, live, ranks) {
     return 'before';
 }
 const emptyHistory = () => ({ tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: NaN });
+/** The newest split times with only the boats whose time has come by `now`; a split without a readable time as it
+ * was in `then` (what had come by the delayed time). */
+export function splitsUntil(newest, then, now) {
+    return newest.map((m) => {
+        const old = then.find((x) => x.id === m.id);
+        const splits = m.splits.filter((x) => {
+            const t = Date.parse(x.time);
+            return Number.isFinite(t) ? t <= now : !!old?.splits.some((o) => o.startNumber === x.startNumber);
+        });
+        return splits.length === m.splits.length ? m : { ...m, splits };
+    });
+}
 export class TrackingFeed {
     source;
     tickNo = 0;
@@ -298,6 +310,10 @@ export class TrackingFeed {
             const then = [...this.past].reverse().find((p) => p.at <= now) ?? this.past[0];
             if (then)
                 ({ live, ranks, splits } = then);
+            // split times by their own time, not by when they came (Adam, 9 Dec): GeoRacing publishes a rounding seconds
+            // after it, so waiting the delay on top showed 9:54 when the clock on air said 10:00. A split shows once the
+            // delayed clock reaches it: at its own time when it came in time, else as soon as it came
+            splits = splitsUntil(this.splits, splits, now);
         }
         return {
             source: this.source.kind, now, races: this.races, race: this.race,
