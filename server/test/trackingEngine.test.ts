@@ -60,6 +60,28 @@ describe('TRACKING GFX engine', () => {
     expect(engine.view().wind).toMatchObject({ mode: 'manual', manual: 200 });
   });
 
+  it('finish order put right by hand: ▲ on the finish card reorders every board at the next tick', async () => {
+    const s = stage();
+    const pushed = new Map<string, Map<string, string>>();
+    const port = { trackingLayer: 7, pushTracking: async (id: string, f: Map<string, string>) => { pushed.set(id, f); return f.size; } };
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId, pointsByPlace: [4, 3, 2, 1] });
+    const engine = new TrackingEngine(s.ctx, port);
+    engine.replay({ kind: 'synthetic', scenario: 'photo-finish', startInS: 0 } as any);
+    await engine.tick();
+    engine.control({ fromStartS: 3000 });
+    for (let i = 0; i < 4; i++) await engine.tick();
+    const codes = () => [1, 2, 3, 4].map((k) => pushed.get('trk_finish')!.get(`CODE ${k}.Text`));
+    const before = codes();
+    const fin = engine.correctionsView().marks[0];
+    expect(fin.rows.map((r) => r.code)).toEqual(before);
+    engine.correct({ action: 'manual', mark: 'finish' });
+    engine.correct({ action: 'up', mark: 'finish', boat: fin.rows[2].key });
+    await engine.tick();
+    expect(codes()).toEqual([before[0], before[2], before[1], before[3]]);
+    engine.correct({ action: 'auto', mark: 'finish' });
+    await engine.tick();
+    expect(codes()).toEqual(before);
+  });
   it('writes every tracking title once a tick, from a synthetic race of the picked group', async () => {
     const s = stage();
     const pushed = new Map<string, Map<string, string>>();
