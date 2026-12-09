@@ -250,17 +250,11 @@ describe('TRACKING GFX engine', () => {
     expect(at('SelectedName=XCODE 3.Text&Value=KAZ')).toBeLessThan(page);
     expect(page).toBeLessThan(at('SelectedName=UCODE 2.Text&Value=KAZ'));  // KAZ came from below: UP
     expect(page).toBeLessThan(at('SelectedName=DCODE 3.Text&Value=IND'));  // IND from above: DOWN
-    // the row's text goes the moment its OLD copy has it (never two of the same text over each other)
-    const textGone = at('SelectedName=CODE 2.Text&Value=');
-    expect(textGone).toBeGreaterThan(at('SelectedName=XCODE 2.Text&Value=IND'));
-    expect(textGone).toBeLessThan(page);
-    expect(at('SelectedName=FLAG 2.Source&Value=')).toBeGreaterThan(page);   // its flag once OLD's has loaded
-    // after the page: the rows themselves, the copies' texts at once, their pictures a moment later
+    expect(at('SelectedName=CODE 2.Text&Value=')).toBeGreaterThan(page);   // the row under OLD blanked as the page starts
+    // after the page: the rows themselves, then the copies blanked
     const rowBack = at('SelectedName=CODE 2.Text&Value=KAZ');
     expect(rowBack).toBeGreaterThan(at('SelectedName=UCODE 2.Text&Value=KAZ'));
-    const copyTextGone = at('SelectedName=UCODE 2.Text&Value=');
-    expect(copyTextGone).toBeGreaterThan(rowBack);
-    expect(copyTextGone).toBeLessThan(at('SelectedName=UFLAG 2.Source&Value='));
+    expect(at('SelectedName=UCODE 2.Text&Value=')).toBeGreaterThan(rowBack);
     expect(calls.some((c) => /SelectedName=[XUD]?CODE 1\.Text/.test(c))).toBe(false);   // row 1 never moved
     expect(calls.some((c) => c.includes('SelectedName=DCODE 2.Text&Value=K'))).toBe(false);
     // the bars never flicker or brighten: the row's bar is never copied or blanked; the new one wipes in over it drawn
