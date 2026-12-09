@@ -24,9 +24,10 @@ export const ROW_BARS = {
   finish: { x: 495, w: 930.25, h: 75, hole: null as [number, number] | null },
   results: { x: 322.25, w: 1275.75, h: 75, hole: null as [number, number] | null },
   chart: { x: 395, w: 1130.25, h: 75, hole: [1426.75, 1471.98] as [number, number] | null },
-  // the small boards (leaderboards, timing at mark): the panel's inside between its 1 px edges at x 96 and 386, rows
-  // 40 px = the PNG generator's Bar small (289 × 40) as it is
-  small: { x: 97, w: 289, h: 40, hole: null as [number, number] | null },
+  // the small boards (leaderboards, timing at mark): rows 40 px, the field 289 px from x 97 (the PNG generator's Bar
+  // small); the panel's inside ends at x 385, where its right edge is (measured on the titles' backgrounds), so the
+  // bar's last column stays clear and the edge shows on every row (Adam, 9 Dec: the bars covered the frame)
+  small: { x: 97, w: 289, h: 40, hole: [385, 386] as [number, number] | null },
   // the projected board with 2–4 race columns (ssl_trk_projected_2…_4, a column 34 px); the row runs on under the
   // light pill of the race being sailed (the pill is over the rows since the v6 titles)
   proj1: { x: 97, w: 387 - 3 * 34, h: 40, hole: null as [number, number] | null },
@@ -119,11 +120,12 @@ function elementOf(kind: RowBarKind, list: Job[]): string {
 }
 
 /**
- * The last row of a small board (row 4): its bottom corners follow the panel's (finals-broadcast_ssl26_v2.pdf p9, p10,
- * p14, p15: the outline's corner has a 26.7 px radius, its inside 25.7 px from x 96 / y 334.25), so the bar never
- * pokes out over the rounded frame (Adam, 8 Dec); one pixel deeper, as the title's last row is (41 px).
+ * The last row of a small board (row 4): its bottom corners follow the inside of the panel's rounded frame, so the bar
+ * never pokes out over it (Adam, 8 and 9 Dec). Measured on the titles' backgrounds (the panel's fill, inside its edge
+ * lines): from x 97 to 385, the corners' circles 24.2 px round from y 309.0; one pixel deeper, as the title's last row is
+ * (41 px).
  */
-export const LAST_ROW = { h: 41, r: 25.7, cy: 307.55 - 277 } as const;
+export const LAST_ROW = { h: 41, r: 24.2, cy: 309.0 - 277 } as const;
 const lastKinds = new Set<RowBarKind>(['small', 'proj1', 'proj2', 'proj3', 'proj4']);
 
 /** A row picture: the element `spec` drawn at the row's size in `g` (the chart's gap cut out; the last row of a small
@@ -133,12 +135,14 @@ export function drawRowGradient(kind: RowBarKind, g: Gradient, spec: ElementSpec
   const W = Math.round(bar.w), H = last ? LAST_ROW.h : bar.h;
   const r = renderElement({ ...spec, width: W, height: H }, g, 1, spec.strokeGradient && spec.strokeWidth > 0 ? stroke : null);
   const hole = bar.hole ? bar.hole.map((v) => Math.round(v - bar.x)) : null;
+  // where the panel's inside ends on the right (a hole at the row's end is the frame's edge)
+  const right = hole && hole[1] >= W ? hole[0] : W;
   const { r: R, cy } = LAST_ROW;
   const corner = (x: number, y: number) => {
     if (!last) return 1;
     const px = x + 0.5, py = y + 0.5;
     if (py <= cy) return 1;
-    const cx = px < R ? R : px > W - R ? W - R : null;
+    const cx = px < R ? R : px > right - R ? right - R : null;
     if (cx === null) return 1;
     return Math.max(0, Math.min(1, R - Math.hypot(px - cx, py - cy) + 0.5));
   };
@@ -196,7 +200,7 @@ export function rowGradientPath(ctx: AssetCtx, kind: RowBarKind, code: string, l
   if (!g) return '';
   let stroke: Gradient | null = null;
   try { stroke = spec.strokeGradient && spec.strokeWidth > 0 ? getStrokeGradient(ctx.db) : null; } catch { /* no generator tables */ }
-  const key = crypto.createHash('sha1').update(JSON.stringify([kind, bar, spec, g, stroke, lastRow ? LAST_ROW : null, 3])).digest('hex').slice(0, 10);
+  const key = crypto.createHash('sha1').update(JSON.stringify([kind, bar, spec, g, stroke, lastRow ? LAST_ROW : null, 4])).digest('hex').slice(0, 10);
   const rel = `Tracking/rows/${code.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${kind}${lastRow ? '_last' : ''}_${key}.png`;
   const abs = path.join(ctx.assetsDir, rel);
   if (!fs.existsSync(abs)) {

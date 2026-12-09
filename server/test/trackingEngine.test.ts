@@ -257,14 +257,14 @@ describe('TRACKING GFX engine', () => {
     expect(at('SelectedName=UCODE 2.Text&Value=')).toBeGreaterThan(rowBack);
     expect(calls.some((c) => /SelectedName=[XUD]?CODE 1\.Text/.test(c))).toBe(false);   // row 1 never moved
     expect(calls.some((c) => c.includes('SelectedName=DCODE 2.Text&Value=K'))).toBe(false);
-    // the bars never flicker: the row's bar is never copied or blanked, the new one wipes in over it (UP) and the row
-    // takes it under the copies before they go
-    expect(calls.some((c) => /SelectedName=XROWBG \d\.Source&Value=./.test(c))).toBe(false);
+    // the bars never flicker or brighten: the row's bar is never copied, blanked or doubled by a copy; it changes in
+    // place to the new boat's as the new boat wipes in
+    expect(calls.some((c) => /SelectedName=[XUD]ROWBG \d\.Source&Value=./.test(c))).toBe(false);
     expect(calls.some((c) => /SelectedName=ROWBG \d\.Source&Value=$/.test(c))).toBe(false);
-    expect(page).toBeLessThan(at('SelectedName=UROWBG 2.Source&Value=bar_KAZ.png'));
-    const barBack = at('SelectedName=ROWBG 2.Source&Value=bar_KAZ.png');
-    expect(barBack).toBeGreaterThan(page);
-    expect(barBack).toBeLessThan(at('SelectedName=UROWBG 2.Source&Value='));
+    const barNow = at('SelectedName=ROWBG 2.Source&Value=bar_KAZ.png');
+    expect(barNow).toBeGreaterThan(page);
+    expect(barNow).toBeLessThan(rowBack);
+    expect(at('SelectedName=ROWBG 3.Source&Value=bar_IND.png')).toBeGreaterThan(page);
   });
   it('a title with the old one-page swaps (SWAP only) gets the rows written straight, no storyboard', async () => {
     const s = stage();
