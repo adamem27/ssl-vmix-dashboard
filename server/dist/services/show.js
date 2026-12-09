@@ -1493,8 +1493,8 @@ export class Show {
      * Places changed on a leaderboard on air, in a title with the swap copies (SWAP3, build_tracking.py swap_sets):
      * only the rows whose boat changed move. Each row k has three empty copies over it: OLD (X…), UP (U…: a boat that
      * gained places) and DOWN (D…: one that lost them). The row as vMix has it goes into OLD (nothing changes on
-     * screen), the swap page starts (it waits 0.35 s), the new boat goes into UP or DOWN and the row under OLD is blanked
-     * (its bar changes to the new boat's instead); the new boat wipes in from the side it came from while the old one fades. Then the row itself is written again
+     * screen), the swap page starts (it waits 0.35 s), the new boat goes into UP or DOWN and the row under OLD is blanked;
+     * the new boat wipes in from the side it came from while the old one fades. Then the row itself is written again
      * under it and the copies are blanked. It runs on its own: the 1 s sync goes on (leaving these rows alone).
      */
     swapRows(id, input, rows, rose, fields) {
@@ -1503,33 +1503,34 @@ export class Show {
         const page = id === 'trk_leader' ? (this.trkPoints.shown ? 'Page4' : 'Page3') : id === 'trk_names' ? 'Page3' : 'Page1';
         const now = new Map([...this.trackingFor(id, input, fields)].map(([k, v]) => [k.toLowerCase(), v]));
         const copies = swapCopies(input).filter(([, , k]) => rows.includes(k));
-        const old = new Map(), into = new Map(), blank = new Map();
-        // the row's bar is never copied (Adam, 8 Dec: the bars flickered; 9 Dec: they brightened while the new one wiped
-        // in over the old: the bars are see-through, two of them over each other show brighter): it changes in place to
-        // the new boat's as the new boat's text wipes in, so there is only ever one bar on the row
+        const old = new Map(), into = new Map(), blank = new Map(), blankText = new Map();
+        // the row's bar is never taken away or copied (Adam, 8 Dec: the bars flickered): it stays under the old boat's
+        // text, the new boat's bar wipes in over it, and it changes under the copies once they cover it. The bar that wipes
+        // in is the new boat's drawn solid on the panel's colour (~ROWBG k.Solid): the bars are see-through, and the old one
+        // shone through the new one while it wiped in (Adam, 9 Dec: the bars brightened)
         const isBar = (f) => /ROWBG \d\.Source$/i.test(f);
-        const under = new Map();
+        const isText = (f) => /\.Text$/i.test(f);
         for (const [copy, row, k] of copies) {
             const was = input.values?.[row] ?? '';
-            blank.set(copy, ''); // (a bar's copies too: an older run may have left one)
-            if (isBar(row)) {
-                if (copy[0] === 'X')
-                    under.set(row, now.get(row.toLowerCase()) ?? was);
-                continue;
-            }
-            if (copy[0] === 'X') {
+            if (copy[0] === 'X' && !isBar(row))
                 old.set(copy, was);
-                under.set(row, '');
+            if (copy[0] === (rose.includes(k) ? 'U' : 'D')) {
+                const solid = isBar(row) ? now.get(`~rowbg ${k}.solid`) : undefined;
+                into.set(copy, solid || (now.get(row.toLowerCase()) ?? was));
             }
-            if (copy[0] === (rose.includes(k) ? 'U' : 'D'))
-                into.set(copy, now.get(row.toLowerCase()) ?? was);
+            (isText(row) ? blankText : blank).set(copy, '');
         }
+        // the texts are never doubled either (two of the same text over each other look bolder: Adam, 9 Dec): a row's text
+        // goes the moment its OLD copy has it, and a copy's text the moment the row has it back (texts need no loading)
+        const underText = new Map(copies.filter(([c, row]) => c[0] === 'X' && isText(row)).map(([, row]) => [row, '']));
+        const under = new Map(copies.filter(([c, row]) => c[0] === 'X' && !isBar(row) && !isText(row)).map(([, row]) => [row, '']));
         const t0 = Date.now();
         this.trkSwap = { id, rows, rowsUntil: t0 + 5000, copiesUntil: t0 + 6000 };
         const at = encodeURIComponent(input.key || input.number);
         const run = (async () => {
             try {
                 await this.set(input, old);
+                await this.set(input, underText);
                 await this.wait(this.swapLoadMs);
                 await this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=${page}`);
                 const started = Date.now();
@@ -1538,6 +1539,7 @@ export class Show {
                 // the rows themselves again, under the new boats (the latest fields: a second may have passed)
                 this.trkSwap.rowsUntil = 0;
                 await this.pushTracking(id, this.trackingFields?.(id) ?? fields);
+                await this.set(input, blankText);
                 await this.wait(this.swapSettleMs);
                 await this.set(input, blank);
             }
