@@ -151,6 +151,11 @@ describe('tracking bars from the results bar of Provisional overall', () => {
     expect(a(0, 20)).toBeGreaterThan(0);                       // above the corner the bar as it is
     expect([a(288, 0), a(288, 20)]).toEqual([0, 0]);          // the panel's right edge stays clear
     expect([a(144, 40), a(144, 0)]).toEqual([255, 255]);
+    // drawn solid (the bar that wipes in over another on a change of places): nothing shows through, the frame's edge
+    // and the corners stay clear
+    const solid = PNG.sync.read(fs.readFileSync(rowGradientPath(ctx, 'small', 'POL', true, true)));
+    const sa = (x: number, y: number) => solid.data[(y * solid.width + x) * 4 + 3];
+    expect([sa(0, 0), sa(144, 20), sa(287, 20), sa(288, 20), sa(0, 40)]).toEqual([255, 255, 255, 0, 0]);
     // the inside of the panel's corner as the titles have it: x 99…382 on the row's last line (y 317)
     expect([a(2, 40) > 0, a(285, 40) > 0, a(286, 40) < a(286, 0) / 2]).toEqual([true, true, true]);
   });

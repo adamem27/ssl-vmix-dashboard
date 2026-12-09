@@ -72,7 +72,7 @@ export interface FieldContext {
   /** the group's teams from the dashboard, in its order: the boards show them while GeoRacing has no boats */
   roster?: TeamInfo[];
   /** a row of a large board in the team's gradient (rowGradients.ts); none in tests */
-  rowBg?: (kind: 'finish' | 'results' | 'chart' | 'small' | 'proj1' | 'proj2' | 'proj3' | 'proj4', code: string, last?: boolean) => string;
+  rowBg?: (kind: 'finish' | 'results' | 'chart' | 'small' | 'proj1' | 'proj2' | 'proj3' | 'proj4', code: string, last?: boolean, solid?: boolean) => string;
   /** whether a graphic has its rows in the teams' gradients (TRACKING GFX: per graphic); none = all of them */
   barsOn?: (id: string) => boolean;
   /** the long sponsor bar's picture with the logos set in the tab (sponsors.ts); none in tests */
@@ -107,6 +107,16 @@ const RACE_COLS = 4;
 /** The projected board's race columns for the race being sailed: 1–4 (from race 5 on the last four). */
 /** the projected board's race columns: the races so far, 2 at least (no 1-race title: Adam, 8 Dec), 4 at most */
 export const projectedCols = (raceNo: number) => Math.min(RACE_COLS, Math.max(2, Math.round(raceNo) || 1));
+/**
+ * The race the group is sailing now, counted in the group's own races (Adam, 9 Dec: the projected board follows the
+ * races this group has finished, not GeoRacing's race name, which counts the event's races): one after the last race
+ * with any result in the group's results (their columns run on empty to the number of races set up).
+ */
+export function groupRaceNow(standing: { races?: string[] }[]): number {
+  let done = 0;
+  for (const t of standing) (t.races ?? []).forEach((v, i) => { if (String(v ?? '').trim()) done = Math.max(done, i + 1); });
+  return done + 1;
+}
 
 /**
  * The projected board's fields for the 4-race title (ssl_trk_projected) while fewer races were sailed: the columns
@@ -117,7 +127,7 @@ export function projectedAs4(f: Map<string, string>): Map<string, string> {
   // the rows' bars as wide as the 4-column title (~PROWBG4 k: the same team's bar for it, never sent itself)
   const wide = /^~PROWBG4 (\d)\.Source$/;
   const bars = [...f].filter(([k]) => wide.test(k)).map(([k, v]) => [`PROWBG ${wide.exec(k)![1]}.Source`, v] as [string, string]);
-  f = new Map([...[...f].filter(([k]) => !wide.test(k)), ...(cols >= 1 && cols < RACE_COLS ? bars : [])]);
+  f = new Map([...[...f].filter(([k]) => !k.startsWith('~')), ...(cols >= 1 && cols < RACE_COLS ? bars : [])]);
   if (!(cols >= 1 && cols < RACE_COLS)) return f;
   const d = RACE_COLS - cols;
   const cell = /^R(\d) (\d+)\.(Text|Colour)$/, head = /^RH (\d)\.Text$/;
@@ -164,7 +174,11 @@ const finishedOrRoster = (rows: BoardRow[]) => (rows.length && rows.every((r) =>
 type RowKind = 'finish' | 'results' | 'chart' | 'small' | 'proj1' | 'proj2' | 'proj3' | 'proj4';
 function rowBg(f: F, ctx: FieldContext, kind: RowKind, k: number, code: string, prefix = '', suffix = '') {
   // row 4 of a small board: its bar's bottom corners rounded like the panel's (rowGradients LAST_ROW)
-  if (ctx.rowBg) f.set(`${prefix}ROWBG${suffix} ${k}.Source`, code ? ctx.rowBg(kind, code, k === 4) : '');
+  if (!ctx.rowBg) return;
+  f.set(`${prefix}ROWBG${suffix} ${k}.Source`, code ? ctx.rowBg(kind, code, k === 4) : '');
+  // the leaderboards: the bar drawn solid as well, for the copy that wipes in on a change of places (show.ts swapRows);
+  // no field of the title has this name
+  if (kind === 'small' && !prefix && !suffix) f.set(`~ROWBG ${k}.Solid`, code ? ctx.rowBg(kind, code, k === 4, true) : '');
 }
 
 /** The board right now: GeoRacing's rows, then, once racing and with the course known, ordered and spaced by
@@ -302,8 +316,8 @@ const rankTag = (r?: string) => (r && r.trim() ? `[${r.trim()}]` : '');
 // General Sans advance widths (em), from the font embedded in the graphics PDF: bold for codes and team names,
 // regular for the ranking. GT titles cannot move a field, so the ranking field starts where the code (or the name)
 // does and is pushed right with spaces to sit one space after it, as in the design ("BRN [24]", "INDIA [8]").
-const BOLD: Record<string, number> = { "A": 0.73, "B": 0.647, "C": 0.786, "D": 0.727, "E": 0.601, "F": 0.568, "G": 0.796, "H": 0.763, "I": 0.299, "J": 0.624, "K": 0.68, "L": 0.568, "M": 0.928, "N": 0.765, "O": 0.799, "P": 0.652, "Q": 0.799, "R": 0.685, "S": 0.663, "T": 0.639, "U": 0.734, "V": 0.7, "W": 0.97, "X": 0.716, "Y": 0.674, "Z": 0.644, "0": 0.614, "1": 0.359, "2": 0.558, "3": 0.577, "4": 0.595, "5": 0.571, "6": 0.577, "7": 0.514, "8": 0.592, "9": 0.577, " ": 0.209, ".": 0.263, ",": 0.263, "'": 0.256, "-": 0.36, "&": 0.693, "(": 0.318, ")": 0.318, "/": 0.505, "+": 0.66, ":": 0.263, "À": 0.73, "Á": 0.73, "Â": 0.73, "Ã": 0.73, "Ä": 0.73, "Å": 0.73, "Æ": 0.925, "Ç": 0.786, "È": 0.601, "É": 0.601, "Ê": 0.601, "Ë": 0.601, "Ì": 0.299, "Í": 0.299, "Î": 0.299, "Ï": 0.299, "Ñ": 0.765, "Ò": 0.799, "Ó": 0.799, "Ô": 0.799, "Õ": 0.799, "Ö": 0.799, "Ø": 0.799, "Ù": 0.734, "Ú": 0.734, "Û": 0.734, "Ü": 0.734, "Ý": 0.674, "Š": 0.663, "Ž": 0.644 };
-const REGULAR: Record<string, number> = { "[": 0.299, "]": 0.299, "0": 0.571, "1": 0.288, "2": 0.495, "3": 0.57, "4": 0.549, "5": 0.531, "6": 0.534, "7": 0.477, "8": 0.594, "9": 0.534, " ": 0.209, "+": 0.66, "-": 0.362, ".": 0.257, ":": 0.257, "m": 0.904 };
+const BOLD: Record<string, number> = { "A": 0.73, "B": 0.647, "C": 0.786, "D": 0.727, "E": 0.601, "F": 0.568, "G": 0.796, "H": 0.763, "I": 0.299, "J": 0.624, "K": 0.68, "L": 0.568, "M": 0.928, "N": 0.765, "O": 0.799, "P": 0.652, "Q": 0.799, "R": 0.685, "S": 0.663, "T": 0.639, "U": 0.734, "V": 0.7, "W": 0.97, "X": 0.716, "Y": 0.674, "Z": 0.644, "0": 0.614, "1": 0.359, "2": 0.558, "3": 0.577, "4": 0.595, "5": 0.571, "6": 0.577, "7": 0.514, "8": 0.592, "9": 0.577, " ": 0.209, ".": 0.263, ",": 0.263, "'": 0.256, "-": 0.36, "&": 0.693, "(": 0.318, ")": 0.318, "/": 0.505, "+": 0.66, ":": 0.263, "À": 0.73, "Á": 0.73, "Â": 0.73, "Ã": 0.73, "Ä": 0.73, "Å": 0.73, "Æ": 0.925, "Ç": 0.786, "È": 0.601, "É": 0.601, "Ê": 0.601, "Ë": 0.601, "Ì": 0.299, "Í": 0.299, "Î": 0.299, "Ï": 0.299, "Ñ": 0.765, "Ò": 0.799, "Ó": 0.799, "Ô": 0.799, "Õ": 0.799, "Ö": 0.799, "Ø": 0.799, "Ù": 0.734, "Ú": 0.734, "Û": 0.734, "Ü": 0.734, "Ý": 0.674, "Š": 0.663, "Ž": 0.644, "a": 0.551, "b": 0.622, "c": 0.573, "d": 0.622, "e": 0.579, "f": 0.399, "g": 0.606, "h": 0.593, "i": 0.263, "j": 0.262, "k": 0.584, "l": 0.265, "m": 0.92, "n": 0.593, "o": 0.596, "p": 0.622, "q": 0.622, "r": 0.408, "s": 0.546, "t": 0.422, "u": 0.588, "v": 0.542, "w": 0.799, "x": 0.573, "y": 0.542, "z": 0.529 };
+const REGULAR: Record<string, number> = { "[": 0.299, "]": 0.299, "0": 0.571, "1": 0.288, "2": 0.495, "3": 0.57, "4": 0.549, "5": 0.531, "6": 0.534, "7": 0.477, "8": 0.594, "9": 0.534, " ": 0.209, "+": 0.66, "-": 0.362, ".": 0.257, ":": 0.257, "m": 0.904, "A": 0.68, "B": 0.616, "C": 0.766, "D": 0.667, "E": 0.56, "F": 0.508, "G": 0.798, "H": 0.706, "I": 0.216, "J": 0.559, "K": 0.595, "L": 0.505, "M": 0.876, "N": 0.719, "O": 0.806, "P": 0.583, "Q": 0.806, "R": 0.621, "S": 0.637, "T": 0.582, "U": 0.665, "V": 0.65, "W": 0.91, "X": 0.615, "Y": 0.6, "Z": 0.586, "a": 0.525, "b": 0.587, "c": 0.532, "d": 0.587, "e": 0.547, "f": 0.336, "g": 0.569, "h": 0.558, "i": 0.207, "j": 0.207, "k": 0.479, "l": 0.208, "n": 0.558, "o": 0.568, "p": 0.587, "q": 0.587, "r": 0.333, "s": 0.506, "t": 0.368, "u": 0.548, "v": 0.468, "w": 0.74, "x": 0.474, "y": 0.468, "z": 0.461 };
 const SPACE = 0.209;
 const CODE_PX = 24, RANK_PX = 14;
 const textW = (t: string, w: Record<string, number>, px: number, dflt: number) => [...t].reduce((a, c) => a + (w[c] ?? dflt), 0) * px;
@@ -426,7 +440,6 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     const proj = projectedStanding(base, order, ctx.pointsByPlace);
     const info = new Map([...(ctx.roster ?? []), ...ctx.teams.values()].map((t) => [t.teamId, t]));
     const races = new Map(ctx.standing.map((x) => [x.teamId, x.races ?? []]));
-    const raceNo = raceNumber(s.race?.name);
     // the side column of the distance board: each boat's projected group points, on its own row
     const projOf = new Map(proj.map((p) => [p.teamId, p.projected]));
     rows.slice(0, n).forEach((r, i) => { const id = teamOf(ctx, r).teamId; f.set(`TOT ${i + 1}.Text`, id && projOf.has(id) ? String(projOf.get(id)) : ''); });
@@ -434,7 +447,7 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     // the projected results board: group standing with this race's points counted, the group's races so far
     // R1…Rn (n = the race being sailed, on the light pill; the last 4 from race 5 on) and Pts. The titles are as wide
     // as their columns (ssl_trk_projected_1…_4: PCOLS tells Show which one); projectedAs4 fits a 4-race title
-    const now = raceNo ?? (ctx.standing[0]?.races?.length ?? 0) + 1;
+    const now = groupRaceNow(ctx.standing);
     const cols = projectedCols(now);
     const first = now - cols + 1;
     f.set('PCOLS.Text', String(cols));
@@ -806,11 +819,37 @@ export function textFields(id: string, ctx: FieldContext): F {
   return f;
 }
 
+/**
+ * The large boards' title line: two texts, the first bold ("SSL GOLD CUP RIO 2026" / "GROUP A"), the second regular
+ * ("GROUP A" / "Race 2" / "RACE STATS"), one space apart, centred together on the panel (Adam, 9 Dec: they stayed where
+ * the design's sample texts put them). Both fields start at the panel's left edge and are pushed right with spaces,
+ * each with a twin half a space further right (setPadded). Panels from finals-broadcast_ssl26_v2.pdf p27, p28, p54.
+ */
+export const HEADER_LINE: Record<string, { fields: [string, string]; x: number; w: number }> = {
+  trk_finish: { fields: ['GROUP', 'RACETITLE'], x: 495, w: 930.25 },
+  trk_results: { fields: ['GROUP', 'RACETITLE'], x: 322.25, w: 1275.75 },
+  trk_stats: { fields: ['GROUP', 'TITLE'], x: 322.25, w: 1275.75 },
+  trk_chart: { fields: ['EVENT', 'GROUP'], x: 395, w: 1130.25 },
+};
+const HEADER_PX = 45, HEADER_GAP = 9.4;   // as designed: "SSL GOLD CUP RIO 2026" ends at 1141.6, "GROUP A" starts at 1151.0
+export function centreHeader(f: F, id: string) {
+  const h = HEADER_LINE[id];
+  if (!h) return;
+  const [a, b] = h.fields.map((n) => (f.get(`${n}.Text`) ?? '').trim());
+  const wa = textW(a, BOLD, HEADER_PX, 0.7), wb = textW(b, REGULAR, HEADER_PX, 0.6);
+  const start = h.x + h.w / 2 - (wa + (a && b ? HEADER_GAP : 0) + wb) / 2 - h.x;
+  setPadded(f, h.fields[0], a, start, HEADER_PX);
+  setPadded(f, h.fields[1], b, start + wa + (a ? HEADER_GAP : 0), HEADER_PX);
+}
+
 export function fieldsFor(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
   // the graphic's bars switched off in the tab: its rows dark (the fields emptied, not left as they were)
   if (ctx.rowBg && ctx.barsOn && !ctx.barsOn(id)) ctx = { ...ctx, rowBg: () => '' };
   const f = graphicFields(id, s, ctx);
-  return f && new Map([...textFields(id, ctx), ...f]);
+  if (!f) return null;
+  const all = new Map([...textFields(id, ctx), ...f]);
+  centreHeader(all, id);
+  return all;
 }
 
 function graphicFields(id: string, s: FeedSnapshot, ctx: FieldContext): F | null {
