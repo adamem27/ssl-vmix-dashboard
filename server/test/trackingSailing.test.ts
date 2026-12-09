@@ -375,6 +375,17 @@ describe('timing at mark: which mark', () => {
     expect(marksFields(snap(at + 240_000, [start, m1(['1'], at)]), ctx).get('MARK.Text')).toBe('GATE 2');
     expect(marksFields(snap(at + 30_000, [start, m1(['1', '2'], at)]), ctx).get('MARK.Text')).toBe('GATE 2');
   });
+  it('timing at mark + projected points: each boat\'s group points if the race ended in the order of the mark, its own pieces', () => {
+    const teams = new Map([['FRA', { teamId: 'tf', code: 'FRA', name: 'FRANCE', flag: '', ranking: '' }], ['ITA', { teamId: 'ti', code: 'ITA', name: 'ITALY', flag: '', ranking: '' }]]);
+    const pctx: any = { teams, standing: [{ teamId: 'ti', points: 7, races: ['4', '3'] }, { teamId: 'tf', points: 6, races: ['3', '3'] }], pointsByPlace: [4, 3], groupLabel: '' };
+    const at = t0 + 400_000;
+    // ITA first at the mark (4) on 7, FRA second (3) on 6
+    const f = fieldsFor('trk_marks_points', snap(at + 30_000, [start, m1(['2', '1'], at)]), { ...pctx, marksMark: 'm1' })!;
+    expect([f.get('CODE 1.Text'), f.get('TOT 1.Text'), f.get('CODE 2.Text'), f.get('TOT 2.Text'), f.get('TOT 3.Text')]).toEqual(['ITA', '11', 'FRA', '9', '']);
+    expect([f.get('SB 2.Source'), f.get('CAP 2.Source'), f.get('SB 3.Source')]).toEqual(['pstrip2', 'pcap', '']);
+    // the plain board has no points
+    expect(fieldsFor('trk_marks', snap(at + 30_000, [start, m1(['2', '1'], at)]), { ...pctx, marksMark: 'm1' })!.has('TOT 1.Text')).toBe(false);
+  });
   it('shows any mark picked in the panel', () => {
     const f = marksFields(snap(t0 + 900_000, [start, m1(['1', '2'], t0 + 400_000)]), { ...ctx, marksMark: 'm1' });
     expect([f.get('SPLIT.Text'), f.get('MARKNO.Text'), f.get('CODE 2.Text')]).toEqual(['SPLIT AT MARK 1', '1/3', 'ITA']);
