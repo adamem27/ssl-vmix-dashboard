@@ -102,14 +102,14 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'trk_leader', label: 'Tracking: distance to leader', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader'] },
   { id: 'trk_points', label: 'Tracking: distance + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_points'] },
   { id: 'trk_names', label: 'Tracking: names → distance', kind: 'bug', overlay: 7, inputs: ['ssl_trk_leader_names'] },
-  { id: 'trk_projected', label: 'Tracking: projected results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_projected'] },
+  { id: 'trk_projected', label: 'Tracking: group projected', kind: 'bug', overlay: 7, inputs: ['ssl_trk_projected'] },
   { id: 'trk_progress', label: 'Tracking: race progress', kind: 'bug', overlay: 7, inputs: ['ssl_trk_progress'] },
   { id: 'trk_h2h', label: 'Tracking: head to head', kind: 'bug', overlay: 2, inputs: ['ssl_trk_h2h'] },
   { id: 'trk_stats', label: 'Tracking: race stats', kind: 'bug', overlay: 7, inputs: ['ssl_trk_stats'] },
   { id: 'trk_chart', label: 'Tracking: position chart', kind: 'bug', overlay: 7, inputs: ['ssl_trk_chart'] },
   { id: 'trk_finish', label: 'Tracking: result + points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_finish'] },
   { id: 'trk_marks', label: 'Tracking: timing at marks', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks'] },
-  { id: 'trk_results', label: 'Tracking: race results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
+  { id: 'trk_results', label: 'Tracking: detailed results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
 ];
 /** Actions of keys taken off the decks: a key edit that set one is left out (the key keeps its built-in action). */
 const REMOVED_ACTIONS = new Set(['show:lcrinfo', 'panic']);
@@ -395,18 +395,23 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
       // on), the leaderboard, projected points, timing at each mark, the leaderboard again… results at the finish
       deck: 1, name: 'TRACKING', page: PRESET_PAGES.tracking, keys: [
         row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'),
-          k('show:trk_points', 'BOARD +\\nPOINTS', 'bug'), k('show:trk_projected', 'PROJECTED\\nRESULTS', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'),
-          k('show:trk_results', 'RACE\\nRESULTS', 'board'), k('show:trk_finish', 'RESULT +\\nPOINTS', 'board')),
+          k('show:trk_points', '+ POINTS', 'bug'), k('show:trk_projected', 'GROUP\\nPROJECTED', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'),
+          k('show:trk_results', 'DETAILED\\nRESULTS', 'board'), k('show:trk_finish', 'RESULT +\\nPOINTS', 'board')),
         row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board'),
           // the leaderboard with full names; the second key rolls them up into codes + distances (and back)
           k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug')),
         // head to head (its own channel): on and off, or straight to a pair of places
-        row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt')),
+        row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt'),
+          // every graphic of the top left corner out (Adam, 9 Dec), right above TRACKING OUT
+          null, k('trktlout', 'TOP LEFT\\nOFF', 'safety')),
         trackingNavRow(nav(PRESET_PAGES.tracking)),
       ],
     },
   ];
 }
+
+/** the graphics of the top left corner (TOP LEFT OFF): the small tracking boards */
+const TOP_LEFT = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks'];
 
 const TEAMS_PER_PAGE = 16;
 /** The bottom row of every page: its way around, then OUT (OV1) and ALL OUT; the ATEM downstream key (DSK) in the last place. */
@@ -1900,6 +1905,28 @@ export class Show {
     return { trackingOut: out };
   }
 
+  /**
+   * TOP LEFT OFF: every graphic of the top left corner out (the small boards: leaderboard, names board, + points,
+   * group projected in any width, timing at mark); the clock, the large boards and the rest stay.
+   */
+  async topLeftOut() {
+    const snap = await this.snapshot();
+    const ids = new Set(TOP_LEFT);
+    const mine = new Set(this.graphics().filter((g) => ids.has(g.id)).flatMap((g) => {
+      const i = this.resolve(g, snap.inputs);
+      return i ? [i.number, ...copiesOf(i, snap.inputs).map((c) => c.number)] : [];
+    }));
+    // their titles of other names too (a projected board of another width, a leaderboard picked by its own name)
+    for (const i of snap.inputs) if (/^ssl_trk_(?:leader|names|leader_points|projected(?:_\d)?|marks)(?:\.gtzip)?$/i.test(i.title)) mine.add(i.number);
+    const out = Array.from({ length: 8 }, (_, n) => n + 1).filter((n) => snap.overlays[n] && mine.has(snap.overlays[n]));
+    if (!out.length) return { topLeftOut: [] };
+    this.pushUndo(snap.overlays);
+    for (const n of out) await this.overlayOut(n, snap.overlays);
+    this.trkPoints = { shown: false, rollUntil: 0 };
+    this.trkNames = { codes: false, both: 0 };
+    return { topLeftOut: out };
+  }
+
   /** First press arms, a second within 3 s cuts every overlay at once (no animation). */
   async panic() {
     const now = Date.now();
@@ -2229,6 +2256,7 @@ export class Show {
       case 'undo': return this.undo();
       case 'allout': return this.allOut();
       case 'trkout': return this.trackingOut();
+      case 'trktlout': return this.topLeftOut();
       case 'panic': return this.panic();
       default: throw badRequest(`Unknown action ${kind}`);
     }
