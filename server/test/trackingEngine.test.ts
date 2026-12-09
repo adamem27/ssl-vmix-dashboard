@@ -167,6 +167,17 @@ describe('TRACKING GFX engine', () => {
     expect([set('p11'), set('p12'), set('p13')]).toEqual([['2'], ['3'], ['4']]);
     expect(calls.some((c) => c.includes('~V'))).toBe(false);
   });
+  it('TOP LEFT OFF takes out the graphics of the top left corner only (the clock and the large boards stay)', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const gt = (n: number, title: string) => `<input key="k${n}" number="${n}" type="GT" title="${title}"><text index="0" name="X.Text"></text></input>`;
+    const xml = `<vmix><inputs>${gt(5, 'ssl_trk_leader.gtzip')}${gt(6, 'ssl_trk_projected_3.gtzip')}${gt(7, 'ssl_trk_clock.gtzip')}${gt(8, 'ssl_trk_results.gtzip')}</inputs>`
+      + '<overlays><overlay number="1"></overlay><overlay number="3">8</overlay><overlay number="4">6</overlay><overlay number="7">5</overlay><overlay number="8">7</overlay></overlays></vmix>';
+    const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    expect(await show.run('trktlout')).toEqual({ topLeftOut: [4, 7] });
+    expect(calls.filter((c) => /OverlayInput\dOut/.test(c)).map((c) => /OverlayInput(\d)Out/.exec(c)![1])).toEqual(['4', '7']);
+  });
   it('tells when a tracking title is on air, so it is kept current with the switch OFF', async () => {
     const s = stage();
     const mk = (ov: string) => `<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_countdown.gtzip"><text index="0" name="COUNTDOWN.Text"></text></input></inputs><overlays><overlay number="7">${ov}</overlay></overlays></vmix>`;

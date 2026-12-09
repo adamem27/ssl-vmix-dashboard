@@ -13,14 +13,14 @@ export const TRACKING_GRAPHICS = [
   { id: 'trk_leader', label: 'Tracking: distance to leader', input: 'ssl_trk_leader' },
   { id: 'trk_names', label: 'Tracking: names → distance', input: 'ssl_trk_leader_names' },
   { id: 'trk_points', label: 'Tracking: distance + projected points', input: 'ssl_trk_leader_points' },
-  { id: 'trk_projected', label: 'Tracking: projected results', input: 'ssl_trk_projected' },
+  { id: 'trk_projected', label: 'Tracking: group projected', input: 'ssl_trk_projected' },
   { id: 'trk_progress', label: 'Tracking: race progress', input: 'ssl_trk_progress' },
   { id: 'trk_h2h', label: 'Tracking: head to head', input: 'ssl_trk_h2h' },
   { id: 'trk_stats', label: 'Tracking: race stats', input: 'ssl_trk_stats' },
   { id: 'trk_chart', label: 'Tracking: position chart', input: 'ssl_trk_chart' },
   { id: 'trk_finish', label: 'Tracking: result + points', input: 'ssl_trk_finish' },
   { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
-  { id: 'trk_results', label: 'Tracking: race results', input: 'ssl_trk_results' },
+  { id: 'trk_results', label: 'Tracking: detailed results', input: 'ssl_trk_results' },
 ] as const;
 export type TrackingGraphicId = (typeof TRACKING_GRAPHICS)[number]['id'];
 
