@@ -154,6 +154,19 @@ describe('TRACKING GFX engine', () => {
     expect(calls.some((c) => c.includes('OverlayInput7In&Input=k1'))).toBe(true);
     expect(await show.pushTracking('trk_marks', new Map([['MARK.Text', 'X']]))).toBe(0);
   });
+  it('writes each projected results title in vMix with its own race (race 2, 3, 4), whichever is on air', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const gt = (n: number, title: string) => `<input key="p${n}" number="${n}" type="GT" title="${title}"><text index="0" name="RH 1.Text"></text><text index="1" name="PCOLS.Text"></text></input>`;
+    const xml = `<vmix><inputs>${gt(11, 'ssl_trk_projected_2.gtzip')}${gt(12, 'ssl_trk_projected_3.gtzip')}${gt(13, 'ssl_trk_projected_4.gtzip')}</inputs><overlays><overlay number="7"></overlay></overlays></vmix>`;
+    const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    const f = new Map([['PCOLS.Text', '3'], ['RH 1.Text', 'R1'], ['~V2 PCOLS.Text', '2'], ['~V2 RH 1.Text', 'R1'], ['~V3 PCOLS.Text', '3'], ['~V3 RH 1.Text', 'R1'], ['~V4 PCOLS.Text', '4'], ['~V4 RH 1.Text', 'R1']]);
+    await show.pushTracking('trk_projected', f);
+    const set = (key: string) => calls.filter((c) => c.includes(`Input=${key}&`) && c.includes('SelectedName=PCOLS.Text')).map((c) => /Value=(\d)/.exec(c)?.[1]);
+    expect([set('p11'), set('p12'), set('p13')]).toEqual([['2'], ['3'], ['4']]);
+    expect(calls.some((c) => c.includes('~V'))).toBe(false);
+  });
   it('tells when a tracking title is on air, so it is kept current with the switch OFF', async () => {
     const s = stage();
     const mk = (ov: string) => `<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_countdown.gtzip"><text index="0" name="COUNTDOWN.Text"></text></input></inputs><overlays><overlay number="7">${ov}</overlay></overlays></vmix>`;
