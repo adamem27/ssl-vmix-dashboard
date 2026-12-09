@@ -125,12 +125,15 @@ function elementOf(kind: RowBarKind, list: Job[]): string {
  * lines): from x 97 to 385, the corners' circles 24.2 px round from y 309.0; one pixel deeper, as the title's last row is
  * (41 px).
  */
+/** the small boards' panel colour (#131313, 80 % opaque on the titles): what a solid row picture is drawn on */
+export const PANEL = [19, 19, 19] as const;
+
 export const LAST_ROW = { h: 41, r: 24.2, cy: 309.0 - 277 } as const;
 const lastKinds = new Set<RowBarKind>(['small', 'proj1', 'proj2', 'proj3', 'proj4']);
 
 /** A row picture: the element `spec` drawn at the row's size in `g` (the chart's gap cut out; the last row of a small
  * board with the panel's rounded corners). */
-export function drawRowGradient(kind: RowBarKind, g: Gradient, spec: ElementSpec = PLAIN, stroke: Gradient | null = null, last = false): Buffer {
+export function drawRowGradient(kind: RowBarKind, g: Gradient, spec: ElementSpec = PLAIN, stroke: Gradient | null = null, last = false, solid = false): Buffer {
   const bar = ROW_BARS[kind];
   const W = Math.round(bar.w), H = last ? LAST_ROW.h : bar.h;
   const r = renderElement({ ...spec, width: W, height: H }, g, 1, spec.strokeGradient && spec.strokeWidth > 0 ? stroke : null);
@@ -149,7 +152,11 @@ export function drawRowGradient(kind: RowBarKind, g: Gradient, spec: ElementSpec
   return encodePng(W, H, (x, y) => {
     const o = (y * W + x) * 4;
     if (hole && x >= hole[0] && x < hole[1]) return [0, 0, 0, 0];
-    return [r.data[o], r.data[o + 1], r.data[o + 2], Math.round(r.data[o + 3] * corner(x, y))];
+    const m = corner(x, y);
+    if (!solid) return [r.data[o], r.data[o + 1], r.data[o + 2], Math.round(r.data[o + 3] * m)];
+    // solid: the bar over the panel's colour, nothing of what is under it shows through
+    const a = r.data[o + 3] / 255;
+    return [0, 1, 2].map((i) => Math.round(r.data[o + i] * a + PANEL[i] * (1 - a))).concat(Math.round(255 * m)) as [number, number, number, number];
   });
 }
 
@@ -176,8 +183,9 @@ const vmixPath = (ctx: AssetCtx, rel: string) => {
 };
 
 /** The row picture of a team for a board ('' when the team has no colours: the dark row shows). `last`: row 4 of a
- * small board, its bottom corners rounded like the panel's (drawn by the dashboard from the same element). */
-export function rowGradientPath(ctx: AssetCtx, kind: RowBarKind, code: string, last = false): string {
+ * small board, its bottom corners rounded like the panel's (drawn by the dashboard from the same element). `solid`: on
+ * the panel's colour, not see-through (the bar that wipes in over another on a change of places). */
+export function rowGradientPath(ctx: AssetCtx, kind: RowBarKind, code: string, last = false, solid = false): string {
   if (!code) return '';
   const bar = ROW_BARS[kind];
   const lastRow = last && lastKinds.has(kind);
@@ -185,7 +193,7 @@ export function rowGradientPath(ctx: AssetCtx, kind: RowBarKind, code: string, l
   const el = elementOf(kind, jobs);
   const job = jobs.find((j) => j.code.toUpperCase() === code.toUpperCase() && j.rel === outputRel(j.code, el));
   // the generator's own file when it is the row's size and up to date
-  if (job && !bar.hole && !lastRow && job.spec.width === Math.round(bar.w) && job.spec.height === bar.h && written.get(job.rel) === job.hash
+  if (job && !bar.hole && !lastRow && !solid && job.spec.width === Math.round(bar.w) && job.spec.height === bar.h && written.get(job.rel) === job.hash
     && fs.existsSync(path.join(ctx.assetsDir, ...job.rel.split('/')))) return vmixPath(ctx, job.rel);
   // else the element drawn at the row's size (the team's gradient from its colours when the generator has none)
   let spec: ElementSpec = PLAIN, g: Gradient | null = job?.gradient ?? null;
@@ -200,12 +208,12 @@ export function rowGradientPath(ctx: AssetCtx, kind: RowBarKind, code: string, l
   if (!g) return '';
   let stroke: Gradient | null = null;
   try { stroke = spec.strokeGradient && spec.strokeWidth > 0 ? getStrokeGradient(ctx.db) : null; } catch { /* no generator tables */ }
-  const key = crypto.createHash('sha1').update(JSON.stringify([kind, bar, spec, g, stroke, lastRow ? LAST_ROW : null, 4])).digest('hex').slice(0, 10);
-  const rel = `Tracking/rows/${code.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${kind}${lastRow ? '_last' : ''}_${key}.png`;
+  const key = crypto.createHash('sha1').update(JSON.stringify([kind, bar, spec, g, stroke, lastRow ? LAST_ROW : null, solid ? PANEL : null, 4])).digest('hex').slice(0, 10);
+  const rel = `Tracking/rows/${code.toUpperCase().replace(/[^A-Z0-9]/g, '')}_${kind}${lastRow ? '_last' : ''}${solid ? '_solid' : ''}_${key}.png`;
   const abs = path.join(ctx.assetsDir, rel);
   if (!fs.existsSync(abs)) {
     fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, drawRowGradient(kind, g, spec, stroke, lastRow));
+    fs.writeFileSync(abs, drawRowGradient(kind, g, spec, stroke, lastRow, solid));
   }
   return vmixPath(ctx, rel);
 }

@@ -237,7 +237,7 @@ describe('TRACKING GFX engine', () => {
     const fetcher = async (url: string) => { calls.push(decodeURIComponent(url)); return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml) }; };
     const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
     show.swapLoadMs = 5; show.swapDoneMs = 40; show.swapSettleMs = 5;
-    const now = new Map([['CODE 1.Text', 'BRN'], ['FLAG 1.Source', 'BRN.png'], ['ROWBG 1.Source', 'bar_BRN.png'], ['CODE 2.Text', 'KAZ'], ['FLAG 2.Source', 'KAZ.png'], ['ROWBG 2.Source', 'bar_KAZ.png'], ['CODE 3.Text', 'IND'], ['FLAG 3.Source', 'IND.png'], ['ROWBG 3.Source', 'bar_IND.png']]);
+    const now = new Map([['CODE 1.Text', 'BRN'], ['FLAG 1.Source', 'BRN.png'], ['ROWBG 1.Source', 'bar_BRN.png'], ['CODE 2.Text', 'KAZ'], ['FLAG 2.Source', 'KAZ.png'], ['ROWBG 2.Source', 'bar_KAZ.png'], ['~ROWBG 2.Solid', 'solid_KAZ.png'], ['CODE 3.Text', 'IND'], ['FLAG 3.Source', 'IND.png'], ['ROWBG 3.Source', 'bar_IND.png']]);
     show.trackingFields = () => now;
     // KAZ (3rd) passes IND: rows 2 and 3 change, KAZ came up into 2
     expect(await show.trackingSwap([2, 3], now, 'trk_leader', [2])).toBe(true);
@@ -250,21 +250,28 @@ describe('TRACKING GFX engine', () => {
     expect(at('SelectedName=XCODE 3.Text&Value=KAZ')).toBeLessThan(page);
     expect(page).toBeLessThan(at('SelectedName=UCODE 2.Text&Value=KAZ'));  // KAZ came from below: UP
     expect(page).toBeLessThan(at('SelectedName=DCODE 3.Text&Value=IND'));  // IND from above: DOWN
-    expect(at('SelectedName=CODE 2.Text&Value=')).toBeGreaterThan(page);   // the row under OLD blanked
-    // after the page: the rows themselves, then the copies blanked
+    // the row's text goes the moment its OLD copy has it (never two of the same text over each other)
+    const textGone = at('SelectedName=CODE 2.Text&Value=');
+    expect(textGone).toBeGreaterThan(at('SelectedName=XCODE 2.Text&Value=IND'));
+    expect(textGone).toBeLessThan(page);
+    expect(at('SelectedName=FLAG 2.Source&Value=')).toBeGreaterThan(page);   // its flag once OLD's has loaded
+    // after the page: the rows themselves, the copies' texts at once, their pictures a moment later
     const rowBack = at('SelectedName=CODE 2.Text&Value=KAZ');
     expect(rowBack).toBeGreaterThan(at('SelectedName=UCODE 2.Text&Value=KAZ'));
-    expect(at('SelectedName=UCODE 2.Text&Value=')).toBeGreaterThan(rowBack);
+    const copyTextGone = at('SelectedName=UCODE 2.Text&Value=');
+    expect(copyTextGone).toBeGreaterThan(rowBack);
+    expect(copyTextGone).toBeLessThan(at('SelectedName=UFLAG 2.Source&Value='));
     expect(calls.some((c) => /SelectedName=[XUD]?CODE 1\.Text/.test(c))).toBe(false);   // row 1 never moved
     expect(calls.some((c) => c.includes('SelectedName=DCODE 2.Text&Value=K'))).toBe(false);
-    // the bars never flicker or brighten: the row's bar is never copied, blanked or doubled by a copy; it changes in
-    // place to the new boat's as the new boat wipes in
-    expect(calls.some((c) => /SelectedName=[XUD]ROWBG \d\.Source&Value=./.test(c))).toBe(false);
+    // the bars never flicker or brighten: the row's bar is never copied or blanked; the new one wipes in over it drawn
+    // solid (the old one does not shine through), and the row takes it under the copies before they go
+    expect(calls.some((c) => /SelectedName=XROWBG \d\.Source&Value=./.test(c))).toBe(false);
     expect(calls.some((c) => /SelectedName=ROWBG \d\.Source&Value=$/.test(c))).toBe(false);
-    const barNow = at('SelectedName=ROWBG 2.Source&Value=bar_KAZ.png');
-    expect(barNow).toBeGreaterThan(page);
-    expect(barNow).toBeLessThan(rowBack);
-    expect(at('SelectedName=ROWBG 3.Source&Value=bar_IND.png')).toBeGreaterThan(page);
+    expect(page).toBeLessThan(at('SelectedName=UROWBG 2.Source&Value=solid_KAZ.png'));
+    expect(at('SelectedName=DROWBG 3.Source&Value=bar_IND.png')).toBeGreaterThan(page);   // no solid one known: the row's
+    const barBack = at('SelectedName=ROWBG 2.Source&Value=bar_KAZ.png');
+    expect(barBack).toBeGreaterThan(page);
+    expect(barBack).toBeLessThan(at('SelectedName=UROWBG 2.Source&Value='));
   });
   it('a title with the old one-page swaps (SWAP only) gets the rows written straight, no storyboard', async () => {
     const s = stage();

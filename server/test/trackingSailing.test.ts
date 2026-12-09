@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, estimateWind, legAxes, recentCog, reorderByCourse, sailingDistance, windLegs } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
+import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, groupRaceNow, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
 import { parseRanks } from '../src/services/tracking/parse.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
@@ -268,7 +268,8 @@ describe('the texts on the graphics', () => {
   const snap: any = { splits: [], race: null, live: null, ranks: [], actors: [], course: null, phase: 'racing', now: 0, races: [], history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0 } };
   it('writes the header set in the tab into every title, and the place after it on the large boards', () => {
     for (const id of ['trk_leader', 'trk_countdown', 'trk_marks', 'trk_finish', 'trk_results', 'trk_chart']) {
-      expect(fieldsFor(id, snap, ctx({ header: 'QUARTERFINALS', headerBig: '' }))!.get('EVENT.Text')).toBe('QUARTERFINALS');
+      const g = fieldsFor(id, snap, ctx({ header: 'QUARTERFINALS', headerBig: '' }))!;
+      expect((g.get('EVENT.Text') || g.get('EVENTH.Text'))!.trim()).toBe('QUARTERFINALS');
     }
     const f = fieldsFor('trk_finish', snap, ctx({ header: 'QUARTERFINALS', headerBig: '' }))!;
     const place = (f.get('LOCATION.Text') || f.get('LOCATIONH.Text'))!;
@@ -282,12 +283,31 @@ describe('the texts on the graphics', () => {
   it('keeps the defaults, takes a separate header for the large boards, and blanks a label cleared on purpose', () => {
     expect(fieldsFor('trk_leader', snap, ctx())!.get('EVENT.Text')).toBe('SSL GOLD CUP RIO 2026');
     const f = fieldsFor('trk_chart', snap, ctx({ header: 'QUARTERFINALS', headerBig: 'SSL GOLD CUP 2026', location: '' }))!;
-    expect(f.get('EVENT.Text')).toBe('QUARTERFINALS');
+    expect((f.get('EVENT.Text') || f.get('EVENTH.Text'))!.trim()).toBe('QUARTERFINALS');
     expect(f.get('LEVENT.Text')).toBe('SSL GOLD CUP 2026');
     expect(f.get('LOCATION.Text')).toBe('');
     expect(fieldsFor('trk_clock', snap, ctx({ raceTime: 'CZAS' }))!.get('STATUS.Text')).toMatch(/CZAS|START IN/);
     expect(fieldsFor('trk_finish', snap, ctx())!.get('LPTS.Text')).toBe('Points');
     expect(fieldsFor('trk_projected', snap, ctx())!.get('LPTS.Text')).toBe('Pts');
+  });
+  it('centres the large boards\' title line (bold text, a space, regular text) on the panel, whatever the texts', () => {
+    // spaces before each text, a half one for its twin field (…H)
+    const pad = (f: Map<string, string>, n: string) => { const v = f.get(`${n}.Text`) || f.get(`${n}H.Text`) || ''; return v.length - v.trimStart().length + (f.get(`${n}.Text`) ? 0 : 0.5); };
+    const at = (group: string, race: string) => fieldsFor('trk_results', { ...snap, race: { id: 'r', name: race, startTime: '' } }, { ...ctx(), groupLabel: group } as any)!;
+    const a = at('Group A', 'Race 2'), b = at('Group A', 'Race 12');
+    expect((a.get('GROUP.Text') || a.get('GROUPH.Text'))!.trim()).toBe('GROUP A');
+    expect((a.get('RACETITLE.Text') || a.get('RACETITLEH.Text'))!.trim()).toBe('Race 2');
+    // a longer race title moves the whole line left by half its extra width (the "1" is 13 px: 0.7 space either way)
+    expect(pad(a, 'GROUP') - pad(b, 'GROUP')).toBeGreaterThanOrEqual(0.5);
+    expect(pad(a, 'GROUP') - pad(b, 'GROUP')).toBeLessThanOrEqual(1);
+    // the race title one space after "GROUP A" (bold, 45 px: 50.4 spaces wide with the gap) on every board
+    expect(pad(a, 'RACETITLE') - pad(a, 'GROUP')).toBeCloseTo(pad(b, 'RACETITLE') - pad(b, 'GROUP'), 0);
+    // the line on the panel's middle: 960 px, from the field's left edge 322.25 px (spaces of 9.4 px)
+    const q = 0.209 * 45, left = 322.25 + pad(a, 'GROUP') * q, right = 322.25 + pad(a, 'RACETITLE') * q + (0.621 + 0.525 + 0.506 + 0.547 + 0.209 + 0.495) * 45;
+    expect(Math.abs((left + right) / 2 - 960)).toBeLessThan(5);
+    // the chart: the event, then the group
+    const c = fieldsFor('trk_chart', snap, { ...ctx(), groupLabel: 'Group B' } as any)!;
+    expect(pad(c, 'GROUP')).toBeGreaterThan(pad(c, 'EVENT') + 30);
   });
   it('fills the sponsor bar of the large boards only, as wide as each board (results and stats the widest)', () => {
     const c = { ...ctx(), sponsorBar: (k: string) => `bar_${k}.png` };
@@ -388,6 +408,36 @@ describe('team gradients on the small boards', () => {
     expect(fieldsFor('trk_marks', snap, { ...ctx, barsOn: (id: string) => id !== 'trk_points' })!.get('ROWBG 1.Source')).toBe('small:FRA');
     const m = marksFields(snap, ctx);
     expect([m.get('ROWBG 1.Source'), m.get('ROWBG 2.Source'), m.get('ROWBG 4.Source')]).toEqual(['small:FRA', 'small:ITA', '']);
+    // the leaderboards' bars drawn solid as well (for the copy that wipes in on a change of places), never sent
+    const solidCtx = { ...ctx, rowBg: (kind: string, code: string, last?: boolean, solid?: boolean) => `${kind}:${code}${solid ? ':solid' : ''}` };
+    expect(fieldsFor('trk_leader', snap, solidCtx)!.get('~ROWBG 1.Solid')).toBe('small:FRA:solid');
+  });
+});
+
+describe('projected results follow the races the group has sailed', () => {
+  const t0 = Date.parse('2026-12-07T18:00:00Z');
+  const ranks = parseRanks(JSON.stringify([
+    { id: '1', name: 'FRANCE', nationality: 'FRA', start_number: '1', rank: 1, distance: 3000, gap_last_data: '0', finish_time: '' },
+    { id: '2', name: 'ITALY', nationality: 'ITA', start_number: '2', rank: 2, distance: 2900, gap_last_data: '0', finish_time: '' },
+  ]));
+  // GeoRacing counts the event's races: its name says nothing about this group's
+  const snap: any = { splits: [], race: { id: 'r', name: 'Race 7', startTime: new Date(t0).toISOString() }, live: null, ranks, actors: [], course: null, phase: 'racing', now: t0 + 500_000, races: [],
+    history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: t0 } };
+  const teams = new Map([['FRA', { teamId: 'tf', code: 'FRA', name: 'FRANCE', flag: '', ranking: '' }], ['ITA', { teamId: 'ti', code: 'ITA', name: 'ITALY', flag: '', ranking: '' }]]);
+  const pad = (r: string[]) => [...r, ...Array(6 - r.length).fill('')];   // the results' columns run on empty
+  const fields = (fra: string[], ita: string[]) => fieldsFor('trk_points', snap, { teams, pointsByPlace: [4, 3], groupLabel: '',
+    standing: [{ teamId: 'ti', points: ita.reduce((a, v) => a + Number(v), 0), races: pad(ita) }, { teamId: 'tf', points: fra.reduce((a, v) => a + Number(v), 0), races: pad(fra) }] } as any)!;
+  it('one race sailed: the 2-race board, race 2 on the pill with the points of the boats\' places now', () => {
+    const f = fields(['3'], ['4']);
+    expect([groupRaceNow([{ races: pad(['3']) }]), f.get('PCOLS.Text'), f.get('RH 1.Text'), f.get('RH 2.Text')]).toEqual([2, '2', 'R1', 'R2']);
+    const row = (code: string) => [1, 2].find((k) => f.get(`PCODE ${k}.Text`) === code)!;
+    expect([f.get(`R1 ${row('FRA')}.Text`), f.get(`R2 ${row('FRA')}.Text`), f.get(`R2 ${row('ITA')}.Text`)]).toEqual(['3', '4', '3']);
+  });
+  it('three races sailed: the 4-race board, race 4 on the pill', () => {
+    const f = fields(['3', '4', '3'], ['4', '3', '4']);
+    expect([f.get('PCOLS.Text'), f.get('RH 1.Text'), f.get('RH 4.Text')]).toEqual(['4', 'R1', 'R4']);
+    const row = [1, 2].find((k) => f.get(`PCODE ${k}.Text`) === 'FRA')!;
+    expect([f.get(`R3 ${row}.Text`), f.get(`R4 ${row}.Text`)]).toEqual(['3', '4']);
   });
 });
 
