@@ -1,8 +1,14 @@
 {
-  "version": "1.0.353",
-  "commit": "53a8244",
-  "date": "2026-12-09T20:19:39Z",
+  "version": "1.0.354",
+  "commit": "18433a7",
+  "date": "2026-12-09T20:22:36Z",
   "changes": [
+    {
+      "version": "1.0.354",
+      "commit": "18433a7",
+      "date": "2026-12-09T20:22:36Z",
+      "text": "Show control TRACKING: TOP LEFT OFF key, + POINTS / GROUP PROJECTED / DETAILED RESULTS names (#67)"
+    },
     {
       "version": "1.0.353",
       "commit": "53a8244",
@@ -476,12 +482,6 @@
       "commit": "a340f0d",
       "date": "2026-11-26T13:08:03Z",
       "text": "Show control: saving one setting no longer puts every other one back to its default (zod 4 partial defaults), which switched the Mix loop off; TEAM PARTNER for a team with one sponsor on the line-ups"
-    },
-    {
-      "version": "1.0.274",
-      "commit": "4382d58",
-      "date": "2026-11-26T12:30:39Z",
-      "text": "Mix loop controls as the break scene's (MIX LOOP on/off, MIX NEXT, its own day schedule and groups); CB VELA key on BEFORE (the CBVela film from its start on channel 7)"
     }
   ]
 }
