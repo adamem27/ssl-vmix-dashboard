@@ -22,7 +22,7 @@ import { mapActors, pickFleet } from './mapping.js';
 import { sponsorBarPath } from './sponsors.js';
 import { rowGradientPath } from './rowGradients.js';
 import { autoMark, board, fieldsFor, GROW_ROWS, markChoices, groupRaceNow, projectedRace, projectedCols, rawBoard, windFromBoats, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
-import { BoardSmoother } from './calc.js';
+import { BOAT_STATUS, BoardSmoother } from './calc.js';
 import { headingDelta } from './geo.js';
 import { countdownGoPath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
 export const trackingConfigSchema = z.object({
@@ -73,6 +73,8 @@ export const trackingConfigSchema = z.object({
     texts: z.record(z.string(), z.string().max(80)).default({}),
     /** split and finish times put right by hand (corrections.ts): race id → mark ("finish" or split mark id) → boat → ms */
     corrections: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.number()))).default({}),
+    /** boats out of a race, set by hand (calc.ts BOAT_STATUS): race id → actor id → DNF, RET, OCS… */
+    status: z.record(z.string(), z.record(z.string(), z.string().max(4))).default({}),
     /** the long sponsor bar of the large boards: uploaded logos (sponsors.ts file names), left to right */
     sponsors: z.array(z.string().regex(/^[a-z0-9_-]+\.png$/i)).max(12).default([]),
 });
@@ -373,6 +375,35 @@ export class TrackingEngine {
         this.smoother.reset();
         return this.correctionsView();
     }
+    /** The boats of the race now and which of them are out of it (DNF, RET, OCS…): the tab's card. */
+    statusView() {
+        const s = this.feed.snapshot();
+        const raceId = s.race?.id ?? '';
+        const ctx = this.fieldContext(s);
+        const set = (raceId && this.config.status[raceId]) || {};
+        return {
+            raceId, raceName: s.race?.name ?? '', codes: BOAT_STATUS,
+            boats: s.actors.map((a) => ({ actorId: a.id, name: a.name, code: ctx.teams.get(a.id)?.code || a.nationality, status: set[a.id] ?? '' })),
+        };
+    }
+    /** A boat put out of the race now, or back in (''): the boards show it at the next tick. */
+    setStatus(actorId, code) {
+        const s = this.feed.snapshot();
+        const raceId = s.race?.id;
+        if (!raceId)
+            throw new Error('No race picked.');
+        if (!s.actors.some((a) => a.id === actorId))
+            throw new Error('No such boat in this race.');
+        if (code && !BOAT_STATUS.some((x) => x.code === code))
+            throw new Error(`Status: one of ${BOAT_STATUS.map((x) => x.code).join(', ')}, or none.`);
+        const all = this.config.status;
+        const { [actorId]: _, ...others } = all[raceId] ?? {};
+        const next = code ? { ...others, [actorId]: code } : others;
+        const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== raceId));
+        setTrackingConfig(this.ctx.db, { status: Object.keys(next).length ? { ...rest, [raceId]: next } : rest });
+        this.smoother.reset();
+        return this.statusView();
+    }
     /** The fields of a tracking title now (Show control sets them right before the title comes in). */
     fields(id) {
         const s = this.feed.snapshot();
@@ -430,7 +461,7 @@ export class TrackingEngine {
             }
             catch { /* no results yet */ }
         }
-        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined };
+        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: (s.race?.id && c.status[s.race.id]) || undefined };
         this.memo = { key, v };
         return v;
     }

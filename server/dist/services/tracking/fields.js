@@ -3,7 +3,7 @@
  * matches them loosely (case, spaces, GT's 15-character cut), so "POS 1.Text" also fills "pos1.Text".
  * Rows are numbered from 1 in race order; rows beyond the boats in the race are sent empty.
  */
-import { alongCourse, courseDistance, estimateWind, legAxes, legBearing, recentCog, sailingDistance, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats } from './calc.js';
+import { alongCourse, courseDistance, estimateWind, legAxes, legBearing, recentCog, sailingDistance, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats, withStatus } from './calc.js';
 import { midpoint } from './geo.js';
 export const TRACKING_GRAPHICS = [
     { id: 'trk_countdown', label: 'Tracking: start counter', input: 'ssl_trk_countdown' },
@@ -153,7 +153,7 @@ export function rosterRows(ctx) {
     }));
 }
 /** The finished boats, or the group's teams while there are no boats at all (the board is never empty). */
-const finishedOrRoster = (rows) => (rows.length && rows.every((r) => r.roster) ? rows : rows.filter((r) => r.finished));
+const finishedOrRoster = (rows) => (rows.length && rows.every((r) => r.roster) ? rows : rows.filter((r) => r.finished || r.status));
 function rowBg(f, ctx, kind, k, code, prefix = '', suffix = '') {
     // row 4 of a small board: its bar's bottom corners rounded like the panel's (rowGradients LAST_ROW)
     if (!ctx.rowBg)
@@ -167,6 +167,9 @@ function rowBg(f, ctx, kind, k, code, prefix = '', suffix = '') {
 /** The board right now: GeoRacing's rows, then, once racing and with the course known, ordered and spaced by
  * distance along the course (alongCourse: progress on the leg's axis, not straight-line distance). */
 export function rawBoard(s, ctx) {
+    return withStatus(courseBoard(s, ctx), ctx.status);
+}
+function courseBoard(s, ctx) {
     const rows = leaderboard({ ranks: s.ranks, live: s.live, actors: s.actors, startTime: s.race?.startTime, staleAfterS: ctx.staleAfterS, now: s.now });
     if (s.phase !== 'racing' && s.phase !== 'finished')
         return rows;
@@ -452,6 +455,8 @@ export function leaderFields(s, ctx, withPoints = false, variants = false) {
         let gap;
         if (r.roster)
             gap = '';
+        else if (r.status)
+            gap = r.status; // out of the race (DNF, RET, OCS…), set by hand
         else if (r.finished)
             gap = i === 0 || r.gapToWinnerS == null ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : 'FINISHED') : fmtGapTime(r.gapToWinnerS);
         else if (!started)
@@ -462,16 +467,23 @@ export function leaderFields(s, ctx, withPoints = false, variants = false) {
             gap = i === 0 ? 'LEADER' : fmtGapMeters(r.gapMeters);
         f.set(`GAP ${k}.Text`, gap); // titles before the split: the whole text in one field
         splitGap(f, k, gap);
-        f.set(`SPEED ${k}.Text`, r.finished || r.stale || r.roster || !started ? '' : `${r.speedKn.toFixed(1)} KN`);
+        f.set(`SPEED ${k}.Text`, r.finished || r.stale || r.roster || r.status || !started ? '' : `${r.speedKn.toFixed(1)} KN`);
     });
     blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'GAP', 'GAPN', 'GAPU', 'GAPW', 'GAPT', 'SPEED']);
     for (let k = rows.length + 1; k <= 4; k++)
         rowBg(f, ctx, 'small', k, '');
     if (withPoints) {
         // the race's order counts only once boats are racing (the group's own order and the pre-start order are no result)
-        const order = started ? rows.filter((r) => !r.roster).map((r) => teamOf(ctx, r).teamId).filter(Boolean) : [];
+        // a boat out of the race (DNF, RET…) takes no place: no points, the boats behind it move up
+        const order = started ? rows.filter((r) => !r.roster && !r.status).map((r) => teamOf(ctx, r).teamId).filter(Boolean) : [];
         // every team of the group, those with no results yet at 0
         const base = [...ctx.standing, ...(ctx.roster ?? []).filter((t) => !ctx.standing.some((x) => x.teamId === t.teamId)).map((t) => ({ teamId: t.teamId, points: 0 }))];
+        // a boat out of the race takes no place in the order, yet stays on the board (with its points so far)
+        for (const r of rows) {
+            const id = r.status ? teamOf(ctx, r).teamId : '';
+            if (id && !base.some((x) => x.teamId === id))
+                base.push({ teamId: id, points: 0 });
+        }
         const proj = projectedStanding(standingBefore(base, projectedRace(ctx)), order, ctx.pointsByPlace);
         const info = new Map([...(ctx.roster ?? []), ...ctx.teams.values()].map((t) => [t.teamId, t]));
         // the side column of the distance board: each boat's projected group points, on its own row
@@ -599,8 +611,8 @@ export function resultsFields(s, ctx) {
         setRank(f, `RANK ${k}`, t.ranking, afterName(t.name, 420), 25);
         f.set(`FLAG ${k}.Source`, t.flag);
         rowBg(f, ctx, 'results', k, t.code);
-        f.set(`TIME ${k}.Text`, r.raceTimeS != null ? fmtClock(r.raceTimeS) : '');
-        f.set(`GAP ${k}.Text`, i === 0 || r.gapToWinnerS == null ? '' : fmtGapTime(r.gapToWinnerS));
+        f.set(`TIME ${k}.Text`, r.status ? r.status : r.raceTimeS != null ? fmtClock(r.raceTimeS) : '');
+        f.set(`GAP ${k}.Text`, r.status || i === 0 || r.gapToWinnerS == null ? '' : fmtGapTime(r.gapToWinnerS));
         for (let j = 1; j <= MARK_COLS; j++) {
             const sp = cols[j - 1]?.splits.find((x) => x.startNumber === r.startNumber);
             const at = sp ? Date.parse(sp.time) : NaN;
@@ -814,8 +826,8 @@ export function finishFields(s, ctx) {
         setRank(f, `RANK ${k}`, t.ranking, afterName(t.name, 400), 25);
         f.set(`FLAG ${k}.Source`, t.flag);
         rowBg(f, ctx, 'finish', k, t.code);
-        f.set(`TIME ${k}.Text`, r.roster ? '' : i === 0 ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : '') : r.gapToWinnerS != null ? fmtGapTime(r.gapToWinnerS) : '');
-        const pts = ctx.pointsByPlace[r.position - 1];
+        f.set(`TIME ${k}.Text`, r.roster ? '' : r.status ? r.status : i === 0 ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : '') : r.gapToWinnerS != null ? fmtGapTime(r.gapToWinnerS) : '');
+        const pts = r.status ? 0 : ctx.pointsByPlace[r.position - 1];
         f.set(`PTS ${k}.Text`, pts != null && !r.roster ? String(pts) : '');
     });
     blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME', 'PTS']);

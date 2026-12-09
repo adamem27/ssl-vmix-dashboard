@@ -74,6 +74,20 @@ export function registerTrackingRoutes(app, ctx, engine) {
             return reply.code(404).send();
         return reply.type('image/png').header('Cache-Control', 'no-store').send(fs.createReadStream(abs));
     });
+    // boats out of the race (DNF, RET, OCS…): the race's boats and their status, and one change
+    app.get('/api/tracking/status', async () => engine.statusView());
+    app.post('/api/tracking/status', async (req) => {
+        const b = req.body ?? {};
+        const boat = String(b.boat ?? ''), status = String(b.status ?? '');
+        if (!boat)
+            throw badRequest('boat is required.');
+        try {
+            return engine.setStatus(boat, status);
+        }
+        catch (e) {
+            throw badRequest(String(e?.message ?? e));
+        }
+    });
     // split and finish times put right by hand (corrections.ts): what the card shows, and one click on it
     app.get('/api/tracking/corrections', async () => engine.correctionsView());
     app.post('/api/tracking/corrections', async (req) => {

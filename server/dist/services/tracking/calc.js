@@ -21,6 +21,29 @@ export function fmtGapMeters(m) {
     return `+${Math.round(m)} m`;
 }
 /**
+ * What can take a boat out of a race (Racing Rules of Sailing, Appendix A scoring abbreviations): on the boards the
+ * code instead of the boat's gap, the boat last, no race points (Adam, 9 Dec).
+ */
+export const BOAT_STATUS = [
+    { code: 'DNF', label: 'Did not finish' },
+    { code: 'RET', label: 'Retired' },
+    { code: 'DNS', label: 'Did not start' },
+    { code: 'DNC', label: 'Did not come to the start' },
+    { code: 'OCS', label: 'On course side at the start (did not return)' },
+    { code: 'UFD', label: 'U flag disqualification (start)' },
+    { code: 'BFD', label: 'Black flag disqualification (start)' },
+    { code: 'NSC', label: 'Did not sail the course' },
+    { code: 'DSQ', label: 'Disqualified' },
+    { code: 'DNE', label: 'Disqualification not excludable' },
+];
+/** The boats out of the race (actor id → code) last, in the order they were in, the places counted again. */
+export function withStatus(rows, status) {
+    if (!status || !rows.some((r) => status[r.actorId]))
+        return rows;
+    const out = rows.map((r) => (status[r.actorId] ? { ...r, status: status[r.actorId] } : r));
+    return [...out.filter((r) => !r.status), ...out.filter((r) => r.status)].map((r, i) => ({ ...r, position: i + 1 }));
+}
+/**
  * One row per boat, in race order: finished boats by finish time, then the others by GeoRacing rank
  * (falling back to distance sailed along the course). Gap = metres behind the leader along the course.
  */
