@@ -389,7 +389,11 @@ export class BoardSmoother {
 
 // ---------- projected points ----------
 
-export interface StandingIn { teamId: string; points: number }
+export interface StandingIn {
+  teamId: string; points: number;
+  /** its score in each race before this one, in race order (ties: RRS A8) */
+  scores?: number[];
+}
 export interface ProjectedRow { teamId: string; points: number; racePoints: number; projected: number; position: number; previousPosition: number; move: number }
 
 /**
@@ -397,6 +401,18 @@ export interface ProjectedRow { teamId: string; points: number; racePoints: numb
  * `pointsByPlace[i]` = points for place i+1. Higher total = better (as in the Results tab); ties keep
  * the order of the current standing.
  */
+/**
+ * RRS A8 between two boats level on points (higher scores better): < 0 when `a` ranks ahead. A8.1: their race scores
+ * listed best to worst, the first point of difference decides. A8.2: still level, the score of the last race, then
+ * the one before, and so on. 0: still level.
+ */
+export function tieA8(a: number[], b: number[]): number {
+  const sa = [...a].sort((x, y) => y - x), sb = [...b].sort((x, y) => y - x);
+  for (let i = 0; i < Math.max(sa.length, sb.length); i++) { const d = (sb[i] ?? 0) - (sa[i] ?? 0); if (d) return d; }
+  for (let i = Math.max(a.length, b.length) - 1; i >= 0; i--) { const d = (b[i] ?? 0) - (a[i] ?? 0); if (d) return d; }
+  return 0;
+}
+
 export function projectedStanding(standing0: StandingIn[], liveOrder: string[], pointsByPlace: number[]): ProjectedRow[] {
   // a boat of the race with no row in the Results tab yet counts with 0 points, after the teams there
   const known = new Set(standing0.map((s) => s.teamId));
@@ -407,7 +423,12 @@ export function projectedStanding(standing0: StandingIn[], liveOrder: string[], 
     const racePoints = place >= 0 ? pointsByPlace[place] ?? 0 : 0;
     return { teamId: s.teamId, points: s.points, racePoints, projected: Math.round((s.points + racePoints) * 100) / 100, position: 0, previousPosition: (prev.get(s.teamId) ?? 0) + 1, move: 0 };
   });
-  rows.sort((a, b) => b.projected - a.projected || a.previousPosition - b.previousPosition);
+  // ties broken by RRS A8 (Adam, 9 Dec), the race now counted as the last race: A8.1 the race scores best to worst,
+  // the first difference decides; A8.2 then the scores of the last race, the one before… The higher score is better.
+  // Only teams whose earlier race scores are known (the results' columns) are compared so; else the standing's order.
+  const scores = new Map(standing.filter((s) => (s as StandingIn).scores).map((s) => [s.teamId, [...(s as StandingIn).scores!, rows.find((r) => r.teamId === s.teamId)!.racePoints]]));
+  const a8 = (a: string, b: string) => (scores.has(a) && scores.has(b) ? tieA8(scores.get(a)!, scores.get(b)!) : 0);
+  rows.sort((a, b) => b.projected - a.projected || a8(a.teamId, b.teamId) || a.previousPosition - b.previousPosition);
   // teams level on points before the race share their place: moving within that block is no move (in race 1 every
   // team has 0, so the arrows would only show the race order)
   rows.forEach((r, i) => {

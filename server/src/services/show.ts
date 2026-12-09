@@ -110,6 +110,7 @@ export const DEFAULT_GRAPHICS: Graphic[] = [
   { id: 'trk_finish', label: 'Tracking: result + points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_finish'] },
   { id: 'trk_marks', label: 'Tracking: timing at marks', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks'] },
   { id: 'trk_marks_points', label: 'Tracking: timing at mark + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks_points'] },
+  { id: 'trk_points_q', label: 'Tracking: points + qualified (SF)', kind: 'bug', overlay: 7, inputs: ['ssl_trk_points_qualified'] },
   { id: 'trk_results', label: 'Tracking: detailed results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
 ];
 /** Actions of keys taken off the decks: a key edit that set one is left out (the key keeps its built-in action). */
@@ -402,7 +403,9 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
           // the leaderboard with full names; the second key rolls them up into codes + distances (and back)
           k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug'),
           // timing at mark with each boat's projected points beside it (Adam, 9 Dec), under TIMING AT MARK
-          k('show:trk_marks_points', 'TIMING +\\nPOINTS', 'bug')),
+          k('show:trk_marks_points', 'TIMING +\\nPOINTS', 'bug'),
+          // the last day: + points with SF beside the group's top two (Adam, 9 Dec)
+          k('show:trk_points_q', 'POINTS +\\nQUALIFIED', 'bug')),
         // head to head (its own channel): on and off, or straight to a pair of places
         row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt'),
           // every graphic of the top left corner out (Adam, 9 Dec), right above TRACKING OUT
@@ -414,7 +417,7 @@ function defaultDeckPages(cfg0: ShowConfig, teams: PresetTeam[] = [], groups: Pr
 }
 
 /** the graphics of the top left corner (TOP LEFT OFF): the small tracking boards */
-const TOP_LEFT = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks', 'trk_marks_points'];
+const TOP_LEFT = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks', 'trk_marks_points', 'trk_points_q'];
 
 const TEAMS_PER_PAGE = 16;
 /** The bottom row of every page: its way around, then OUT (OV1) and ALL OUT; the ATEM downstream key (DSK) in the last place. */
@@ -1920,7 +1923,7 @@ export class Show {
       return i ? [i.number, ...copiesOf(i, snap.inputs).map((c) => c.number)] : [];
     }));
     // their titles of other names too (a projected board of another width, a leaderboard picked by its own name)
-    for (const i of snap.inputs) if (/^ssl_trk_(?:leader|names|leader_points|projected(?:_\d)?|marks|marks_points)(?:\.gtzip)?$/i.test(i.title)) mine.add(i.number);
+    for (const i of snap.inputs) if (/^ssl_trk_(?:leader|names|leader_points|projected(?:_\d)?|marks|marks_points|points_qualified)(?:\.gtzip)?$/i.test(i.title)) mine.add(i.number);
     const out = Array.from({ length: 8 }, (_, n) => n + 1).filter((n) => snap.overlays[n] && mine.has(snap.overlays[n]));
     if (!out.length) return { topLeftOut: [] };
     this.pushUndo(snap.overlays);
