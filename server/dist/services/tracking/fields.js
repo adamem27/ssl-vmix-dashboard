@@ -18,6 +18,7 @@ export const TRACKING_GRAPHICS = [
     { id: 'trk_chart', label: 'Tracking: position chart', input: 'ssl_trk_chart' },
     { id: 'trk_finish', label: 'Tracking: result + points', input: 'ssl_trk_finish' },
     { id: 'trk_marks', label: 'Tracking: timing at marks', input: 'ssl_trk_marks' },
+    { id: 'trk_marks_points', label: 'Tracking: timing at mark + projected points', input: 'ssl_trk_marks_points' },
     { id: 'trk_results', label: 'Tracking: detailed results', input: 'ssl_trk_results' },
 ];
 /**
@@ -550,7 +551,12 @@ export function autoMark(s, rows) {
     return choices[Math.min(rounded, choices.length - 1)].key;
 }
 /** Timing at a mark: the one picked in the panel, else the leader's (autoMark); its boats in the order they rounded. */
-export function marksFields(s, ctx) {
+/**
+ * Timing at mark. `withPoints` (ssl_trk_marks_points, Adam 9 Dec): beside each boat its projected group points if the
+ * race ended in the order of the mark (TOT k: its points before this race and the points of its place at the mark),
+ * on the points bar that grows with the board (its own pieces, pstrip k / pcap).
+ */
+export function marksFields(s, ctx, withPoints = false) {
     const f = new Map();
     header(f, s, ctx);
     const n = ctx.rows ?? ROWS;
@@ -580,13 +586,23 @@ export function marksFields(s, ctx) {
     for (let k = Math.min(rows.length, n) + 1; k <= 4; k++)
         rowBg(f, ctx, 'small', k, '');
     blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME']);
+    if (withPoints) {
+        // the boats out of the race (DNF, RET…) take no place at the mark either
+        const out = new Set(board(s, ctx).filter((r) => r.status).map((r) => teamOf(ctx, r).teamId));
+        const ids = rows.map((r) => teamOf(ctx, { nationality: r.nationality, name: r.name }).teamId);
+        const base = [...ctx.standing, ...(ctx.roster ?? []).filter((t) => !ctx.standing.some((x) => x.teamId === t.teamId)).map((t) => ({ teamId: t.teamId, points: 0 }))];
+        const proj = new Map(projectedStanding(standingBefore(base, projectedRace(ctx)), ids.filter((id) => id && !out.has(id)), ctx.pointsByPlace).map((p) => [p.teamId, p.projected]));
+        rows.slice(0, n).forEach((_, i) => f.set(`TOT ${i + 1}.Text`, ids[i] && proj.has(ids[i]) ? String(proj.get(ids[i])) : ''));
+        blankRows(f, rows.length + 1, n, ['TOT']);
+    }
     // the board as tall as its rows (titles with GROWS): a strip per row shown, the rounded bottom under the last one
     const shown = Math.min(GROW_ROWS, rows.length);
     const piece = (name) => (ctx.piecePath ? ctx.piecePath(name) : name);
+    const pre = withPoints ? 'p' : '';
     for (let k = 1; k <= GROW_ROWS; k++)
-        f.set(`SB ${k}.Source`, k <= shown ? piece(`strip${k}`) : '');
+        f.set(`SB ${k}.Source`, k <= shown ? piece(`${pre}strip${k}`) : '');
     for (let k = 0; k <= GROW_ROWS; k++)
-        f.set(`CAP ${k}.Source`, k === shown ? piece('cap') : '');
+        f.set(`CAP ${k}.Source`, k === shown ? piece(`${pre}cap`) : '');
     return f;
 }
 /** rows of the split times board that grows (ssl_trk_marks) */
@@ -909,6 +925,7 @@ function graphicFields(id, s, ctx) {
         case 'trk_chart': return chartFields(s, ctx);
         case 'trk_finish': return finishFields(s, ctx);
         case 'trk_marks': return marksFields(s, ctx);
+        case 'trk_marks_points': return marksFields(s, ctx, true);
         case 'trk_results': return resultsFields(s, ctx);
     }
     return null;

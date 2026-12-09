@@ -1,8 +1,14 @@
 {
-  "version": "1.0.356",
-  "commit": "0f863b3",
-  "date": "2026-12-09T21:04:43Z",
+  "version": "1.0.357",
+  "commit": "92f96bf",
+  "date": "2026-12-09T22:12:49Z",
   "changes": [
+    {
+      "version": "1.0.357",
+      "commit": "92f96bf",
+      "date": "2026-12-09T22:12:49Z",
+      "text": "Tracking: timing at mark + projected points (ssl_trk_marks_points) (#71)"
+    },
     {
       "version": "1.0.356",
       "commit": "0f863b3",
@@ -476,12 +482,6 @@
       "commit": "7c7d933",
       "date": "2026-11-26T14:01:49Z",
       "text": "Mix loop: only the boards on channel 6, started in vMix; MIX LOOP on again switches at once; Mix counted from 0 by default; loop and next buttons in Show control"
-    },
-    {
-      "version": "1.0.277",
-      "commit": "a295ca2",
-      "date": "2026-11-26T13:34:49Z",
-      "text": "Lower third sponsor tab: the logo as big as the tab allows (90 of 116 px high, up to 420 wide), a margin kept round it"
     }
   ]
 }

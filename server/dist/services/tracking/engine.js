@@ -96,7 +96,7 @@ export function setTrackingConfig(db, patch) {
 export const hasTrackingToken = (db) => !!getSetting(db, TOKEN);
 export const setTrackingToken = (db, token) => setSetting(db, TOKEN, token.trim());
 /** the graphics whose rows can be in the teams' gradients: the small boards (top left) and the large ones */
-export const SMALL_BOARDS = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks'];
+export const SMALL_BOARDS = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks', 'trk_marks_points'];
 export const LARGE_BOARDS = ['trk_finish', 'trk_results', 'trk_stats', 'trk_chart'];
 /** a graphic's rows in the teams' gradients: as set for it, else as for its kind of board */
 export const barsOn = (c, id) => c.bars[id] ?? (SMALL_BOARDS.includes(id) ? c.gradSmall : c.gradLarge);
@@ -263,21 +263,22 @@ export class TrackingEngine {
         const picked = markChoices(s).some((c) => c.key === this.config.marksMark) ? this.config.marksMark : '';
         let key = picked || autoMark(s, board(s, ctx));
         if (!picked && this.marksKey && key !== this.marksKey && markChoices(s).some((c) => c.key === this.marksKey)
-            && (await this.show.trackingOnAir?.('trk_marks').catch(() => false)) === true)
+            && ((await this.show.trackingOnAir?.('trk_marks').catch(() => false)) === true
+                || (await this.show.trackingOnAir?.('trk_marks_points').catch(() => false)) === true))
             key = this.marksKey;
         this.marksKey = key;
         return { ...ctx, marksMark: key };
     }
     /** the split times board's rows last sent, for its mark (a new mark starts again without the animation) */
-    marksShown = { mark: '', rows: 0 };
-    /** the row count the board grows to now, or 0 (no new row, another mark) */
-    marksGrow(f) {
+    marksShown = {};
+    /** the row count the board grows to now, or 0 (no new row, another mark); each split times board on its own */
+    marksGrow(f, id = 'trk_marks') {
         const mark = f.get('MARK.Text') ?? '';
         let rows = 0;
         while (rows < GROW_ROWS && f.get(`CODE ${rows + 1}.Text`))
             rows++;
-        const was = this.marksShown;
-        this.marksShown = { mark, rows };
+        const was = this.marksShown[id] ?? { mark: '', rows: 0 };
+        this.marksShown[id] = { mark, rows };
         return mark && mark === was.mark && rows > was.rows ? rows : 0;
     }
     smoother = new BoardSmoother();
@@ -339,9 +340,9 @@ export class TrackingEngine {
                     && await this.show.trackingSwap(this.shownBoard.moved, f, g.id, this.shownBoard.rose))
                     continue;
                 // a boat rounded the mark: the split times board grows a row on air
-                if (g.id === 'trk_marks') {
-                    const grow = this.marksGrow(f);
-                    if (grow && this.show.trackingGrow && await this.show.trackingGrow(grow, f))
+                if (g.id === 'trk_marks' || g.id === 'trk_marks_points') {
+                    const grow = this.marksGrow(f, g.id);
+                    if (grow && this.show.trackingGrow && await this.show.trackingGrow(grow, f, g.id))
                         continue;
                 }
                 sent += await this.show.pushTracking(g.id, f);

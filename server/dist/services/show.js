@@ -101,6 +101,7 @@ export const DEFAULT_GRAPHICS = [
     { id: 'trk_chart', label: 'Tracking: position chart', kind: 'bug', overlay: 7, inputs: ['ssl_trk_chart'] },
     { id: 'trk_finish', label: 'Tracking: result + points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_finish'] },
     { id: 'trk_marks', label: 'Tracking: timing at marks', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks'] },
+    { id: 'trk_marks_points', label: 'Tracking: timing at mark + projected points', kind: 'bug', overlay: 7, inputs: ['ssl_trk_marks_points'] },
     { id: 'trk_results', label: 'Tracking: detailed results', kind: 'bug', overlay: 7, inputs: ['ssl_trk_results'] },
 ];
 /** Actions of keys taken off the decks: a key edit that set one is left out (the key keeps its built-in action). */
@@ -365,7 +366,9 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
                 row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'), k('show:trk_points', '+ POINTS', 'bug'), k('show:trk_projected', 'GROUP\\nPROJECTED', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'), k('show:trk_results', 'DETAILED\\nRESULTS', 'board'), k('show:trk_finish', 'RESULT +\\nPOINTS', 'board')),
                 row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board'), 
                 // the leaderboard with full names; the second key rolls them up into codes + distances (and back)
-                k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug')),
+                k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug'), 
+                // timing at mark with each boat's projected points beside it (Adam, 9 Dec), under TIMING AT MARK
+                k('show:trk_marks_points', 'TIMING +\\nPOINTS', 'bug')),
                 // head to head (its own channel): on and off, or straight to a pair of places
                 row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt'), 
                 // every graphic of the top left corner out (Adam, 9 Dec), right above TRACKING OUT
@@ -376,7 +379,7 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
     ];
 }
 /** the graphics of the top left corner (TOP LEFT OFF): the small tracking boards */
-const TOP_LEFT = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks'];
+const TOP_LEFT = ['trk_leader', 'trk_names', 'trk_points', 'trk_projected', 'trk_marks', 'trk_marks_points'];
 const TEAMS_PER_PAGE = 16;
 /** The bottom row of every page: its way around, then OUT (OV1) and ALL OUT; the ATEM downstream key (DSK) in the last place. */
 // no UNDO key (the producer's ask); its place takes the ATEM downstream key in Companion where 2/7 is taken
@@ -1565,8 +1568,8 @@ export class Show {
      * new row's background and its rounded bottom down from the row above, the row follows and the wrap glints; the
      * fields (the strips, the bottom, the row) are written as it starts. false: not on air, or an older title (no GROWS).
      */
-    async trackingGrow(rows, fields) {
-        const g = this.graphic('trk_marks');
+    async trackingGrow(rows, fields, id = 'trk_marks') {
+        const g = this.graphic(id);
         const snap = await this.snapshot();
         const input = this.resolve(g, snap.inputs);
         if (!input || snap.overlays[g.overlay] !== input.number || rows < 1 || rows > 4 || !input.fields.some((f) => f.toLowerCase() === 'grows.text'))
@@ -1672,9 +1675,9 @@ export class Show {
             return { in: g.id, input: input.title, playInMs: this.titlesDelayMs };
         }
         await this.bringIn(g, input, snap);
-        if (id === 'trk_marks' && input.fields.some((f) => f.toLowerCase() === 'grows.text')) {
+        if ((id === 'trk_marks' || id === 'trk_marks_points') && input.fields.some((f) => f.toLowerCase() === 'grows.text')) {
             let rows = 0;
-            const f = this.trackingFields?.('trk_marks');
+            const f = this.trackingFields?.(id);
             while (rows < 4 && f?.get(`CODE ${rows + 1}.Text`))
                 rows++;
             const at = encodeURIComponent(input.key || input.number);
@@ -2056,7 +2059,7 @@ export class Show {
         }));
         // their titles of other names too (a projected board of another width, a leaderboard picked by its own name)
         for (const i of snap.inputs)
-            if (/^ssl_trk_(?:leader|names|leader_points|projected(?:_\d)?|marks)(?:\.gtzip)?$/i.test(i.title))
+            if (/^ssl_trk_(?:leader|names|leader_points|projected(?:_\d)?|marks|marks_points)(?:\.gtzip)?$/i.test(i.title))
                 mine.add(i.number);
         const out = Array.from({ length: 8 }, (_, n) => n + 1).filter((n) => snap.overlays[n] && mine.has(snap.overlays[n]));
         if (!out.length)
