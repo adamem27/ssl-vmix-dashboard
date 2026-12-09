@@ -102,6 +102,7 @@ export function TrackingPage() {
               ))}
             </div>
           </section>
+          <TimesCard />
         </div>
         <div className="space-y-4">
           <WindCard v={v} save={save} />
@@ -336,6 +337,93 @@ function WindCard({ v, save }: { v: TrackingView; save: Save }) {
       <div className="text-xs text-ink-500">
         Where the wind blows from. AUTO reads it from the boats' courses (42° either side of the wind upwind, 145° to it downwind) and follows shifts over ~10 s. Upwind and downwind legs then count progress straight into or away from the wind, so a shift puts the boat on the lifted side ahead. COURSE measures mark to mark.
       </div>
+    </section>
+  );
+}
+
+/** GET /api/tracking/corrections (server/src/services/tracking/corrections.ts) */
+interface CorrectionRow { key: string; code: string; name: string; rank: number; raceS: number | null; gapS: number | null; offsetS: number }
+interface CorrectionMark { key: string; name: string; manual: boolean; rows: CorrectionRow[] }
+interface Corrections { raceId: string; raceName: string; marks: CorrectionMark[] }
+
+const fmtRace = (s: number | null) => {
+  if (s == null) return '—';
+  const t = Math.max(0, s), m = Math.floor(t / 60), sec = t - m * 60;
+  return `${m}:${sec.toFixed(1).padStart(4, '0')}`;
+};
+const fmtOff = (s: number) => `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(Math.abs(s) % 1 ? 1 : 0)} s`;
+
+/**
+ * Split and finish times put right by hand (Adam, 9 Dec: the tracking often sees two boats cross the other way round).
+ * AUTO: GeoRacing's times. BY HAND: GeoRacing's times with the changes made here, new boats still coming in by themselves.
+ * ▲ ▼ swap a boat with its neighbour (they swap times), −1 s / +1 s move one boat's time. Every graphic follows within a
+ * second.
+ */
+function TimesCard() {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['tracking-corrections'], queryFn: () => api.get<Corrections>('/api/tracking/corrections'), refetchInterval: 1000 });
+  const [pick, setPick] = useState('finish');
+  const [busy, setBusy] = useState(false);
+  const marks = q.data?.marks ?? [];
+  const m = marks.find((x) => x.key === pick) ?? marks[0];
+  const act = async (body: object) => {
+    if (busy) return;
+    setBusy(true);
+    try { qc.setQueryData(['tracking-corrections'], await api.post<Corrections>('/api/tracking/corrections', body)); } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  const btn = 'h-9 min-w-9 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-200 hover:border-ink-500 disabled:opacity-30';
+  return (
+    <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+      <div className="flex items-center gap-2">
+        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Finish &amp; split times</h2>
+        <span className="text-xs text-ink-500">put the order right when the tracking has it wrong</span>
+      </div>
+      {!q.data?.raceId ? <div className="text-sm text-ink-400">No race picked.</div> : (
+        <>
+          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Mark">
+            {marks.map((x) => (
+              <Seg key={x.key} on={x.key === m?.key} onClick={() => setPick(x.key)}>
+                {x.name}{x.manual && <span className="ml-1 text-amber-300">●</span>}
+              </Seg>
+            ))}
+          </div>
+          {m && (
+            <>
+              <div className="flex gap-1" role="radiogroup" aria-label="Times">
+                <Seg wide on={!m.manual} onClick={() => m.manual && act({ action: 'auto', mark: m.key })}>AUTO</Seg>
+                <Seg wide on={m.manual} onClick={() => !m.manual && act({ action: 'manual', mark: m.key })}>BY HAND</Seg>
+              </div>
+              {!m.rows.length ? <div className="text-sm text-ink-400">{m.key === 'finish' ? 'No boat has finished yet.' : 'No boat at this mark yet.'}</div> : (
+                <ol className="space-y-1">
+                  {m.rows.map((r, i) => (
+                    <li key={r.key} className={cx('flex items-center gap-2 rounded-lg border px-2 py-1.5', r.offsetS ? 'border-amber-600/60 bg-amber-950/30' : 'border-ink-800 bg-ink-950/60')}>
+                      <span className="w-6 text-center text-lg font-black tabular-nums text-ink-100">{i + 1}</span>
+                      <span className="w-14 font-bold text-ink-50">{r.code}</span>
+                      <span className="w-20 font-mono tabular-nums text-ink-200">{fmtRace(r.raceS)}</span>
+                      <span className="w-16 font-mono text-sm tabular-nums text-ink-400">{r.gapS == null ? '' : `+${r.gapS.toFixed(1)}`}</span>
+                      <span className="w-14 text-xs font-bold tabular-nums text-amber-300">{r.offsetS ? fmtOff(r.offsetS) : ''}</span>
+                      {m.manual && (
+                        <span className="ml-auto flex gap-1">
+                          <button className={btn} disabled={busy || i === 0} aria-label={`${r.code} up`} onClick={() => act({ action: 'up', mark: m.key, boat: r.key })}>▲</button>
+                          <button className={btn} disabled={busy || i === m.rows.length - 1} aria-label={`${r.code} down`} onClick={() => act({ action: 'down', mark: m.key, boat: r.key })}>▼</button>
+                          <button className={btn} disabled={busy} onClick={() => act({ action: 'nudge', mark: m.key, boat: r.key, seconds: -1 })}>−1 s</button>
+                          <button className={btn} disabled={busy} onClick={() => act({ action: 'nudge', mark: m.key, boat: r.key, seconds: 1 })}>+1 s</button>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <div className="text-xs text-ink-500">
+                {m.manual
+                  ? '▲ ▼ swap a boat with the one above or below (they swap times). −1 s / +1 s move one boat. Boats still to come keep coming from GeoRacing. AUTO drops the changes at this mark.'
+                  : 'Times as GeoRacing has them. BY HAND to put them right; every graphic follows within a second.'}
+              </div>
+            </>
+          )}
+        </>
+      )}
     </section>
   );
 }

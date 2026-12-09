@@ -61,6 +61,19 @@ export function registerTrackingRoutes(app: FastifyInstance, ctx: AssetCtx, engi
     if (!abs || !fs.existsSync(abs)) return reply.code(404).send();
     return reply.type('image/png').header('Cache-Control', 'no-store').send(fs.createReadStream(abs));
   });
+  // split and finish times put right by hand (corrections.ts): what the card shows, and one click on it
+  app.get('/api/tracking/corrections', async () => engine.correctionsView());
+  app.post('/api/tracking/corrections', async (req: any) => {
+    const b = req.body ?? {};
+    const mark = String(b.mark ?? ''), boat = String(b.boat ?? '');
+    if (!mark) throw badRequest('mark is required.');
+    const action = b.action;
+    if (!['manual', 'auto', 'nudge', 'up', 'down'].includes(action)) throw badRequest('action: manual, auto, nudge, up or down');
+    if (action !== 'manual' && action !== 'auto' && !boat) throw badRequest('boat is required.');
+    const seconds = Number(b.seconds);
+    if (action === 'nudge' && !(Number.isFinite(seconds) && Math.abs(seconds) <= 600)) throw badRequest('seconds: a number up to 600.');
+    try { return engine.correct({ action, mark, boat, seconds } as any); } catch (e: any) { throw badRequest(String(e?.message ?? e)); }
+  });
   app.post('/api/tracking/tick', async () => { await engine.tick(); return engine.view(); });
   // "refresh now" in the tab: the race list (start times) read again at once
   app.post('/api/tracking/refresh', async () => { engine.feed.refreshRaces = true; await engine.tick({ push: false }); return engine.view(); });
