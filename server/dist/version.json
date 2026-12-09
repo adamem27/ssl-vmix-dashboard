@@ -1,8 +1,14 @@
 {
-  "version": "1.0.350",
-  "commit": "82110be",
-  "date": "2026-12-09T14:09:16Z",
+  "version": "1.0.351",
+  "commit": "d2c6086",
+  "date": "2026-12-09T17:44:03Z",
   "changes": [
+    {
+      "version": "1.0.351",
+      "commit": "d2c6086",
+      "date": "2026-12-09T17:44:03Z",
+      "text": "Tracking: finish and split times put right by hand (#64)"
+    },
     {
       "version": "1.0.350",
       "commit": "82110be",
@@ -476,12 +482,6 @@
       "commit": "3df16e9",
       "date": "2026-11-26T02:36:07Z",
       "text": "Race officials panel: always the size of the PANEL box (292x588), drawn from the top and clear below, so vMix does not scale and centre it under the heading"
-    },
-    {
-      "version": "1.0.271",
-      "commit": "3c9f401",
-      "date": "2026-11-26T02:24:39Z",
-      "text": "Race officials with no gaps: Race_officials_PanAm_auto.gtzip lines (R1-R44 roles, N1-N44 names) close up what is left out, its PANEL as high as the list"
     }
   ]
 }

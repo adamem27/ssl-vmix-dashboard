@@ -313,6 +313,8 @@ export class BoardSmoother {
         this.refreshMs = refreshMs;
         this.settleMs = settleMs;
     }
+    /** the next update shows the board as it is at once (times put right by hand) */
+    reset() { this.shown = null; }
     /** rows to show; `moved` = the places (1…) whose boat changed with this update (empty = none), `rose` = those of
      * them whose new boat came up from a place lower down (it gained places; the others' new boat lost places) */
     update(raw, now, key) {

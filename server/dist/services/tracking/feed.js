@@ -4,6 +4,7 @@
  * static resources every 60th (they only change on back-office edits). A tick never overlaps the previous one,
  * and a failed or empty answer keeps the last good data (graphics on air are never blanked).
  */
+import { applyCorrections } from './corrections.js';
 import { activeCourse, parseActors, parseCourses, parseLive, parseRaces, parseRanks, parseRaw, parseSplittimes } from './parse.js';
 import { minuteName } from './source.js';
 import { pickRace } from './mapping.js';
@@ -281,7 +282,14 @@ export class TrackingFeed {
             this.busy = false;
         }
     }
+    /** the race's split and finish times put right by hand (the engine reads them from its settings) */
+    corrections = null;
     snapshot() {
+        const s = this.rawSnapshot();
+        return s.race && this.corrections ? applyCorrections(s, this.corrections(s.race.id)) : s;
+    }
+    /** the snapshot as GeoRacing has it, no corrections */
+    rawSnapshot() {
         const delay = Math.max(0, Math.min(15_000, this.delayMs || 0));
         const now = this.now() - delay;
         let live = this.live, ranks = this.ranks, splits = this.splits;

@@ -4,6 +4,7 @@
  * It runs beside Show control's own 2 s sync and never touches the other titles.
  * Settings live in `tracking.config`; the GeoRacing token is kept apart in `tracking.token` and never sent back.
  */
+import { correct, correctionMarks } from './corrections.js';
 import path from 'node:path';
 import { z } from 'zod';
 import { activeEvent, getSetting, setSetting } from '../../db/db.js';
@@ -68,6 +69,8 @@ export const trackingConfigSchema = z.object({
     fleetId: z.string().default(''),
     /** the titles' fixed words changed in the tab (fields.ts TRACKING_TEXTS key → text); missing = the default */
     texts: z.record(z.string(), z.string().max(80)).default({}),
+    /** split and finish times put right by hand (corrections.ts): race id → mark ("finish" or split mark id) → boat → ms */
+    corrections: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.number()))).default({}),
     /** the long sponsor bar of the large boards: uploaded logos (sponsors.ts file names), left to right */
     sponsors: z.array(z.string().regex(/^[a-z0-9_-]+\.png$/i)).max(12).default([]),
 });
@@ -112,6 +115,7 @@ export class TrackingEngine {
         this.show = show;
         this.dataRoot = path.join(opts.dataDir ?? path.dirname(ctx.assetsDir), 'tracking');
         this.feed = new TrackingFeed(this.liveSource());
+        this.feed.corrections = (raceId) => this.config.corrections[raceId];
         show.trackingFields = (id) => this.fields(id);
         show.trackingProjectedCols = () => {
             const s = this.feed.snapshot();
@@ -346,6 +350,25 @@ export class TrackingEngine {
         }
         if (push)
             this.lastPush = { at: Date.now(), sent, error: errors.join(' · ') };
+    }
+    /** The finish and the marks passed in the race now, each boat's time with the corrections (the tab's card). */
+    correctionsView() {
+        const s = this.feed.snapshot();
+        const raceId = s.race?.id ?? '';
+        return { raceId, raceName: s.race?.name ?? '', marks: raceId ? correctionMarks(s, this.config.corrections[raceId]) : [] };
+    }
+    /** One click on the corrections card: stored for the race; the next tick (within a second) writes every graphic. */
+    correct(a) {
+        const v = this.correctionsView();
+        if (!v.raceId)
+            throw new Error('No race picked.');
+        const all = this.config.corrections;
+        const next = correct(all[v.raceId] ?? {}, v.marks, a);
+        const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== v.raceId));
+        setTrackingConfig(this.ctx.db, { corrections: Object.keys(next).length ? { ...rest, [v.raceId]: next } : rest });
+        // the boards show the new order at the next tick, not after the usual wait for a change of places to hold
+        this.smoother.reset();
+        return this.correctionsView();
     }
     /** The fields of a tracking title now (Show control sets them right before the title comes in). */
     fields(id) {
