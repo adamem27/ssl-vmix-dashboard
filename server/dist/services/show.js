@@ -1503,13 +1503,12 @@ export class Show {
         const page = id === 'trk_leader' ? (this.trkPoints.shown ? 'Page4' : 'Page3') : id === 'trk_names' ? 'Page3' : 'Page1';
         const now = new Map([...this.trackingFor(id, input, fields)].map(([k, v]) => [k.toLowerCase(), v]));
         const copies = swapCopies(input).filter(([, , k]) => rows.includes(k));
-        const old = new Map(), into = new Map(), blank = new Map(), blankText = new Map();
+        const old = new Map(), into = new Map(), blank = new Map();
         // the row's bar is never taken away or copied (Adam, 8 Dec: the bars flickered): it stays under the old boat's
         // text, the new boat's bar wipes in over it, and it changes under the copies once they cover it. The bar that wipes
         // in is the new boat's drawn solid on the panel's colour (~ROWBG k.Solid): the bars are see-through, and the old one
         // shone through the new one while it wiped in (Adam, 9 Dec: the bars brightened)
         const isBar = (f) => /ROWBG \d\.Source$/i.test(f);
-        const isText = (f) => /\.Text$/i.test(f);
         for (const [copy, row, k] of copies) {
             const was = input.values?.[row] ?? '';
             if (copy[0] === 'X' && !isBar(row))
@@ -1518,19 +1517,18 @@ export class Show {
                 const solid = isBar(row) ? now.get(`~rowbg ${k}.solid`) : undefined;
                 into.set(copy, solid || (now.get(row.toLowerCase()) ?? was));
             }
-            (isText(row) ? blankText : blank).set(copy, '');
+            blank.set(copy, '');
         }
-        // the texts are never doubled either (two of the same text over each other look bolder: Adam, 9 Dec): a row's text
-        // goes the moment its OLD copy has it, and a copy's text the moment the row has it back (texts need no loading)
-        const underText = new Map(copies.filter(([c, row]) => c[0] === 'X' && isText(row)).map(([, row]) => [row, '']));
-        const under = new Map(copies.filter(([c, row]) => c[0] === 'X' && !isBar(row) && !isText(row)).map(([, row]) => [row, '']));
+        // the texts as before (Adam, 9 Dec: blanking a row's text early and the copies' texts right after the row's came
+        // back played the title's data change on them: they went, came back late, went again): the row under OLD blanked as
+        // the page starts, the copies once the row is back
+        const under = new Map(copies.filter(([c, row]) => c[0] === 'X' && !isBar(row)).map(([, row]) => [row, '']));
         const t0 = Date.now();
         this.trkSwap = { id, rows, rowsUntil: t0 + 5000, copiesUntil: t0 + 6000 };
         const at = encodeURIComponent(input.key || input.number);
         const run = (async () => {
             try {
                 await this.set(input, old);
-                await this.set(input, underText);
                 await this.wait(this.swapLoadMs);
                 await this.vmix(`?Function=TitleBeginAnimation&Input=${at}&Value=${page}`);
                 const started = Date.now();
@@ -1539,7 +1537,6 @@ export class Show {
                 // the rows themselves again, under the new boats (the latest fields: a second may have passed)
                 this.trkSwap.rowsUntil = 0;
                 await this.pushTracking(id, this.trackingFields?.(id) ?? fields);
-                await this.set(input, blankText);
                 await this.wait(this.swapSettleMs);
                 await this.set(input, blank);
             }

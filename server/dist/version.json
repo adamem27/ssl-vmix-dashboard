@@ -1,8 +1,14 @@
 {
-  "version": "1.0.349",
-  "commit": "a34e69b",
-  "date": "2026-12-09T13:50:08Z",
+  "version": "1.0.350",
+  "commit": "82110be",
+  "date": "2026-12-09T14:09:16Z",
   "changes": [
+    {
+      "version": "1.0.350",
+      "commit": "82110be",
+      "date": "2026-12-09T14:09:16Z",
+      "text": "Tracking swaps: texts written as before #62, solid bar kept (#63)"
+    },
     {
       "version": "1.0.349",
       "commit": "a34e69b",
@@ -476,12 +482,6 @@
       "commit": "3c9f401",
       "date": "2026-11-26T02:24:39Z",
       "text": "Race officials with no gaps: Race_officials_PanAm_auto.gtzip lines (R1-R44 roles, N1-N44 names) close up what is left out, its PANEL as high as the list"
-    },
-    {
-      "version": "1.0.270",
-      "commit": "57f2883",
-      "date": "2026-11-26T02:05:25Z",
-      "text": "Line-up of a team without sponsors: the title's own BG only as a full path, else the plain panel; a BG picture vMix cannot load (500) no longer keeps the line-up off air"
     }
   ]
 }
