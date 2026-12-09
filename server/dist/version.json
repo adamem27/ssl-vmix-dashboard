@@ -1,8 +1,14 @@
 {
-  "version": "1.0.347",
-  "commit": "b4e0594",
-  "date": "2026-12-09T11:41:28Z",
+  "version": "1.0.348",
+  "commit": "849ab3d",
+  "date": "2026-12-09T13:15:41Z",
   "changes": [
+    {
+      "version": "1.0.348",
+      "commit": "849ab3d",
+      "date": "2026-12-09T13:15:41Z",
+      "text": "Tracking bars: no brightening on swaps, clear of the panel frame (#61)"
+    },
     {
       "version": "1.0.347",
       "commit": "b4e0594",
@@ -476,12 +482,6 @@
       "commit": "a1f2c29",
       "date": "2026-11-25T23:51:40Z",
       "text": "Clean break Mix: the Mix number as vMix counts it in shortcuts (Mix=2 for Mix 2, 1 is the main output); a fallback switch for counting from 0"
-    },
-    {
-      "version": "1.0.268",
-      "commit": "9109180",
-      "date": "2026-11-25T23:44:09Z",
-      "text": "Ticker languages: the bottom ticker translated by DeepL onto the streaming vMix ticker inputs (5 slots, Portuguese first), diff-only, corrections by hand win"
     }
   ]
 }
