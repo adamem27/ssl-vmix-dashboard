@@ -21,7 +21,7 @@ import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet } from './mapping.js';
 import { sponsorBarPath } from './sponsors.js';
 import { rowGradientPath } from './rowGradients.js';
-import { autoMark, board, fieldsFor, GROW_ROWS, markChoices, groupRaceNow, projectedCols, rawBoard, windFromBoats, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
+import { autoMark, board, fieldsFor, GROW_ROWS, markChoices, groupRaceNow, projectedRace, projectedCols, rawBoard, windFromBoats, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BoardSmoother } from './calc.js';
 import { headingDelta } from './geo.js';
 import { countdownGoPath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
@@ -67,6 +67,8 @@ export const trackingConfigSchema = z.object({
     overrides: z.record(z.string(), z.string()).default({}),
     /** group (fleet id) by hand; '' = found from the race's teams */
     fleetId: z.string().default(''),
+    /** the race (of the group) the projected results board is for, by hand; 0 = the group's next race (fields.ts groupRaceNow) */
+    projRace: z.number().int().min(0).max(12).default(0),
     /** the titles' fixed words changed in the tab (fields.ts TRACKING_TEXTS key → text); missing = the default */
     texts: z.record(z.string(), z.string().max(80)).default({}),
     /** split and finish times put right by hand (corrections.ts): race id → mark ("finish" or split mark id) → boat → ms */
@@ -119,7 +121,7 @@ export class TrackingEngine {
         show.trackingFields = (id) => this.fields(id);
         show.trackingProjectedCols = () => {
             const s = this.feed.snapshot();
-            return projectedCols(groupRaceNow(this.fieldContext(s).standing));
+            return projectedCols(projectedRace(this.fieldContext(s)));
         };
     }
     get config() { return getTrackingConfig(this.ctx.db); }
@@ -383,6 +385,11 @@ export class TrackingEngine {
         const sets = stage ? [stage] : listSets(this.ctx.db, ev);
         return sets.flatMap((s) => getSetDetail(this.ctx.db, s.id).fleets.map((f) => ({ id: f.id, name: f.name, positions: f.positions, setId: s.id })));
     }
+    /** every group of the event, in every stage */
+    eventFleets() {
+        const sets = listSets(this.ctx.db, activeEvent(this.ctx.db).id);
+        return sets.flatMap((s) => getSetDetail(this.ctx.db, s.id).fleets.map((f) => ({ id: f.id, name: f.name, positions: f.positions, setId: s.id })));
+    }
     groupTeams() {
         const fleetId = this.config.fleetId || (JSON.parse(getSetting(this.ctx.db, 'show.config') || '{}').fleetId ?? '');
         const f = this.stageFleets().find((x) => x.id === fleetId);
@@ -404,10 +411,13 @@ export class TrackingEngine {
             info.set(actorId, { teamId, code: t.code, name: t.name, flag: flag(t), ranking: t.ranking ?? '' });
         }
         const fleets = this.stageFleets();
-        // the group: picked here, else the one whose teams sail this race, else the one picked in Show control
+        // the group: picked here, else the one whose teams sail this race (in any stage of the event, this stage's groups
+        // first: a race of an earlier stage played again is that stage's group, not the group of this stage that shares
+        // the most teams with it), else the one picked in Show control
         const showFleet = JSON.parse(getSetting(this.ctx.db, 'show.config') || '{}').fleetId ?? '';
-        const fleet = (c.fleetId && fleets.find((f) => f.id === c.fleetId))
-            || (s.race && byActor.size ? pickFleet(s.race, [...byActor.values()], fleets, (n) => groupLabel(n).replace(/^group\s+/i, '')) : null)
+        const anyStage = [...fleets, ...this.eventFleets().filter((f) => !fleets.some((x) => x.id === f.id))];
+        const fleet = (c.fleetId && anyStage.find((f) => f.id === c.fleetId))
+            || (s.race && byActor.size ? pickFleet(s.race, [...byActor.values()], anyStage, (n) => groupLabel(n).replace(/^group\s+/i, '')) : null)
             || (showFleet && fleets.find((f) => f.id === showFleet)) || null;
         // its teams in the group's order: on the boards while GeoRacing has no boats
         const roster = (fleet?.positions ?? []).filter((id) => !!id).map((id) => teams.find((t) => t.id === id)).filter((t) => !!t)
@@ -419,7 +429,7 @@ export class TrackingEngine {
             }
             catch { /* no results yet */ }
         }
-        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS };
+        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined };
         this.memo = { key, v };
         return v;
     }
@@ -437,6 +447,8 @@ export class TrackingEngine {
             marks: { choices: markChoices(s), shown: this.marksKey || autoMark(s, board(s, ctx)), auto: autoMark(s, board(s, this.shownBoard.rows.length ? { ...ctx, boardRows: this.shownBoard.rows } : ctx)) },
             // the wind the boards measure on: the mode, the one set by hand, the one the boats show (auto) and when it was last read
             wind: { mode: c.windMode, manual: c.windDir, auto: this.autoWind.dir == null ? null : Math.round(this.autoWind.dir), autoAgeS: this.autoWind.dir == null ? null : Math.round((s.now - this.autoWind.at) / 1000) },
+            // the race the projected board is for: picked by hand, or the group's next race by its results (auto)
+            projRace: { shown: projectedRace(ctx), auto: groupRaceNow(ctx.standing) },
             group: ctx.groupLabel, mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
             texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt, label })),
             // each graphic's overlay channel and whether its rows are in the teams' gradients (null: a graphic without rows)

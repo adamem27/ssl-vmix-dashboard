@@ -1,4 +1,4 @@
-import { projectedAs4 } from './tracking/fields.js';
+import { projectedAs4, projectedVersion } from './tracking/fields.js';
 import fs from 'node:fs';
 import { hasSponsorLogos, lineupPanelFor, partnersLabel, lineupLogos, stripFor } from './lineupPanel.js';
 import { lbarFiles, samePicture, status as lbarLooks } from './lbarSwap.js';
@@ -539,8 +539,12 @@ export class Show {
             f = this.namesFields(f);
         if (id === 'trk_projected') {
             // a title of 4 race columns (ssl_trk_projected_4 or the plain one) while fewer were sailed: the columns moved right
-            const cols = Number(/_(\d)(?:\.gtzip)?$/i.exec(input.title)?.[1] ?? 4);
-            return cols === 4 ? projectedAs4(f) : f;
+            // the titles of 2–4 race columns each show their own race (race 2, 3, 4: Adam, 9 Dec), the plain one the race now
+            const own = /_(\d)(?:\.gtzip)?$/i.exec(input.title)?.[1];
+            const cols = Number(own ?? 4);
+            if (own)
+                f = projectedVersion(f, cols);
+            return cols === 4 ? projectedAs4(f) : new Map([...f].filter(([k]) => !k.startsWith('~')));
         }
         // a leaderboard's swap copies stay empty except while a change of places runs (one cut short leaves none behind)
         const copies = swapCopies(input);
@@ -571,20 +575,24 @@ export class Show {
         }
         const g = this.graphic(id);
         const { inputs } = await this.snapshot();
-        const input = this.resolve(g, inputs);
-        if (!input || !input.fields.length)
-            return 0;
-        return this.set(input, this.trackingFor(id, input, fields));
+        return this.pushTrackingTo(id, this.resolve(g, inputs), inputs, fields);
+    }
+    /** the title of a tracking graphic written; the projected board into each of its titles in vMix (race 2, 3, 4 and
+     * the plain one), so the one cut on air by hand is right as well */
+    async pushTrackingTo(id, input, inputs, fields) {
+        const all = id === 'trk_projected' ? inputs.filter((i) => /^ssl_trk_projected(?:_[234])?(?:\.gtzip)?$/i.test(i.title) && i.number !== input?.number) : [];
+        let n = 0;
+        for (const i of [...(input ? [input] : []), ...all])
+            if (i.fields.length)
+                n += await this.set(i, this.trackingFor(id, i, fields));
+        return n;
     }
     /** a tracking title written at once, on what vMix held at its last read (no read first, which takes a varying
      * 50–300 ms): the race clock on its second (TrackingEngine). Before any read, it reads. */
     async pushTrackingNow(id, fields) {
         const g = this.graphic(id);
         const inputs = this.lastInputs.length ? this.lastInputs : (await this.snapshot()).inputs;
-        const input = this.resolve(g, inputs);
-        if (!input || !input.fields.length)
-            return 0;
-        return this.set(input, this.trackingFor(id, input, fields));
+        return this.pushTrackingTo(id, this.resolve(g, inputs), inputs, fields);
     }
     /** the bottom ticker translated onto the streaming PCs (Show control → Ticker languages) */
     langsV;
@@ -1120,7 +1128,7 @@ export class Show {
         else if (g.id.startsWith('trk_')) {
             const f = this.trackingFields?.(g.id);
             if (f)
-                await this.set(input, this.trackingFor(g.id, input, f));
+                await this.pushTrackingTo(g.id, input, this.lastInputs.length ? this.lastInputs : [input], f);
         }
         else {
             // General graphics straight into the title, so a change made a moment ago is on air without waiting for Excel
