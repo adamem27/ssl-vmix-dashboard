@@ -6,7 +6,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 /** What GET /api/tracking answers (server/src/services/tracking/engine.ts view()). */
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
-  pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; texts: Record<string, string>; sponsors: string[];
+  pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; projRace: number; texts: Record<string, string>; sponsors: string[];
   marksMark: string; gradLarge: boolean; gradSmall: boolean; overlays: Record<string, number>; bars: Record<string, boolean>; windMode: 'course' | 'auto' | 'manual'; windDir: number;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
@@ -18,6 +18,7 @@ interface TrackingView {
   race: GrRace | null; races: GrRace[]; dataAgeS: number | null; lastError: string; requests: number;
   marks: { choices: { key: string; name: string; no: number }[]; shown: string; auto: string };
   wind: { mode: TrackingConfig['windMode']; manual: number; auto: number | null; autoAgeS: number | null };
+  projRace: { shown: number; auto: number };
   group: string; mapped: { actorId: string; name: string; nationality: string; team: string }[];
   graphics: { id: string; input: string; label: string; overlay: number; bars: boolean | null; fields: Record<string, string> }[];
   push: { at: number; sent: number; error: string };
@@ -222,6 +223,12 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
           <select className={INPUT} value={c.fleetId} onChange={(e) => save({ fleetId: e.target.value })}>
             <option value="">Automatic{v.group && !c.fleetId ? ` (${v.group})` : ''}</option>
             {v.groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Projected results: race of the group (PROJECTED key)">
+          <select className={INPUT} value={c.projRace ?? 0} onChange={(e) => save({ projRace: Number(e.target.value) })}>
+            <option value={0}>Automatic (race {v.projRace?.auto ?? 1}: the group's next race by its results)</option>
+            {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>Race {n}{n > 1 ? ` (races 1–${n - 1} from Results)` : ''}</option>)}
           </select>
         </Field>
         <div className="flex items-end">

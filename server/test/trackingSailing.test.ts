@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, estimateWind, legAxes, recentCog, reorderByCourse, sailingDistance, windLegs } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, groupRaceNow, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
+import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, projectedVersion, standingBefore, groupRaceNow, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
 import { parseRanks } from '../src/services/tracking/parse.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
@@ -438,6 +438,56 @@ describe('projected results follow the races the group has sailed', () => {
     expect([f.get('PCOLS.Text'), f.get('RH 1.Text'), f.get('RH 4.Text')]).toEqual(['4', 'R1', 'R4']);
     const row = [1, 2].find((k) => f.get(`PCODE ${k}.Text`) === 'FRA')!;
     expect([f.get(`R3 ${row}.Text`), f.get(`R4 ${row}.Text`)]).toEqual(['3', '4']);
+  });
+});
+
+describe('projected results: a title for race 2, 3 and 4, each with the races before it (Adam, 9 Dec)', () => {
+  const t0 = Date.parse('2026-12-07T18:00:00Z');
+  // ITA leads the race, FRA second
+  const ranks = parseRanks(JSON.stringify([
+    { id: '2', name: 'ITALY', nationality: 'ITA', start_number: '2', rank: 1, distance: 3000, gap_last_data: '0', finish_time: '' },
+    { id: '1', name: 'FRANCE', nationality: 'FRA', start_number: '1', rank: 2, distance: 2900, gap_last_data: '0', finish_time: '' },
+  ]));
+  const snap: any = { splits: [], race: { id: 'r', name: 'Race 7', startTime: new Date(t0).toISOString() }, live: null, ranks, actors: [], course: null, phase: 'racing', now: t0 + 500_000, races: [],
+    history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: t0 } };
+  const teams = new Map([['FRA', { teamId: 'tf', code: 'FRA', name: 'FRANCE', flag: '', ranking: '' }], ['ITA', { teamId: 'ti', code: 'ITA', name: 'ITALY', flag: '', ranking: '' }]]);
+  const pad = (r: string[]) => [...r, ...Array(6 - r.length).fill('')];
+  // three races already in the results (a race played again afterwards): FRA 4, 4, 4 · ITA 3, 3, 3
+  const standing = [{ teamId: 'tf', points: 12, races: pad(['4', '4', '4']) }, { teamId: 'ti', points: 9, races: pad(['3', '3', '3']) }];
+  const ctx = (extra = {}) => ({ teams, pointsByPlace: [4, 3], groupLabel: '', standing, ...extra }) as any;
+  const row = (f: Map<string, string>, code: string) => [1, 2].find((k) => f.get(`PCODE ${k}.Text`) === code)!;
+  const cells = (f: Map<string, string>, code: string) => { const k = row(f, code); return [f.get(`PTS ${k}.Text`), f.get(`R1 ${k}.Text`), f.get(`R2 ${k}.Text`), f.get(`R3 ${k}.Text`), f.get(`R4 ${k}.Text`), f.get(`PROJ ${k}.Text`)]; };
+
+  it('the race-2 title: race 1 from the results, race 2 live, the points of race 1 only', () => {
+    const f = projectedVersion(fieldsFor('trk_projected', snap, ctx())!, 2);
+    expect([f.get('PCOLS.Text'), f.get('RH 1.Text'), f.get('RH 2.Text')]).toEqual(['2', 'R1', 'R2']);
+    expect(cells(f, 'FRA')).toEqual(['4', '4', '3', '', '', '7']);
+    expect(cells(f, 'ITA')).toEqual(['3', '3', '4', '', '', '7']);
+  });
+  it('the race-3 title: races 1–2 from the results, race 3 live', () => {
+    const f = projectedVersion(fieldsFor('trk_projected', snap, ctx())!, 3);
+    expect([f.get('PCOLS.Text'), f.get('RH 3.Text')]).toEqual(['3', 'R3']);
+    expect(cells(f, 'FRA')).toEqual(['8', '4', '4', '3', '', '11']);
+    expect(cells(f, 'ITA')).toEqual(['6', '3', '3', '4', '', '10']);
+  });
+  it('the race-4 title: races 1–3 from the results, race 4 live', () => {
+    const f = projectedVersion(fieldsFor('trk_projected', snap, ctx())!, 4);
+    expect([f.get('PCOLS.Text'), f.get('RH 1.Text'), f.get('RH 4.Text')]).toEqual(['4', 'R1', 'R4']);
+    expect(cells(f, 'FRA')).toEqual(['12', '4', '4', '4', '3', '15']);
+    expect(cells(f, 'ITA')).toEqual(['9', '3', '3', '3', '4', '13']);
+    expect([...f.keys()].some((k) => k.startsWith('~V'))).toBe(false);
+  });
+  it('the race picked in the panel decides the plain title and the points beside the distance board', () => {
+    const f = fieldsFor('trk_projected', snap, ctx({ projRace: 2 }))!;
+    expect([f.get('PCOLS.Text'), cells(f, 'FRA')]).toEqual(['2', ['4', '4', '3', '', '', '7']]);
+    const d = fieldsFor('trk_points', snap, ctx({ projRace: 3 }))!;
+    expect([d.get('TOT 1.Text'), d.get('TOT 2.Text')]).toEqual(['10', '11']);
+  });
+  it('the standing before a race: its own results only once later races are in, best first', () => {
+    expect(standingBefore(standing, 2).map((t) => [t.teamId, t.points])).toEqual([['tf', 4], ['ti', 3]]);
+    // the next race: the Results tab's points as they are (typed by hand too)
+    const typed = [{ teamId: 'ti', points: 20, races: pad(['3']) }, { teamId: 'tf', points: 4, races: pad(['4']) }];
+    expect(standingBefore(typed, 2).map((t) => [t.teamId, t.points])).toEqual([['ti', 20], ['tf', 4]]);
   });
 });
 

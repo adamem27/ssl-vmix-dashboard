@@ -3,7 +3,7 @@
  * matches them loosely (case, spaces, GT's 15-character cut), so "POS 1.Text" also fills "pos1.Text".
  * Rows are numbered from 1 in race order; rows beyond the boats in the race are sent empty.
  */
-import { alongCourse, courseDistance, estimateWind, legAxes, legBearing, recentCog, sailingDistance, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats, BoardRow, TrackStats } from './calc.js';
+import { alongCourse, courseDistance, estimateWind, legAxes, legBearing, recentCog, sailingDistance, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats, BoardRow, ProjectedRow, TrackStats } from './calc.js';
 import { FeedSnapshot, RaceHistory } from './feed.js';
 import { distance, midpoint, LatLng } from './geo.js';
 
@@ -92,6 +92,8 @@ export interface FieldContext {
   /** the fixed words of the titles as set in the TRACKING GFX tab (TRACKING_TEXTS keys); missing = the default */
   texts?: Partial<Record<TextKey, string>>;
   rows?: number;
+  /** the race the projected board is for (the panel's pick); none = the group's next race (groupRaceNow) */
+  projRace?: number;
   staleAfterS?: number;
   /** where the wind blows from (degrees): the board measures beats and runs on the wind axis (windLegs); none = mark to mark */
   wind?: number | null;
@@ -116,6 +118,39 @@ export function groupRaceNow(standing: { races?: string[] }[]): number {
   let done = 0;
   for (const t of standing) (t.races ?? []).forEach((v, i) => { if (String(v ?? '').trim()) done = Math.max(done, i + 1); });
   return done + 1;
+}
+
+/** The race the projected board is for: the one picked in the panel, else the group's next race (groupRaceNow). */
+export function projectedRace(ctx: Pick<FieldContext, 'standing' | 'projRace'>): number {
+  return ctx.projRace && ctx.projRace >= 1 ? Math.round(ctx.projRace) : groupRaceNow(ctx.standing);
+}
+
+/**
+ * The group standing before race `race`: the points of races 1…race-1 from the group's results, best first (the
+ * results' order on a tie). While no later race has a result it is the group's points as the Results tab has them
+ * (points typed there by hand count); a race shown again after later results were entered counts only those before it.
+ */
+export function standingBefore<T extends { teamId: string; points: number; races?: string[] }>(standing: T[], race: number): T[] {
+  const later = standing.some((t) => (t.races ?? []).some((v, i) => i >= race - 1 && String(v ?? '').trim() !== ''));
+  const num = (v: string) => { const x = Number(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? x : 0; };
+  const rows = later ? standing.map((t) => ({ ...t, points: Math.round((t.races ?? []).slice(0, Math.max(0, race - 1)).reduce((a, v) => a + num(v), 0) * 100) / 100 })) : standing;
+  return rows.map((t, i) => ({ t, i })).sort((a, b) => b.t.points - a.t.points || a.i - b.i).map((x) => x.t);
+}
+
+/** the fields that belong to the projected results board (written again for each title width) */
+const PROJ_KEY = /^(?:(?:PPOS|PTEAM|PCODE|PRANKH?|PFLAG|PROWBG|PTS|PROJ|MOVE|R\d|RH) \d+\.|~PROWBG4 |PCOLS\.)/;
+
+/**
+ * The fields for the projected board title with `k` race columns (ssl_trk_projected_k): the board for its own race
+ * (race k: k-1 sailed before it; Adam, 9 Dec), from the ~V<k> keys; without them the board as it is.
+ */
+export function projectedVersion(f: Map<string, string>, k: number): Map<string, string> {
+  const pre = `~V${k} `;
+  const own = [...f].filter(([key]) => key.startsWith(pre));
+  if (!own.length) return f;
+  const out = new Map([...f].filter(([key]) => !key.startsWith('~V') && !PROJ_KEY.test(key)));
+  for (const [key, v] of own) out.set(key.slice(pre.length), v);
+  return out;
 }
 
 /**
@@ -404,8 +439,44 @@ export function clockFields(s: FeedSnapshot, ctx: FieldContext): F {
   return f;
 }
 
+/**
+ * The projected results board for race `race`: group standing with the race's points counted, R1…Rn (n = the race,
+ * on the light pill; the last 4 from race 5 on) and Pts. The titles are as wide as their columns
+ * (ssl_trk_projected_2…_4: PCOLS tells Show which one); projectedAs4 fits a 4-race title.
+ */
+function projectedBoard(f: F, ctx: FieldContext, proj: ProjectedRow[], info: Map<string, TeamInfo>, n: number, race = projectedRace(ctx)) {
+  const races = new Map(ctx.standing.map((x) => [x.teamId, x.races ?? []]));
+  const cols = projectedCols(race);
+  const first = race - cols + 1;
+  f.set('PCOLS.Text', String(cols));
+  proj.slice(0, n).forEach((p, i) => {
+    const t = info.get(p.teamId);
+    const k = i + 1;
+    f.set(`PPOS ${k}.Text`, String(p.position));
+    f.set(`PTEAM ${k}.Text`, (t?.name ?? '').toUpperCase());
+    f.set(`PCODE ${k}.Text`, t?.code ?? '');
+    setRank(f, `PRANK ${k}`, t?.ranking, afterCode(t?.code ?? ""));
+    f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
+    rowBg(f, ctx, `proj${cols}` as RowKind, k, t?.code ?? '', 'P');
+    if (cols < RACE_COLS) rowBg(f, ctx, 'proj4', k, t?.code ?? '', '~P', '4');
+    f.set(`PTS ${k}.Text`, String(p.points));
+    f.set(`PROJ ${k}.Text`, String(p.projected));
+    f.set(`MOVE ${k}.Text`, p.move > 0 ? `▲${p.move}` : p.move < 0 ? `▼${-p.move}` : '–');
+    const past = races.get(p.teamId) ?? [];
+    for (let j = 1; j <= RACE_COLS; j++) {
+      const r = first + j - 1;
+      f.set(`R${j} ${k}.Text`, j === cols ? String(p.racePoints) : j < cols && r >= 1 ? String(past[r - 1] ?? '') : '');
+    }
+    // the race being sailed: dark on the light pill, which sits above the team's bar
+    f.set(`R${cols} ${k}.Colour`, '#131823');
+  });
+  for (let k = proj.length + 1; k <= 4; k++) { rowBg(f, ctx, `proj${cols}` as RowKind, k, '', 'P'); if (cols < RACE_COLS) rowBg(f, ctx, 'proj4', k, '', '~P', '4'); }
+  blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PRANKH', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
+  for (let j = 1; j <= RACE_COLS; j++) { const r = first + j - 1; f.set(`RH ${j}.Text`, j <= cols && r >= 1 ? `R${r}` : ''); }
+}
+
 /** Distance to leader (and, with `points`, the projected group standing). */
-export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = false): F {
+export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = false, variants = false): F {
   const f: F = new Map();
   const n = ctx.rows ?? ROWS;
   const rows = board(s, ctx);
@@ -437,44 +508,24 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     const order = started ? rows.filter((r) => !r.roster).map((r) => teamOf(ctx, r).teamId).filter(Boolean) : [];
     // every team of the group, those with no results yet at 0
     const base = [...ctx.standing, ...(ctx.roster ?? []).filter((t) => !ctx.standing.some((x) => x.teamId === t.teamId)).map((t) => ({ teamId: t.teamId, points: 0 }))];
-    const proj = projectedStanding(base, order, ctx.pointsByPlace);
+    const proj = projectedStanding(standingBefore(base, projectedRace(ctx)), order, ctx.pointsByPlace);
     const info = new Map([...(ctx.roster ?? []), ...ctx.teams.values()].map((t) => [t.teamId, t]));
-    const races = new Map(ctx.standing.map((x) => [x.teamId, x.races ?? []]));
     // the side column of the distance board: each boat's projected group points, on its own row
     const projOf = new Map(proj.map((p) => [p.teamId, p.projected]));
     rows.slice(0, n).forEach((r, i) => { const id = teamOf(ctx, r).teamId; f.set(`TOT ${i + 1}.Text`, id && projOf.has(id) ? String(projOf.get(id)) : ''); });
     blankRows(f, rows.length + 1, n, ['TOT']);
-    // the projected results board: group standing with this race's points counted, the group's races so far
-    // R1…Rn (n = the race being sailed, on the light pill; the last 4 from race 5 on) and Pts. The titles are as wide
-    // as their columns (ssl_trk_projected_1…_4: PCOLS tells Show which one); projectedAs4 fits a 4-race title
-    const now = groupRaceNow(ctx.standing);
-    const cols = projectedCols(now);
-    const first = now - cols + 1;
-    f.set('PCOLS.Text', String(cols));
-    proj.slice(0, n).forEach((p, i) => {
-      const t = info.get(p.teamId);
-      const k = i + 1;
-      f.set(`PPOS ${k}.Text`, String(p.position));
-      f.set(`PTEAM ${k}.Text`, (t?.name ?? '').toUpperCase());
-      f.set(`PCODE ${k}.Text`, t?.code ?? '');
-      setRank(f, `PRANK ${k}`, t?.ranking, afterCode(t?.code ?? ""));
-      f.set(`PFLAG ${k}.Source`, t?.flag ?? '');
-      rowBg(f, ctx, `proj${cols}` as RowKind, k, t?.code ?? '', 'P');
-      if (cols < RACE_COLS) rowBg(f, ctx, 'proj4', k, t?.code ?? '', '~P', '4');
-      f.set(`PTS ${k}.Text`, String(p.points));
-      f.set(`PROJ ${k}.Text`, String(p.projected));
-      f.set(`MOVE ${k}.Text`, p.move > 0 ? `▲${p.move}` : p.move < 0 ? `▼${-p.move}` : '–');
-      const past = races.get(p.teamId) ?? [];
-      for (let j = 1; j <= RACE_COLS; j++) {
-        const race = first + j - 1;
-        f.set(`R${j} ${k}.Text`, j === cols ? String(p.projected - p.points) : j < cols && race >= 1 ? String(past[race - 1] ?? '') : '');
-      }
-      // the race being sailed: dark on the light pill, which sits above the team's bar
-      f.set(`R${cols} ${k}.Colour`, '#131823');
-    });
-    for (let k = proj.length + 1; k <= 4; k++) { rowBg(f, ctx, `proj${cols}` as RowKind, k, '', 'P'); if (cols < RACE_COLS) rowBg(f, ctx, 'proj4', k, '', '~P', '4'); }
-    blankRows(f, proj.length + 1, n, ['PPOS', 'PTEAM', 'PCODE', 'PRANK', 'PRANKH', 'PFLAG', 'PTS', 'PROJ', 'MOVE', ...Array.from({ length: RACE_COLS }, (_, j) => `R${j + 1}`)]);
-    for (let j = 1; j <= RACE_COLS; j++) { const race = first + j - 1; f.set(`RH ${j}.Text`, j <= cols && race >= 1 ? `R${race}` : ''); }
+    // the projected results board (Adam, 9 Dec): the race shown (the group's next race, or the one picked in the
+    // panel) with the group's results of the races before it; every title width (ssl_trk_projected_2…_4) gets its
+    // own race too, ~V<k> keys (projectedVersion), so each of the three inputs is right whichever is put on air
+    projectedBoard(f, ctx, proj, info, n);
+    if (variants) for (let k = 2; k <= RACE_COLS; k++) {
+      const v: F = new Map();
+      // race k; before any result the 2-race title is race 1's, from race 5 on the 4-race title the race now
+      const now = projectedRace(ctx);
+      const race = k === 2 && now === 1 ? 1 : k === RACE_COLS && now > RACE_COLS ? now : k;
+      projectedBoard(v, ctx, projectedStanding(standingBefore(base, race), order, ctx.pointsByPlace), info, n, race);
+      for (const [key, val] of v) f.set(`~V${k} ${key}`, val);
+    }
   }
   return f;
 }
@@ -860,7 +911,7 @@ function graphicFields(id: string, s: FeedSnapshot, ctx: FieldContext): F | null
     case 'trk_points': return leaderFields(s, ctx, true);
     // the leaderboard that opens with the full names (TEAM n); Show control writes the fields of the state on air
     case 'trk_names': return leaderFields(s, ctx);
-    case 'trk_projected': return leaderFields(s, ctx, true);
+    case 'trk_projected': return leaderFields(s, ctx, true, true);
     case 'trk_progress': return progressFields(s, ctx);
     case 'trk_h2h': return h2hFields(s, ctx);
     case 'trk_stats': return statsFields(s, ctx);
