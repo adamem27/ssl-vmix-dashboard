@@ -35,14 +35,16 @@ export function listSchedule(db, eventId, date) {
     return db.prepare(`SELECT id, date, time, race, fleet, status, note FROM schedule_items WHERE event_id = ? ${date ? 'AND date = ?' : ''} ORDER BY date, time, created_at`)
         .all(...(date ? [eventId, date] : [eventId]));
 }
+/** The DOUBLE PTS label's text unless the day has its own. */
+export const DOUBLE_LABEL = 'DOUBLE PTS';
 export function getScheduleOptions(db) {
     try {
         const o = JSON.parse(getSetting(db, 'schedule.options') || '{}');
         const obj = (v) => (v && typeof v === 'object' ? v : {});
-        return { showTime: o.showTime !== false, next: obj(o.next), double: obj(o.double), cancelled: Array.isArray(o.cancelled) ? o.cancelled.filter((x) => typeof x === 'string') : [] };
+        return { showTime: o.showTime !== false, next: obj(o.next), double: obj(o.double), doubleLabel: obj(o.doubleLabel), cancelled: Array.isArray(o.cancelled) ? o.cancelled.filter((x) => typeof x === 'string') : [] };
     }
     catch {
-        return { showTime: true, next: {}, double: {}, cancelled: [] };
+        return { showTime: true, next: {}, double: {}, doubleLabel: {}, cancelled: [] };
     }
 }
 export function setScheduleOptions(db, patch) {
@@ -64,6 +66,14 @@ export function setScheduleOptions(db, patch) {
             o.double[patch.date] = true;
         else
             delete o.double[patch.date];
+    }
+    if (patch.date !== undefined && patch.doubleLabel !== undefined) {
+        assertDate(patch.date);
+        const t = patch.doubleLabel.trim().toUpperCase().slice(0, 24);
+        if (t && t !== DOUBLE_LABEL)
+            o.doubleLabel[patch.date] = t;
+        else
+            delete o.doubleLabel[patch.date];
     }
     setSetting(db, 'schedule.options', JSON.stringify(o));
     return o;

@@ -1,8 +1,14 @@
 {
-  "version": "1.0.360",
-  "commit": "85921c8",
-  "date": "2026-12-10T12:05:27Z",
+  "version": "1.0.361",
+  "commit": "e23d94f",
+  "date": "2026-12-10T12:40:40Z",
   "changes": [
+    {
+      "version": "1.0.361",
+      "commit": "e23d94f",
+      "date": "2026-12-10T12:40:40Z",
+      "text": "Day schedule: the DOUBLE PTS label's own text per day (R4 – DOUBLE PTS) on a wider pill (#75)"
+    },
     {
       "version": "1.0.360",
       "commit": "85921c8",
@@ -476,12 +482,6 @@
       "commit": "2080343",
       "date": "2026-11-26T19:52:37Z",
       "text": "RSA sponsors: the line-up only Sponsor logo 1, the lower third Sponsor logo 2; their logos only sized, never recoloured, their background kept (also at upload)"
-    },
-    {
-      "version": "1.0.281",
-      "commit": "e82bacb",
-      "date": "2026-11-26T19:21:57Z",
-      "text": "Sponsor logos sized by what they cover (their visual area), not their picture: the line-up strip gives every logo the same visual area and puts each one's visual centre on the row's middle; the lower third tab gives every team's logo one visual area, centred by its weight. Logos already uploaded are redrawn the same way"
     }
   ]
 }
