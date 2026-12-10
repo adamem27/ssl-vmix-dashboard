@@ -7,7 +7,7 @@
  */
 import { AssetCtx, listAssets } from './assets.js';
 import { getSetDetail, isLastChance, isQualificationRace, listSets } from './fleets.js';
-import { getScheduleOptions, getWeather, listSchedule } from './general.js';
+import { DOUBLE_LABEL, getScheduleOptions, getWeather, listSchedule } from './general.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { encodePng } from './png.js';
@@ -131,10 +131,14 @@ export function fadedFlagPath(ctx: AssetCtx, file: string, fallback: string): st
   } catch { return fallback; }
 }
 
-/** The DOUBLE PTS label behind its text on the day-schedule board (DOUBLE PTS BG): a light pill with a soft border. */
+/** The DOUBLE PTS label behind its text on the day-schedule board (DOUBLE PTS BG): a light pill with a soft border.
+ * A longer label (R4 – DOUBLE PTS, Adam 10 Dec) gets the wide pill, 192 wide, which day_schedule_4_races_double_pts_r4
+ * has room for (its pill box 192 × 36, right-aligned with the rows like the narrow one). */
 export const SCHEDULE_DOUBLE = 'icons/schedule_double_pts.png';
-export function doublePng() {
-  const W = 150, H = 36, R = 9, B = 2;
+export const SCHEDULE_DOUBLE_WIDE = 'icons/schedule_double_pts_wide.png';
+export const DOUBLE_WIDE_W = 192;
+export function doublePng(W = 150) {
+  const H = 36, R = 9, B = 2;
   const fill = [230, 234, 245], line = [169, 180, 208];
   return encodePng(W, H, (x, y) => {
     const cx = Math.min(Math.max(x + 0.5, R), W - R), cy = Math.min(Math.max(y + 0.5, R), H - R);
@@ -146,12 +150,13 @@ export function doublePng() {
     return [c[0], c[1], c[2], Math.round(255 * a)];
   });
 }
-export function scheduleDoublePath(ctx: AssetCtx) {
+export function scheduleDoublePath(ctx: AssetCtx, wide = false) {
+  const rel = wide ? SCHEDULE_DOUBLE_WIDE : SCHEDULE_DOUBLE;
   if (ctx.assetsDir) {
-    const file = path.join(ctx.assetsDir, ...SCHEDULE_DOUBLE.split('/'));
-    try { if (!fs.existsSync(file)) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, doublePng()); } } catch { /* read-only folder: the path is still sent */ }
+    const file = path.join(ctx.assetsDir, ...rel.split('/'));
+    try { if (!fs.existsSync(file)) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, doublePng(wide ? DOUBLE_WIDE_W : 150)); } } catch { /* read-only folder: the path is still sent */ }
   }
-  return imagePath(ctx.db, ctx.assetsDir, SCHEDULE_DOUBLE);
+  return imagePath(ctx.db, ctx.assetsDir, rel);
 }
 
 /**
@@ -307,9 +312,10 @@ export function showDataFields(ctx: AssetCtx, graphicId: string, o: ShowDataOpts
       f.set('location.Text', EVENT_LOCATION);
       sched(true);
       { // the DOUBLE PTS label (ticked for the day in General graphics → Schedule)
-        const dbl = !!getScheduleOptions(ctx.db).double[today];
-        f.set('DOUBLE PTS.Text', dbl ? 'DOUBLE PTS' : '');
-        f.set('DOUBLE PTS BG.Source', dbl ? scheduleDoublePath(ctx) : '');
+        const so = getScheduleOptions(ctx.db);
+        const dbl = !!so.double[today], label = so.doubleLabel[today] || DOUBLE_LABEL;
+        f.set('DOUBLE PTS.Text', dbl ? label : '');
+        f.set('DOUBLE PTS BG.Source', dbl ? scheduleDoublePath(ctx, label !== DOUBLE_LABEL) : '');
       }
       return f;
     case 'lbar': case 'break':

@@ -42,6 +42,14 @@ describe('day schedule board', () => {
     expect(fields().get('DOUBLE PTS.Text')).toBe('DOUBLE PTS');
     expect(fields().get('DOUBLE PTS BG.Source')).toBe(scheduleDoublePath(s.ctx));
     expect(fs.existsSync(`${s.ctx.assetsDir}/icons/schedule_double_pts.png`)).toBe(true);
+    // its own text for the day (only race 4 on is double): the wide pill
+    setScheduleOptions(s.db, { date: day, doubleLabel: 'r4 – double pts' });
+    expect(fields().get('DOUBLE PTS.Text')).toBe('R4 – DOUBLE PTS');
+    expect(fields().get('DOUBLE PTS BG.Source')).toBe(scheduleDoublePath(s.ctx, true));
+    expect(fs.existsSync(`${s.ctx.assetsDir}/icons/schedule_double_pts_wide.png`)).toBe(true);
+    setScheduleOptions(s.db, { date: day, doubleLabel: '' });
+    expect(fields().get('DOUBLE PTS.Text')).toBe('DOUBLE PTS');
+    expect(getScheduleOptions(s.db).doubleLabel).toEqual({});
     setScheduleOptions(s.db, { date: '2026-11-12', double: true });
     setScheduleOptions(s.db, { date: day, double: false });
     expect(fields().get('DOUBLE PTS.Text')).toBe('');

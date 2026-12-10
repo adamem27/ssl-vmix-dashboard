@@ -36,16 +36,19 @@ export function listSchedule(db: DB, eventId: string, date?: string) {
     .all(...(date ? [eventId, date] : [eventId])) as Record<string, string>[];
 }
 
+/** The DOUBLE PTS label's text unless the day has its own. */
+export const DOUBLE_LABEL = 'DOUBLE PTS';
+
 /** Day-schedule board options: TIME on or off, the row marked as the next race and the DOUBLE PTS label (both per day). */
-export interface ScheduleOptions { showTime: boolean; next: Record<string, string>; double: Record<string, boolean>; /** rows of races called off: greyed out on the board */ cancelled: string[] }
+export interface ScheduleOptions { showTime: boolean; next: Record<string, string>; double: Record<string, boolean>; /** the DOUBLE PTS label's own text for a day (e.g. R4 – DOUBLE PTS: only from race 4); none = DOUBLE PTS */ doubleLabel: Record<string, string>; /** rows of races called off: greyed out on the board */ cancelled: string[] }
 export function getScheduleOptions(db: DB): ScheduleOptions {
   try {
     const o = JSON.parse(getSetting(db, 'schedule.options') || '{}');
     const obj = (v: unknown) => (v && typeof v === 'object' ? v : {});
-    return { showTime: o.showTime !== false, next: obj(o.next) as Record<string, string>, double: obj(o.double) as Record<string, boolean>, cancelled: Array.isArray(o.cancelled) ? o.cancelled.filter((x: unknown) => typeof x === 'string') : [] };
-  } catch { return { showTime: true, next: {}, double: {}, cancelled: [] }; }
+    return { showTime: o.showTime !== false, next: obj(o.next) as Record<string, string>, double: obj(o.double) as Record<string, boolean>, doubleLabel: obj(o.doubleLabel) as Record<string, string>, cancelled: Array.isArray(o.cancelled) ? o.cancelled.filter((x: unknown) => typeof x === 'string') : [] };
+  } catch { return { showTime: true, next: {}, double: {}, doubleLabel: {}, cancelled: [] }; }
 }
-export function setScheduleOptions(db: DB, patch: { showTime?: boolean; date?: string; next?: string | null; double?: boolean; cancel?: string; cancelled?: boolean }) {
+export function setScheduleOptions(db: DB, patch: { showTime?: boolean; date?: string; next?: string | null; double?: boolean; doubleLabel?: string; cancel?: string; cancelled?: boolean }) {
   const o = getScheduleOptions(db);
   if (patch.cancel) o.cancelled = patch.cancelled === false ? o.cancelled.filter((x) => x !== patch.cancel) : [...new Set([...o.cancelled, patch.cancel])];
   if (patch.showTime !== undefined) o.showTime = patch.showTime;
@@ -56,6 +59,11 @@ export function setScheduleOptions(db: DB, patch: { showTime?: boolean; date?: s
   if (patch.date !== undefined && patch.double !== undefined) {
     assertDate(patch.date);
     if (patch.double) o.double[patch.date] = true; else delete o.double[patch.date];
+  }
+  if (patch.date !== undefined && patch.doubleLabel !== undefined) {
+    assertDate(patch.date);
+    const t = patch.doubleLabel.trim().toUpperCase().slice(0, 24);
+    if (t && t !== DOUBLE_LABEL) o.doubleLabel[patch.date] = t; else delete o.doubleLabel[patch.date];
   }
   setSetting(db, 'schedule.options', JSON.stringify(o));
   return o;
