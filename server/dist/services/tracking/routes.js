@@ -68,7 +68,7 @@ export function registerTrackingRoutes(app, ctx, engine) {
     // the bar as vMix gets it (preview in the tab)
     app.get('/api/tracking/sponsor-bar', async (req, reply) => {
         const kind = req.query?.kind === 'narrow' ? 'narrow' : req.query?.kind === 'full' ? 'full' : 'wide';
-        const p = sponsorBarPath(ctx, kind, engine.config.sponsors);
+        const p = sponsorBarPath(ctx, kind, engine.config.sponsors, engine.config.sponsorScale);
         const abs = p && path.join(ctx.assetsDir, 'Tracking', 'sponsors', path.basename(p.replace(/\\/g, '/')));
         if (!abs || !fs.existsSync(abs))
             return reply.code(404).send();

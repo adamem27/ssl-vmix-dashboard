@@ -364,14 +364,15 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
             // TRACKING GFX during the race, in the order of the show: start counter, then the clock (its own channel, stays
             // on), the leaderboard, projected points, timing at each mark, the leaderboard again… results at the finish
             deck: 1, name: 'TRACKING', page: PRESET_PAGES.tracking, keys: [
-                row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'), k('show:trk_points', '+ POINTS', 'bug'), k('show:trk_projected', 'GROUP\\nPROJECTED', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'), k('show:trk_results', 'DETAILED\\nRESULTS', 'board'), k('show:trk_finish', 'RESULT +\\nPOINTS', 'board')),
+                row8(k('show:trk_countdown', 'START\\nCOUNTER', 'bug'), k('show:trk_clock', 'RACE\\nCLOCK', 'bug'), k('show:trk_leader', 'LEADER-\\nBOARD', 'bug'), k('show:trk_points', '+ POINTS', 'bug'), k('show:trk_points_q', 'POINTS +\\nQUALIFIED', 'bug'), k('show:trk_marks', 'TIMING\\nAT MARK', 'bug'), k('show:trk_results', 'DETAILED\\nRESULTS', 'board'), k('show:trk_finish', 'RESULT +\\nPOINTS', 'board')),
                 row8(k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board'), 
                 // the leaderboard with full names; the second key rolls them up into codes + distances (and back)
                 k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug'), 
                 // timing at mark with each boat's projected points beside it (Adam, 9 Dec), under TIMING AT MARK
                 k('show:trk_marks_points', 'TIMING +\\nPOINTS', 'bug'), 
-                // the last day: + points with SF beside the group's top two (Adam, 9 Dec)
-                k('show:trk_points_q', 'POINTS +\\nQUALIFIED', 'bug')),
+                // the group's projected standing; it swapped places with POINTS + QUALIFIED (+ points with SF beside the
+                // group's top two, the last day), which now sits next to + POINTS (Adam, 10 Dec)
+                k('show:trk_projected', 'GROUP\\nPROJECTED', 'bug')),
                 // head to head (its own channel): on and off, or straight to a pair of places
                 row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt'), 
                 // every graphic of the top left corner out (Adam, 9 Dec), right above TRACKING OUT
