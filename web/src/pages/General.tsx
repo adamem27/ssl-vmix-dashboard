@@ -7,6 +7,7 @@ import { Cell, ImgCell, SelectCell } from '../components/cells';
 import { GraphicSetsSections } from './GraphicSets';
 import { ComparePanel } from './CompareTab';
 import { useStage } from '../components/StagePicker';
+import { SaveInput } from '../components/fields';
 import { groupLabel } from '../../../server/src/services/groupNames';
 import { FoldTitle, useFold } from '../components/fold';
 
@@ -130,8 +131,8 @@ function SchedulePanel() {
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Enter') void add(); };
 
   // the board's options: TIME on or off (the rest of each row is centred then) and the row marked as the next race
-  const opts = useQuery({ queryKey: ['schedule-options'], queryFn: () => api.get<{ showTime: boolean; next: Record<string, string>; double?: Record<string, boolean>; cancelled?: string[] }>('/api/schedule/options') });
-  const setOpts = async (body: { showTime?: boolean; date?: string; next?: string | null; double?: boolean; cancel?: string; cancelled?: boolean }) => {
+  const opts = useQuery({ queryKey: ['schedule-options'], queryFn: () => api.get<{ showTime: boolean; next: Record<string, string>; double?: Record<string, boolean>; doubleLabel?: Record<string, string>; cancelled?: string[] }>('/api/schedule/options') });
+  const setOpts = async (body: { showTime?: boolean; date?: string; next?: string | null; double?: boolean; doubleLabel?: string; cancel?: string; cancelled?: boolean }) => {
     try { await api.put('/api/schedule/options', body); void qc.invalidateQueries({ queryKey: ['schedule-options'] }); } catch (e) { toast.error(e); }
   };
   const showTime = opts.data?.showTime ?? true;
@@ -149,6 +150,11 @@ function SchedulePanel() {
       <label className="flex items-center gap-1.5 text-xs text-ink-300" title="The DOUBLE PTS label on the day-schedule board, for this day">
         <input type="checkbox" checked={!!opts.data?.double?.[day]} onChange={(e) => void setOpts({ date: day, double: e.target.checked })} /> Double points
       </label>
+      {opts.data?.double?.[day] && (
+        <span className="w-36" title="The label's text for this day, e.g. R4 – DOUBLE PTS when only race 4 on is double. Empty = DOUBLE PTS. A longer text gets the wide pill: load day_schedule_4_races_double_pts_r4.gtzip">
+          <SaveInput value={opts.data?.doubleLabel?.[day] ?? ''} onSave={(v) => setOpts({ date: day, doubleLabel: v })} label="Double points label" placeholder="DOUBLE PTS" maxLength={24} className="text-xs uppercase" />
+        </span>
+      )}
       <div className="flex items-center" role="group" aria-label="Schedule day">
         <Button size="sm" variant="ghost" onClick={() => setDate(shiftDate(day, -1))} aria-label="Previous day">‹</Button>
         <input type="date" className="input w-40 py-1 text-sm" value={day} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Schedule day" />
