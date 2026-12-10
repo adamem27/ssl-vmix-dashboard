@@ -44,6 +44,29 @@ describe('the long sponsor bar', () => {
   });
 });
 
+describe('logo sizes on the sponsor bar', () => {
+  /** the height (px, at 2×) of the ink in the bar between x0 and x1 (pt) */
+  const inkHeight = (im: PNG, x0: number, x1: number) => {
+    const bar = SPONSOR_BARS.wide;
+    let top = im.height, bottom = -1;
+    for (let y = 0; y < im.height; y++) for (let x = (x0 - bar.x) * 2; x < (x1 - bar.x) * 2; x++) if (im.data[(y * im.width + x) * 4 + 3] > 128) { top = Math.min(top, y); bottom = Math.max(bottom, y); }
+    return bottom - top + 1;
+  };
+  it('a stacked logo is not held to 36 pt tall beside the wordmarks (Adam, 10 Dec)', () => {
+    const png = drawSponsorBar('wide', [logo(300, 40), logo(120, 100), logo(120, 100), logo(300, 40)]);
+    if (!png) return;
+    const im = PNG.sync.read(png);
+    expect(inkHeight(im, 655, 875)).toBeGreaterThan(36 * 2 + 4);
+  });
+  it('a logo made larger or smaller by hand (%)', () => {
+    const at = (pct: number) => { const png = drawSponsorBar('wide', [logo(120, 30), logo(120, 30)], [100, pct]); return png && inkHeight(PNG.sync.read(png), 960, 1500); };
+    const base = at(100);
+    if (base == null) return;
+    expect(at(150)!).toBeGreaterThan(base * 1.3);
+    expect(at(50)!).toBeLessThan(base * 0.6);
+  });
+});
+
 describe('sponsor logos in the TRACKING GFX tab', () => {
   it('uploads a logo, lists it, serves it and the bar, and removes it through the config', async () => {
     const { db, ctx, sync } = setup();
