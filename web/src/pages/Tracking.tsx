@@ -6,7 +6,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 /** What GET /api/tracking answers (server/src/services/tracking/engine.ts view()). */
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
-  pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; projRace: number; texts: Record<string, string>; sponsors: string[];
+  pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; projRace: number; texts: Record<string, string>; sponsors: string[]; sponsorScale: Record<string, number>;
   marksMark: string; gradLarge: boolean; gradSmall: boolean; overlays: Record<string, number>; bars: Record<string, boolean>; windMode: 'course' | 'auto' | 'manual'; windDir: number;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
@@ -749,10 +749,17 @@ function SponsorsCard({ v, save, onChange }: { v: TrackingView; save: (p: Partia
     try { for (const f of Array.from(files)) await api.upload('/api/tracking/sponsors', f); onChange(); } catch (e) { toast.error(e); } finally { setBusy(false); }
   };
   const move = (i: number, d: number) => { const l = [...list]; const [x] = l.splice(i, 1); l.splice(i + d, 0, x); save({ sponsors: l }); };
+  // a logo's size by hand, % of its automatic size (50–200, 10 a step)
+  const scale = v.config.sponsorScale ?? {};
+  const resize = (n: string, d: number) => {
+    const next = Math.max(50, Math.min(200, (scale[n] ?? 100) + d));
+    const { [n]: _, ...rest } = scale;
+    save({ sponsorScale: next === 100 ? rest : { ...rest, [n]: next } });
+  };
   return (
     <div className="space-y-3">
-      <p className="text-xs text-ink-400">The long bar under the large boards (result, results, stats, chart). Logos are spread evenly left and right of the SSL emblem, in this order, each the same visual size; backgrounds are cleared. On air within a second.</p>
-      <img src={`/api/tracking/sponsor-bar?kind=wide&v=${encodeURIComponent(list.join(','))}`} alt="" className="w-full rounded-full bg-[#d8e1ef]" />
+      <p className="text-xs text-ink-400">The long bar under the large boards (result, results, stats, chart). Logos are spread evenly left and right of the SSL emblem, in this order, each the same visual size (+ / − beside a logo makes it larger or smaller by hand; click the % for automatic); backgrounds are cleared. On air within a second.</p>
+      <img src={`/api/tracking/sponsor-bar?kind=wide&v=${encodeURIComponent(list.map((n) => `${n}@${scale[n] ?? 100}`).join(','))}`} alt="" className="w-full rounded-full bg-[#d8e1ef]" />
       <div className="flex flex-wrap gap-2">
         {list.map((n, i) => (
           <div key={n} className="flex items-center gap-1 rounded-md border border-ink-700 bg-[#d8e1ef] p-1">
@@ -760,6 +767,11 @@ function SponsorsCard({ v, save, onChange }: { v: TrackingView; save: (p: Partia
             <div className="flex flex-col text-[10px] text-ink-900">
               <button disabled={i === 0} onClick={() => move(i, -1)} title="Move left">◀</button>
               <button disabled={i === list.length - 1} onClick={() => move(i, 1)} title="Move right">▶</button>
+            </div>
+            <div className="flex flex-col items-center text-[10px] leading-tight text-ink-900" title="Size on the bar, % of the automatic size">
+              <button disabled={(scale[n] ?? 100) >= 200} onClick={() => resize(n, 10)} aria-label="Larger" className="font-bold disabled:opacity-30">+</button>
+              <button onClick={() => resize(n, 100 - (scale[n] ?? 100))} title="Back to the automatic size" className={cx('tabular-nums', (scale[n] ?? 100) !== 100 && 'font-bold text-accent-600')}>{scale[n] ?? 100}%</button>
+              <button disabled={(scale[n] ?? 100) <= 50} onClick={() => resize(n, -10)} aria-label="Smaller" className="font-bold disabled:opacity-30">−</button>
             </div>
             <button className="px-1 text-xs font-bold text-red-700" onClick={() => save({ sponsors: list.filter((x) => x !== n) })} title="Remove">✕</button>
           </div>
