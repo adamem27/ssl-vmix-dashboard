@@ -1,8 +1,14 @@
 {
-  "version": "1.0.361",
-  "commit": "e23d94f",
-  "date": "2026-12-10T12:40:40Z",
+  "version": "1.0.362",
+  "commit": "e89f4ac",
+  "date": "2026-12-10T12:44:59Z",
   "changes": [
+    {
+      "version": "1.0.362",
+      "commit": "e89f4ac",
+      "date": "2026-12-10T12:44:59Z",
+      "text": "Tracking keys: TIMING + POINTS and GROUP PROJECTED on row 1; row 2 names, progress, then the finish boards on the right (#76)"
+    },
     {
       "version": "1.0.361",
       "commit": "e23d94f",
@@ -476,12 +482,6 @@
       "commit": "d208c0a",
       "date": "2026-11-26T20:14:13Z",
       "text": "Line-up sponsor strip back to the sizing before the visual-area change, the logos a little bigger (88% of a row up to 112 px), and a 28 px gap under the TEAM PARTNERS label; the lower third tab keeps the visual-area sizing"
-    },
-    {
-      "version": "1.0.282",
-      "commit": "2080343",
-      "date": "2026-11-26T19:52:37Z",
-      "text": "RSA sponsors: the line-up only Sponsor logo 1, the lower third Sponsor logo 2; their logos only sized, never recoloured, their background kept (also at upload)"
     }
   ]
 }
