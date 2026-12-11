@@ -3,7 +3,7 @@
  * matches them loosely (case, spaces, GT's 15-character cut), so "POS 1.Text" also fills "pos1.Text".
  * Rows are numbered from 1 in race order; rows beyond the boats in the race are sent empty.
  */
-import { alongCourse, courseDistance, estimateWind, legAxes, legBearing, recentCog, sailingDistance, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats, withStatus, BoardRow, ProjectedRow, TrackStats } from './calc.js';
+import { alongCourse, courseDistance, estimateWind, legAxes, legBearing, recentCog, sailingDistance, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats, withStatus, BoardRow, ProjectedRow, TackAngles, TrackStats } from './calc.js';
 import { FeedSnapshot, RaceHistory } from './feed.js';
 import { distance, midpoint, LatLng } from './geo.js';
 
@@ -98,6 +98,8 @@ export interface FieldContext {
   projRace?: number;
   /** boats out of this race, set by hand: actor id → DNF, RET, OCS… (calc.ts BOAT_STATUS) */
   status?: Record<string, string>;
+  /** the boats' angles off the wind (upwind) and off dead downwind, degrees, as set in the tab; none = 42 / 35 */
+  tackAngles?: TackAngles;
   /** points off in this race by team id (late declaration…), counted once the race is under way */
   penalty?: Map<string, number>;
   staleAfterS?: number;
@@ -265,7 +267,7 @@ export function courseMarkPositions(s: FeedSnapshot): { id: string; name: string
 
 /** The wind as the boats sailing show it (estimateWind on their courses over ground, by leg); null = can't tell
  * (before the start, no course, all on a reach). `prev`: the wind found before. */
-export function windFromBoats(s: FeedSnapshot, prev: number | null, staleAfterS?: number): number | null {
+export function windFromBoats(s: FeedSnapshot, prev: number | null, staleAfterS?: number, tack?: TackAngles): number | null {
   if (s.phase !== 'racing') return null;
   const legs = legAxes(courseMarkPositions(s).map((m) => m.pos));
   if (!legs) return null;
@@ -278,7 +280,7 @@ export function windFromBoats(s: FeedSnapshot, prev: number | null, staleAfterS?
     const cog = recentCog(s.history.tracks.get(r.actorId) ?? [], s.now);
     if (cog != null) boats.push({ leg: passed - 1, cog });
   }
-  return estimateWind(legs, boats, prev);
+  return estimateWind(legs, boats, prev, tack);
 }
 
 /** How many split marks (start included) a boat has passed, by start number. */
@@ -290,7 +292,7 @@ function passedBy(s: FeedSnapshot, startNumber: string): number {
  * unknown) and the distance it still has to sail to it in metres (sailingDistance: on its tacks upwind, its gybes
  * downwind, as GeoRacing measures it; null = unknown). `wind`: where it blows from; none = the course laid square to
  * it (the first leg straight upwind). */
-export function legInfo(s: FeedSnapshot, rows: BoardRow[], wind?: number | null) {
+export function legInfo(s: FeedSnapshot, rows: BoardRow[], wind?: number | null, tack?: TackAngles) {
   const marks = courseMarkPositions(s);
   const legs = Math.max(0, marks.length - 1);
   const lead = rows.find((r) => !r.finished) ?? rows[0];
@@ -302,7 +304,7 @@ export function legInfo(s: FeedSnapshot, rows: BoardRow[], wind?: number | null)
   const next = marks[Math.max(1, passed)];
   const p = s.live?.positions.find((x) => x.id === lead.actorId);
   const first = marks[0]?.pos && marks[1]?.pos ? legBearing({ from: marks[0].pos, to: marks[1].pos }) : null;
-  const toMark = next?.pos && p && (p.lat || p.lng) ? sailingDistance({ lat: p.lat, lng: p.lng }, next.pos, wind ?? first) : null;
+  const toMark = next?.pos && p && (p.lat || p.lng) ? sailingDistance({ lat: p.lat, lng: p.lng }, next.pos, wind ?? first, tack) : null;
   return { leg, legs, toMark, nextName: next?.name ?? '' };
 }
 
@@ -325,7 +327,7 @@ function header(f: F, s: FeedSnapshot, ctx: FieldContext, rows?: BoardRow[]) {
   f.set('RACENO.Text', String(no ?? ''));
   const raceWord = txt(ctx, 'race');
   f.set('RACETITLE.Text', no ? `${raceWord.charAt(0).toUpperCase()}${raceWord.slice(1).toLowerCase()} ${no}` : s.race?.name ?? '');
-  const li = legInfo(s, rows ?? board(s, ctx), ctx.wind);
+  const li = legInfo(s, rows ?? board(s, ctx), ctx.wind, ctx.tackAngles);
   // four leg places: the current leg bright (LEGON n), the others dim (LEGOFF n)
   for (let n = 1; n <= LEG_SLOTS; n++) {
     f.set(`LEGON ${n}.Text`, n === li.leg ? String(n) : '');

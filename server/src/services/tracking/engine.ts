@@ -57,10 +57,14 @@ export const trackingConfigSchema = z.object({
   /** the boards' distances refresh this often (s); a change of places shows once it has held this long too */
   boardRefreshS: z.number().min(1).max(10).default(2),
   /** how the boards measure progress on a leg: course = along the line mark to mark; auto = along the wind axis, the wind
-   * worked out from the boats' courses (42° either side of it upwind, 35° off dead downwind); manual = along `windDir` */
+   * worked out from the boats' courses (tackUp either side of it upwind, tackDown off dead downwind); manual = along `windDir` */
   windMode: z.enum(['course', 'auto', 'manual']).default('auto'),
   /** the wind by hand: where it blows from, degrees (manual) */
   windDir: z.number().min(0).max(360).default(0),
+  /** the boats' angle off the wind on a beat and off dead downwind on a run, degrees (AUTO wind and the distance to the
+   * mark on the tacks / gybes): 42 and 35 (145° to the wind) unless set in the tab (Adam, 11 Dec) */
+  tackUp: z.number().min(25).max(60).default(42),
+  tackDown: z.number().min(15).max(60).default(35),
   /** points for 1st, 2nd… place in a race (projected points); empty = no race points */
   pointsByPlace: z.array(z.number()).default([4, 3, 2, 1]),
   /** double points races (e.g. 10 December): every place's points ×2 in the projection */
@@ -316,11 +320,12 @@ export class TrackingEngine {
   /** the wind the boards measure on now (where it blows from, degrees); null = mark to mark */
   private windFor(s: FeedSnapshot): number | null {
     const c = this.config;
-    const key = `${s.source}|${s.race?.id ?? ''}`;
+    // new angles read the wind afresh (the old reading was fitted to the old ones)
+    const key = `${s.source}|${s.race?.id ?? ''}|${c.tackUp}|${c.tackDown}`;
     if (this.autoWind.key !== key) this.autoWind = { key, dir: null, at: 0 };
     // the boats' wind is read every tick whatever the mode, so the panel shows it beside the one set by hand (Adam, 9 Dec)
     const w = this.autoWind;
-    const est = windFromBoats(s, w.dir, c.staleAfterS);
+    const est = windFromBoats(s, w.dir, c.staleAfterS, { up: c.tackUp, down: c.tackDown });
     if (est != null) {
       // a tenth of the way to each new reading (a tick a second): a shift shows over ~10 s, one odd reading hardly at all
       w.dir = w.dir == null ? est : (w.dir + 0.1 * headingDelta(w.dir, est) + 360) % 360;
@@ -488,7 +493,7 @@ export class TrackingEngine {
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: (s.race?.id && c.status[s.race.id]) || undefined,
+    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: (s.race?.id && c.status[s.race.id]) || undefined, tackAngles: { up: c.tackUp, down: c.tackDown },
       penalty: new Map(Object.entries((s.race?.id && c.penalty[s.race.id]) || {}).map(([actor, p]) => [info.get(actor)?.teamId ?? '', p] as [string, number]).filter(([id, p]) => id && p)) };
     this.memo = { key, v };
     return v;
