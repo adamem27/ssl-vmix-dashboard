@@ -67,6 +67,43 @@ describe('split and finish times put right by hand', () => {
   });
 });
 
+describe('split and finish times set by hand (Adam, 11 Dec: a tracker missed the mark)', () => {
+  const actor = (id: string, nat: string) => ({ id, name: nat, shortName: nat, startNumber: id, nationality: nat, color: '', active: true });
+  const withActors = () => { const s = snap(); s.actors = [actor('a', 'BRN'), actor('b', 'IND'), actor('c', 'OMN'), actor('d', 'KUW')]; return s; };
+  it('only on a mark BY HAND', () => {
+    const s = withActors();
+    expect(() => correct({}, correctionMarks(s, {}), { action: 'set', mark: 'm1', boat: 'd', how: 'last' })).toThrow(/BY HAND/);
+  });
+  it('the card lists the boats with no time there; last / first / a typed time put one in, in its place', () => {
+    const s = withActors();
+    const m1 = () => correctionMarks(applyCorrections(s, c), c).find((m) => m.key === 'm1')!;
+    let c = correct({}, correctionMarks(s, {}), { action: 'manual', mark: 'm1' });
+    expect(m1().missing.map((b) => b.code)).toEqual(['KUW']);
+    c = correct(c, correctionMarks(applyCorrections(s, c), c), { action: 'set', mark: 'm1', boat: 'd', how: 'last' });
+    expect(m1().rows.map((r) => [r.code, r.raceS, r.set])).toEqual([['BRN', 400, false], ['IND', 401, false], ['OMN', 430, false], ['KUW', 430, true]]);
+    expect(m1().missing).toEqual([]);
+    const k = applyCorrections(s, c).splits[0].splits.find((x: any) => x.nationality === 'KUW')!;
+    expect([k.rank, k.time, k.actorId]).toEqual([4, iso(430), 'd']);
+    c = correct(c, correctionMarks(applyCorrections(s, c), c), { action: 'set', mark: 'm1', boat: 'd', how: 'time', seconds: 405.5 });
+    expect(m1().rows.map((r) => r.code)).toEqual(['BRN', 'IND', 'KUW', 'OMN']);
+    // a boat GeoRacing has a time for: the one set by hand stands instead
+    c = correct(c, correctionMarks(applyCorrections(s, c), c), { action: 'set', mark: 'm1', boat: 'c', how: 'first' });
+    expect(m1().rows.map((r) => [r.code, r.raceS])).toEqual([['BRN', 400], ['OMN', 400], ['IND', 401], ['KUW', 405.5]]);
+    // cleared: GeoRacing's again, and KUW back among the missing
+    c = correct(c, correctionMarks(applyCorrections(s, c), c), { action: 'clear', mark: 'm1', boat: 'c' });
+    c = correct(c, correctionMarks(applyCorrections(s, c), c), { action: 'clear', mark: 'm1', boat: 'd' });
+    expect(c).toEqual({ m1: {} });
+    expect(m1().missing.map((b) => b.code)).toEqual(['KUW']);
+  });
+  it('a finish set by hand finishes the boat on every board', () => {
+    const s = withActors();
+    let c = correct({}, correctionMarks(s, {}), { action: 'manual', mark: FINISH });
+    expect(correctionMarks(s, c)[0].missing.map((b) => b.code)).toEqual(['OMN', 'KUW']);
+    c = correct(c, correctionMarks(applyCorrections(s, c), c), { action: 'set', mark: FINISH, boat: 'c', how: 'time', seconds: 1520 });
+    expect(order(applyCorrections(s, c))).toEqual(['BRN', 'IND', 'OMN']);
+  });
+});
+
 describe('split times shown by their own time when the graphics run late (delay)', async () => {
   const { splitsUntil } = await import('../src/services/tracking/feed.js');
   it('a split that has come shows once the delayed clock reaches its time, not a delay after it came', () => {

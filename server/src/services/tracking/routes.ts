@@ -83,11 +83,14 @@ export function registerTrackingRoutes(app: FastifyInstance, ctx: AssetCtx, engi
     const mark = String(b.mark ?? ''), boat = String(b.boat ?? '');
     if (!mark) throw badRequest('mark is required.');
     const action = b.action;
-    if (!['manual', 'auto', 'nudge', 'up', 'down'].includes(action)) throw badRequest('action: manual, auto, nudge, up or down');
+    if (!['manual', 'auto', 'nudge', 'up', 'down', 'set', 'clear'].includes(action)) throw badRequest('action: manual, auto, nudge, up, down, set or clear');
     if (action !== 'manual' && action !== 'auto' && !boat) throw badRequest('boat is required.');
     const seconds = Number(b.seconds);
     if (action === 'nudge' && !(Number.isFinite(seconds) && Math.abs(seconds) <= 600)) throw badRequest('seconds: a number up to 600.');
-    try { return engine.correct({ action, mark, boat, seconds } as any); } catch (e: any) { throw badRequest(String(e?.message ?? e)); }
+    const how = String(b.how ?? '');
+    if (action === 'set' && !['now', 'first', 'last', 'time'].includes(how)) throw badRequest('how: now, first, last or time');
+    if (action === 'set' && how === 'time' && !(Number.isFinite(seconds) && seconds >= 0 && seconds <= 6 * 3600)) throw badRequest('seconds: the race time, 0 to 6 hours.');
+    try { return engine.correct({ action, mark, boat, seconds, how } as any); } catch (e: any) { throw badRequest(String(e?.message ?? e)); }
   });
   app.post('/api/tracking/tick', async () => { await engine.tick(); return engine.view(); });
   // "refresh now" in the tab: the race list (start times) read again at once

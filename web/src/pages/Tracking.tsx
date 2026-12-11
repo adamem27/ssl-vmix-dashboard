@@ -401,8 +401,8 @@ function TackAngleRow({ v, save }: { v: TrackingView; save: Save }) {
 }
 
 /** GET /api/tracking/corrections (server/src/services/tracking/corrections.ts) */
-interface CorrectionRow { key: string; code: string; name: string; rank: number; raceS: number | null; gapS: number | null; offsetS: number }
-interface CorrectionMark { key: string; name: string; manual: boolean; rows: CorrectionRow[] }
+interface CorrectionRow { key: string; code: string; name: string; rank: number; raceS: number | null; gapS: number | null; offsetS: number; set?: boolean }
+interface CorrectionMark { key: string; name: string; manual: boolean; rows: CorrectionRow[]; missing?: { key: string; code: string; name: string }[] }
 interface Corrections { raceId: string; raceName: string; marks: CorrectionMark[] }
 
 const fmtRace = (s: number | null) => {
@@ -410,6 +410,30 @@ const fmtRace = (s: number | null) => {
   const t = Math.max(0, s), m = Math.floor(t / 60), sec = t - m * 60;
   return `${m}:${sec.toFixed(1).padStart(4, '0')}`;
 };
+/** A race time typed in: m:ss, m:ss.s, h:mm:ss or seconds; null = not one. */
+const parseRace = (t: string): number | null => {
+  const p = t.trim().replace(',', '.').split(':');
+  if (!p[0] || p.length > 3 || p.some((x) => !/^\d+(\.\d+)?$/.test(x))) return null;
+  return p.reduce((a, x) => a * 60 + Number(x), 0);
+};
+
+/** Set a boat's time at a mark by hand (Adam, 11 Dec): the race clock now, the first's or the last's time there, or typed. */
+function SetTime({ code, busy, hasOthers, onSet }: { code: string; busy: boolean; hasOthers: boolean; onSet: (how: 'now' | 'first' | 'last' | 'time', seconds?: number) => void }) {
+  const [t, setT] = useState('');
+  const sec = parseRace(t);
+  const b = 'h-8 rounded-md border border-ink-700 bg-ink-950 px-2 text-xs font-bold text-ink-200 hover:border-ink-500 disabled:opacity-30';
+  return (
+    <span className="flex flex-wrap items-center gap-1">
+      <button className={b} disabled={busy} onClick={() => onSet('now')} title={`${code}: the race clock now`}>NOW</button>
+      <button className={b} disabled={busy || !hasOthers} onClick={() => onSet('first')} title={`${code}: the same time as the first boat here`}>= FIRST</button>
+      <button className={b} disabled={busy || !hasOthers} onClick={() => onSet('last')} title={`${code}: the same time as the last boat here`}>= LAST</button>
+      <input className={cx('h-8 w-20 rounded-md border bg-ink-950 px-1 text-center font-mono text-xs tabular-nums', t && sec == null ? 'border-red-500' : 'border-ink-700')} placeholder="m:ss.s"
+        value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && sec != null) { onSet('time', sec); setT(''); } }} aria-label={`${code} race time`} />
+      <button className={b} disabled={busy || sec == null} onClick={() => { if (sec != null) { onSet('time', sec); setT(''); } }}>SET</button>
+    </span>
+  );
+}
+
 const fmtOff = (s: number) => `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(Math.abs(s) % 1 ? 1 : 0)} s`;
 
 /**
@@ -476,6 +500,7 @@ function TimesCard() {
   const q = useQuery({ queryKey: ['tracking-corrections'], queryFn: () => api.get<Corrections>('/api/tracking/corrections'), refetchInterval: 1000 });
   const [pick, setPick] = useState('finish');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState('');
   const marks = q.data?.marks ?? [];
   const m = marks.find((x) => x.key === pick) ?? marks[0];
   const act = async (body: object) => {
@@ -488,7 +513,7 @@ function TimesCard() {
     <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
       <div className="flex items-center gap-2">
         <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Finish &amp; split times</h2>
-        <span className="text-xs text-ink-500">put the order right when the tracking has it wrong</span>
+        <span className="text-xs text-ink-500">put the order right, or set a time the tracking missed</span>
       </div>
       {!q.data?.raceId ? <div className="text-sm text-ink-400">No race picked.</div> : (
         <>
@@ -508,27 +533,50 @@ function TimesCard() {
               {!m.rows.length ? <div className="text-sm text-ink-400">{m.key === 'finish' ? 'No boat has finished yet.' : 'No boat at this mark yet.'}</div> : (
                 <ol className="space-y-1">
                   {m.rows.map((r, i) => (
-                    <li key={r.key} className={cx('flex items-center gap-2 rounded-lg border px-2 py-1.5', r.offsetS ? 'border-amber-600/60 bg-amber-950/30' : 'border-ink-800 bg-ink-950/60')}>
+                    <li key={r.key} className={cx('flex flex-wrap items-center gap-2 rounded-lg border px-2 py-1.5', r.offsetS ? 'border-amber-600/60 bg-amber-950/30' : 'border-ink-800 bg-ink-950/60')}>
                       <span className="w-6 text-center text-lg font-black tabular-nums text-ink-100">{i + 1}</span>
                       <span className="w-14 font-bold text-ink-50">{r.code}</span>
                       <span className="w-20 font-mono tabular-nums text-ink-200">{fmtRace(r.raceS)}</span>
                       <span className="w-16 font-mono text-sm tabular-nums text-ink-400">{r.gapS == null ? '' : `+${r.gapS.toFixed(1)}`}</span>
                       <span className="w-14 text-xs font-bold tabular-nums text-amber-300">{r.offsetS ? fmtOff(r.offsetS) : ''}</span>
+                      {r.set && <span className="rounded bg-amber-500/20 px-1 text-[10px] font-bold uppercase text-amber-300" title="Time set by hand">hand</span>}
                       {m.manual && (
                         <span className="ml-auto flex gap-1">
                           <button className={btn} disabled={busy || i === 0} aria-label={`${r.code} up`} onClick={() => act({ action: 'up', mark: m.key, boat: r.key })}>▲</button>
                           <button className={btn} disabled={busy || i === m.rows.length - 1} aria-label={`${r.code} down`} onClick={() => act({ action: 'down', mark: m.key, boat: r.key })}>▼</button>
                           <button className={btn} disabled={busy} onClick={() => act({ action: 'nudge', mark: m.key, boat: r.key, seconds: -1 })}>−1 s</button>
                           <button className={btn} disabled={busy} onClick={() => act({ action: 'nudge', mark: m.key, boat: r.key, seconds: 1 })}>+1 s</button>
+                          <button className={cx(btn, editing === `${m.key}|${r.key}` && 'border-accent-500 text-accent-300')} disabled={busy} title="Set this boat's time" onClick={() => setEditing(editing === `${m.key}|${r.key}` ? '' : `${m.key}|${r.key}`)}>✎</button>
+                          {(r.set || r.offsetS !== 0) && <button className={btn} disabled={busy} title="Back to GeoRacing's time" onClick={() => act({ action: 'clear', mark: m.key, boat: r.key })}>✕</button>}
                         </span>
+                      )}
+                      {m.manual && editing === `${m.key}|${r.key}` && (
+                        <div className="basis-full pl-8">
+                          <SetTime code={r.code} busy={busy} hasOthers={m.rows.length > 1} onSet={(how, seconds) => { void act({ action: 'set', mark: m.key, boat: r.key, how, seconds }); setEditing(''); }} />
+                        </div>
                       )}
                     </li>
                   ))}
                 </ol>
               )}
+              {!!m.missing?.length && (
+                // boats with no time here: the tracker missed them, or they are still to come (Adam, 11 Dec)
+                <div className="space-y-1">
+                  <div className="text-xs font-bold uppercase tracking-widest text-ink-500">No time here</div>
+                  {m.missing.map((b) => (
+                    <div key={b.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-ink-700 px-2 py-1.5">
+                      <span className="w-14 font-bold text-ink-300">{b.code}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm text-ink-500">{b.name}</span>
+                      {m.manual
+                        ? <SetTime code={b.code} busy={busy} hasOthers={m.rows.length > 0} onSet={(how, seconds) => act({ action: 'set', mark: m.key, boat: b.key, how, seconds })} />
+                        : <span className="text-xs text-ink-500">BY HAND to set its time</span>}
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="text-xs text-ink-500">
                 {m.manual
-                  ? '▲ ▼ swap a boat with the one above or below (they swap times). −1 s / +1 s move one boat. Boats still to come keep coming from GeoRacing. AUTO drops the changes at this mark.'
+                  ? '▲ ▼ swap a boat with the one above or below (they swap times). −1 s / +1 s move one boat. ✎ sets a boat\'s time: NOW (the race clock), = FIRST / = LAST (the first\'s or the last\'s time here) or a race time typed in (m:ss.s); boats with no time here get theirs the same way. ✕ = GeoRacing\'s time again. Boats still to come keep coming from GeoRacing. AUTO drops the changes at this mark.'
                   : 'Times as GeoRacing has them. BY HAND to put them right; every graphic follows within a second.'}
               </div>
             </>
