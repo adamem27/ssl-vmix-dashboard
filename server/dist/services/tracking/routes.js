@@ -75,6 +75,11 @@ export function registerTrackingRoutes(app, ctx, engine) {
         return reply.type('image/png').header('Cache-Control', 'no-store').send(fs.createReadStream(abs));
     });
     // boats out of the race (DNF, RET, OCS…): the race's boats and their status, and one change
+    // the 2D map (map.ts): ?tail= seconds of track behind each boat (default 30 min)
+    app.get('/api/tracking/map', async (req) => {
+        const t = Number(req.query?.tail);
+        return engine.mapView(Number.isFinite(t) && t > 0 ? Math.min(t, 3 * 3600) : undefined);
+    });
     app.get('/api/tracking/status', async () => engine.statusView());
     app.post('/api/tracking/status', async (req) => {
         const b = req.body ?? {};

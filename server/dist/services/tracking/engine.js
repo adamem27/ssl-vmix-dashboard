@@ -16,6 +16,7 @@ import { groupLabel } from '../groups.js';
 import { TrackingFeed } from './feed.js';
 import { liveSource, recordingSource, ReplayClock, simSource } from './source.js';
 import { syntheticRace, SCENARIOS } from './synthetic.js';
+import { trackingMap } from './map.js';
 import { loadArchiveRace, listArchiveRaces } from './archive.js';
 import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet } from './mapping.js';
@@ -500,6 +501,20 @@ export class TrackingEngine {
             penalty: new Map(Object.entries((s.race?.id && c.penalty[s.race.id]) || {}).map(([actor, p]) => [info.get(actor)?.teamId ?? '', p]).filter(([id, p]) => id && p)) };
         this.memo = { key, v };
         return v;
+    }
+    /** The 2D map of the race now (map.ts): the course, the boats and their tails, the wind used and the boats' angles. */
+    mapView(tailS) {
+        // the map open counts as the tab open: the engine keeps reading GeoRacing (tick) while it is
+        this.viewedAt = Date.now();
+        const s = this.feed.snapshot();
+        const c = this.config;
+        const ctx = this.fieldContext(s);
+        const wind = c.windMode === 'course' ? null : c.windMode === 'manual' ? c.windDir % 360 : this.autoWind.dir;
+        const rows = this.shownBoard.rows.length ? this.shownBoard.rows : board(s, ctx);
+        return trackingMap(s, rows, {
+            wind, mode: c.windMode, auto: this.autoWind.dir == null ? null : Math.round(this.autoWind.dir), manual: c.windDir, tack: { up: c.tackUp, down: c.tackDown }, tailS,
+            codeOf: (id, nat) => ctx.teams.get(id)?.code || nat,
+        });
     }
     viewedAt = 0;
     view() {

@@ -230,7 +230,7 @@ export function windFromBoats(s, prev, staleAfterS, tack) {
     return estimateWind(legs, boats, prev, tack);
 }
 /** How many split marks (start included) a boat has passed, by start number. */
-function passedBy(s, startNumber) {
+export function passedBy(s, startNumber) {
     return s.splits.filter((m) => m.splits.some((x) => x.startNumber === startNumber)).length;
 }
 /** The leader's leg (1…legs), the mark it sails to (its name in the course: MARK 1, GATE 2, FINISH; '' = none or
