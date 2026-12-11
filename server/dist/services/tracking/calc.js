@@ -411,14 +411,18 @@ export function tieA8(a, b) {
     }
     return 0;
 }
-export function projectedStanding(standing0, liveOrder, pointsByPlace) {
+/**
+ * penalty: points off a team's score in this race (e.g. −1 for a late declaration, Adam 11 Dec), team id → points.
+ * It counts only once the race is sailed: while the race has no order yet (before the start) nothing is taken off.
+ */
+export function projectedStanding(standing0, liveOrder, pointsByPlace, penalty) {
     // a boat of the race with no row in the Results tab yet counts with 0 points, after the teams there
     const known = new Set(standing0.map((s) => s.teamId));
     const standing = [...standing0, ...liveOrder.filter((id) => !known.has(id)).map((teamId) => ({ teamId, points: 0 }))];
     const prev = new Map(standing.map((s, i) => [s.teamId, i]));
     const rows = standing.map((s) => {
         const place = liveOrder.indexOf(s.teamId);
-        const racePoints = place >= 0 ? pointsByPlace[place] ?? 0 : 0;
+        const racePoints = (place >= 0 ? pointsByPlace[place] ?? 0 : 0) + (liveOrder.length ? penalty?.get(s.teamId) ?? 0 : 0);
         return { teamId: s.teamId, points: s.points, racePoints, projected: Math.round((s.points + racePoints) * 100) / 100, position: 0, previousPosition: (prev.get(s.teamId) ?? 0) + 1, move: 0 };
     });
     // ties broken by RRS A8 (Adam, 9 Dec), the race now counted as the last race: A8.1 the race scores best to worst,

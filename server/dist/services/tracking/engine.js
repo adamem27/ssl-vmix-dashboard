@@ -75,6 +75,8 @@ export const trackingConfigSchema = z.object({
     corrections: z.record(z.string(), z.record(z.string(), z.record(z.string(), z.number()))).default({}),
     /** boats out of a race, set by hand (calc.ts BOAT_STATUS): race id → actor id → DNF, RET, OCS… */
     status: z.record(z.string(), z.record(z.string(), z.string().max(4))).default({}),
+    /** points off a boat's score in a race (a late declaration: −1), race id → actor id → points (negative) */
+    penalty: z.record(z.string(), z.record(z.string(), z.number().min(-10).max(0))).default({}),
     /** the long sponsor bar of the large boards: uploaded logos (sponsors.ts file names), left to right */
     sponsors: z.array(z.string().regex(/^[a-z0-9_-]+\.png$/i)).max(12).default([]),
     /** a logo's size on the bar by hand, % of its automatic size (file name → %; none = 100) */
@@ -386,7 +388,7 @@ export class TrackingEngine {
         const set = (raceId && this.config.status[raceId]) || {};
         return {
             raceId, raceName: s.race?.name ?? '', codes: BOAT_STATUS,
-            boats: s.actors.map((a) => ({ actorId: a.id, name: a.name, code: ctx.teams.get(a.id)?.code || a.nationality, status: set[a.id] ?? '' })),
+            boats: s.actors.map((a) => ({ actorId: a.id, name: a.name, code: ctx.teams.get(a.id)?.code || a.nationality, status: set[a.id] ?? '', penalty: (raceId && this.config.penalty[raceId]?.[a.id]) || 0 })),
         };
     }
     /** A boat put out of the race now, or back in (''): the boards show it at the next tick. */
@@ -405,6 +407,23 @@ export class TrackingEngine {
         const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== raceId));
         setTrackingConfig(this.ctx.db, { status: Object.keys(next).length ? { ...rest, [raceId]: next } : rest });
         this.smoother.reset();
+        return this.statusView();
+    }
+    /** Points off a boat's score in the race now (a late declaration: −1), or none (0): in the projections at once. */
+    setPenalty(actorId, points) {
+        const s = this.feed.snapshot();
+        const raceId = s.race?.id;
+        if (!raceId)
+            throw new Error('No race picked.');
+        if (!s.actors.some((a) => a.id === actorId))
+            throw new Error('No such boat in this race.');
+        if (!Number.isFinite(points) || points > 0 || points < -10)
+            throw new Error('Penalty: 0 to −10 points.');
+        const all = this.config.penalty;
+        const { [actorId]: _, ...others } = all[raceId] ?? {};
+        const next = points ? { ...others, [actorId]: points } : others;
+        const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== raceId));
+        setTrackingConfig(this.ctx.db, { penalty: Object.keys(next).length ? { ...rest, [raceId]: next } : rest });
         return this.statusView();
     }
     /** The fields of a tracking title now (Show control sets them right before the title comes in). */
@@ -464,7 +483,8 @@ export class TrackingEngine {
             }
             catch { /* no results yet */ }
         }
-        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: (s.race?.id && c.status[s.race.id]) || undefined };
+        const v = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: (s.race?.id && c.status[s.race.id]) || undefined,
+            penalty: new Map(Object.entries((s.race?.id && c.penalty[s.race.id]) || {}).map(([actor, p]) => [info.get(actor)?.teamId ?? '', p]).filter(([id, p]) => id && p)) };
         this.memo = { key, v };
         return v;
     }
