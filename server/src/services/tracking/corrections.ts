@@ -24,15 +24,22 @@ export const markKey = (m: GrSplitMark) => (m.role === 'finish' ? FINISH : m.id)
 
 /** a mark's splits with the offsets and the times set by hand: in order of their new times, ranks and gaps worked
  * out again; a boat GeoRacing has no time for there but one set by hand is added */
-function correctMark(m: GrSplitMark, off: Record<string, number>, sn: FeedSnapshot): GrSplitMark {
+function correctMark(m: GrSplitMark, off: Record<string, number>, sn: FeedSnapshot, finishAt?: Map<string, number>): GrSplitMark {
   const start = Date.parse(sn.race?.startTime ?? '');
   const at = (race: number, fallback: string) => (Number.isFinite(start) ? new Date(start + race * 1000).toISOString() : fallback);
+  // a split's entry under its actor id or its start number (GeoRacing's split times often carry no actor id, while the
+  // finish card keys its boats by the ranks' actor ids: Adam, 11 Dec, a finish reordered BY HAND not reaching TIMING AT
+  // MARK at the finish)
+  const idOf = (x: GrSplit) => x.actorId || sn.actors.find((a) => a.startNumber && a.startNumber === x.startNumber)?.id || '';
+  const get = (x: GrSplit, pre = '') => { for (const k of [idOf(x), boatKey(x), x.startNumber]) if (k && off[pre + k] != null) return off[pre + k]; return undefined; };
   // GeoRacing: the first boat's gap is its race time, the others' the time behind it
   const first = m.splits[0]?.gap ?? 0;
   const rows = m.splits.map((s, i) => {
-    const k = boatKey(s);
-    const d = (off[k] ?? 0) / 1000;
-    const set = off[SET + k];
+    // the finish: the boat's corrected finish time from the ranks, so the line's split times keep the card's order
+    const fin = finishAt?.get(idOf(s)) ?? finishAt?.get(s.startNumber);
+    if (fin != null && Number.isFinite(start)) return { s, race: (fin - start) / 1000, time: new Date(fin).toISOString() };
+    const d = (get(s) ?? 0) / 1000;
+    const set = get(s, SET);
     if (set != null) return { s, race: set / 1000 + d, time: at(set / 1000 + d, s.time) };
     const t = Date.parse(s.time);
     return { s, race: (i === 0 ? first : first + s.gap) + d, time: Number.isFinite(t) ? new Date(t + d * 1000).toISOString() : s.time };
@@ -40,7 +47,7 @@ function correctMark(m: GrSplitMark, off: Record<string, number>, sn: FeedSnapsh
   for (const [key, ms] of Object.entries(off)) {
     if (!key.startsWith(SET)) continue;
     const k = key.slice(SET.length);
-    if (m.splits.some((x) => boatKey(x) === k || x.startNumber === k)) continue;
+    if (m.splits.some((x) => boatKey(x) === k || x.startNumber === k || idOf(x) === k)) continue;
     const a = sn.actors.find((x) => x.id === k || x.startNumber === k);
     if (!a) continue;
     const race = ms / 1000 + (off[k] ?? 0) / 1000;
@@ -61,19 +68,28 @@ const shift = (iso: string, ms: number | undefined) => {
 /** The snapshot with a race's corrections on it (none: as it is). */
 export function applyCorrections(s: FeedSnapshot, c: MarkCorrections | undefined): FeedSnapshot {
   if (!c || !Object.keys(c).length) return s;
-  const splits = s.splits.map((m) => (c[markKey(m)] && Object.keys(c[markKey(m)]).length ? correctMark(m, c[markKey(m)], s) : m));
   const fin = c[FINISH];
-  if (!fin || !Object.keys(fin).length) return { ...s, splits };
+  const hasFin = !!fin && Object.keys(fin).length > 0;
   const start = Date.parse(s.race?.startTime ?? '');
   // a finish set by hand stands instead of GeoRacing's (or is the boat's finish when it has none); else the offset
   const finish = (key: string, t: string) => {
+    if (!hasFin) return t;
     const set = fin[SET + key];
     if (set != null && Number.isFinite(start)) return new Date(start + set + (fin[key] ?? 0)).toISOString();
     return t && fin[key] ? shift(t, fin[key]) : t;
   };
+  const ranks = s.ranks.map((r) => { const t = finish(boatKey(r), r.finishTime); return t === r.finishTime ? r : { ...r, finishTime: t }; });
+  // the boats' corrected finish times (actor id and start number → ms), for the finish line's split times
+  const finishAt = new Map<string, number>();
+  if (hasFin) for (const r of ranks) { const t = Date.parse(r.finishTime); if (r.finishTime && Number.isFinite(t)) { finishAt.set(boatKey(r), t); if (r.startNumber) finishAt.set(r.startNumber, t); } }
+  const splits = s.splits.map((m) => {
+    const k = markKey(m);
+    if (k === FINISH) return hasFin ? correctMark(m, fin, s, finishAt) : m;
+    return c[k] && Object.keys(c[k]).length ? correctMark(m, c[k], s) : m;
+  });
+  if (!hasFin) return { ...s, splits };
   return {
-    ...s, splits,
-    ranks: s.ranks.map((r) => { const t = finish(boatKey(r), r.finishTime); return t === r.finishTime ? r : { ...r, finishTime: t }; }),
+    ...s, splits, ranks,
     live: s.live && { ...s.live, positions: s.live.positions.map((p) => { const t = finish(boatKey(p), p.finishTime); return t === p.finishTime ? p : { ...p, finishTime: t }; }) },
   };
 }
