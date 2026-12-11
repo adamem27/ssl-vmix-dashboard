@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../components/ui';
 
@@ -11,7 +12,7 @@ interface TrackingConfig {
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
-interface TrackingView {
+export interface TrackingView {
   config: TrackingConfig; hasToken: boolean;
   source: 'live' | 'synthetic' | 'archive' | 'recording'; replay: { kind: string; name: string } | null; clock: ClockState | null;
   now: number; clockOffsetS: number; phase: 'none' | 'before' | 'prestart' | 'racing' | 'finishing' | 'finished';
@@ -45,16 +46,15 @@ const fmtDur = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 };
 const OVERLAYS = [1, 2, 3, 4, 5, 6, 7, 8];
-type Save = (p: Partial<TrackingConfig>) => void;
+export type Save = (p: Partial<TrackingConfig>) => void;
 
-/** TRACKING GFX: one panel to run the tracking graphics: race, vMix overlays, delay, graphics IN/OUT; the rest in tabs. */
-export function TrackingPage() {
+/** The tracking settings and state (GET /api/tracking, every second) and a save that shows at once: TRACKING GFX and
+ * the race control beside the tracking map share them. */
+export function useTrackingView() {
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({ queryKey: ['tracking'], queryFn: () => api.get<TrackingView>('/api/tracking'), refetchInterval: 1000 });
-  const show = useQuery({ queryKey: ['show-tracking'], queryFn: () => api.get<{ graphics: ShowGraphic[]; vmix: { ok: boolean } }>('/api/show'), refetchInterval: 2000 });
   const refresh = () => qc.invalidateQueries({ queryKey: ['tracking'] });
-
   const save: Save = async (patch) => {
     // the change shows at once (a poll already on its way would bring the old settings back: dropped), the next
     // poll brings the server's answer
@@ -62,6 +62,19 @@ export function TrackingPage() {
     qc.setQueryData<TrackingView>(['tracking'], (old) => (old ? { ...old, config: { ...old.config, ...patch } } : old));
     try { await api.put('/api/tracking/config', patch); refresh(); } catch (e) { toast.error(e); refresh(); }
   };
+  return { q, save, refresh };
+}
+
+/**
+ * TRACKING GFX: one panel to run the tracking graphics: race, vMix overlays, delay, graphics IN/OUT; the rest in tabs.
+ * What changes during a race (wind, the boats' angles, split and finish times, boats out and penalties) is run from the
+ * race control beside the tracking map (Adam, 11 Dec).
+ */
+export function TrackingPage() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { q, save, refresh } = useTrackingView();
+  const show = useQuery({ queryKey: ['show-tracking'], queryFn: () => api.get<{ graphics: ShowGraphic[]; vmix: { ok: boolean } }>('/api/show'), refetchInterval: 2000 });
 
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
@@ -103,11 +116,9 @@ export function TrackingPage() {
               ))}
             </div>
           </section>
-          <TimesCard />
-          <StatusCard />
         </div>
         <div className="space-y-4">
-          <WindCard v={v} save={save} />
+          <RaceControlLink v={v} />
           <OutputCard v={v} save={save} />
           <MoreTabs v={v} save={save} refresh={refresh} />
         </div>
@@ -117,6 +128,24 @@ export function TrackingPage() {
 }
 
 /** Title, the one big ON/OFF and the health of the chain: GeoRacing → dashboard → vMix. */
+/** Where the race is run from now: the tracking map's race control (wind, angles, times, boats out, penalties). */
+function RaceControlLink({ v }: { v: TrackingView }) {
+  const w = v.wind;
+  const used = w.mode === 'manual' ? w.manual : w.mode === 'auto' ? w.auto : null;
+  return (
+    <section className="space-y-2 rounded-xl border border-accent-500/40 bg-accent-500/5 p-4">
+      <div className="flex items-center gap-2">
+        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Race control</h2>
+        <Link to="/vmix/tracking-map" className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-bold text-white hover:bg-accent-400">Tracking map →</Link>
+      </div>
+      <div className="text-sm text-ink-300">
+        Wind <b className="font-mono text-sky-300">{used == null ? 'course axis' : `${used}° ${compass(used)}`}</b> · {w.mode === 'manual' ? 'BY HAND' : w.mode.toUpperCase()} · angles {v.config.tackUp ?? 42}° / {v.config.tackDown ?? 35}°
+      </div>
+      <div className="text-xs text-ink-500">Wind and laylines, finish &amp; split times, boats out of the race and penalties are set beside the tracking map.</div>
+    </section>
+  );
+}
+
 function TopBar({ v, save, vmixOk }: { v: TrackingView; save: Save; vmixOk?: boolean }) {
   const stale = v.dataAgeS !== null && v.dataAgeS > v.config.staleAfterS;
   const pushAgo = v.push.at ? Math.max(0, Math.round((Date.now() - v.push.at) / 1000)) : null;
@@ -293,7 +322,7 @@ const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', '
 const compass = (d: number) => COMPASS[Math.round((((d % 360) + 360) % 360) / 22.5) % 16];
 
 /** The wind the boards measure distances on: worked out from the boats (refreshed every second), set by hand, or none. */
-function WindCard({ v, save }: { v: TrackingView; save: Save }) {
+export function WindCard({ v, save }: { v: TrackingView; save: Save }) {
   const w = v.wind;
   const used = w.mode === 'manual' ? w.manual : w.mode === 'auto' ? w.auto : null;
   const setDir = (d: number) => save({ windDir: ((Math.round(d) % 360) + 360) % 360 });
@@ -445,7 +474,7 @@ const fmtOff = (s: number) => `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(Math.
 type BoatStatusView = { raceId: string; raceName: string; codes: { code: string; label: string }[]; boats: { actorId: string; name: string; code: string; status: string; penalty: number }[] };
 
 /** Boats out of the race (DNF, RET, OCS…): last on every board, the code instead of the distance, no points. */
-function StatusCard() {
+export function StatusCard() {
   const toast = useToast();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['tracking-status'], queryFn: () => api.get<BoatStatusView>('/api/tracking/status'), refetchInterval: 2000 });
@@ -494,7 +523,7 @@ function StatusCard() {
   );
 }
 
-function TimesCard() {
+export function TimesCard() {
   const toast = useToast();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['tracking-corrections'], queryFn: () => api.get<Corrections>('/api/tracking/corrections'), refetchInterval: 1000 });

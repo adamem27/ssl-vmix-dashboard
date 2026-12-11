@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import { cx } from '../components/ui';
+import { StatusCard, TimesCard, useTrackingView, WindCard } from './Tracking';
 
 /**
  * The 2D tracking map (Adam, 11 Dec): the course, the boats with their tails, the wind the boards measure on and the
- * laylines at the boats' angles as set in TRACKING GFX → Wind. GET /api/tracking/map (server/src/services/tracking/map.ts).
+ * laylines at the boats' angles, with the race control beside it (wind, angles, times, boats out, penalties).
+ * GET /api/tracking/map (server/src/services/tracking/map.ts).
  */
 interface LatLng { lat: number; lng: number }
 interface MapMark { id: string; name: string; role: string; order: number; points: LatLng[]; approach: 'up' | 'down' | 'reach' | null }
@@ -66,22 +68,14 @@ export function TrackingMapPage({ standalone = false }: { standalone?: boolean }
         {!d && <div className="grid h-full place-items-center text-sm text-ink-400">{q.error ? 'No map: the dashboard does not answer.' : 'Loading…'}</div>}
         {d && !d.marks.length && !d.boats.length && <div className="absolute inset-0 grid place-items-center text-sm text-ink-300">No race with a course or boats picked in Tracking GFX.</div>}
       </div>
-      <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto">
-        <section className="space-y-1 rounded-xl border border-ink-800 bg-ink-900/50 p-3">
-          <div className="truncate text-sm font-bold text-ink-50">{d?.raceName || 'No race'}</div>
-          <div className="flex items-baseline gap-2 text-xs text-ink-400">
-            <span className="uppercase">{d?.phase ?? ''}</span>
-            {d?.startTime && <span className="font-mono text-base font-bold tabular-nums text-ink-100">{fmtClock((d.now - Date.parse(d.startTime)) / 1000)}</span>}
-          </div>
-          {d && (
-            <div className="text-xs text-ink-400">
-              Wind <b className="text-sky-300">{d.wind.dir == null ? '—' : `${Math.round(d.wind.dir)}° ${compass(d.wind.dir)}`}</b> · {d.wind.mode === 'manual' ? 'BY HAND' : d.wind.mode.toUpperCase()}
-              {d.wind.mode !== 'auto' && d.wind.auto != null && <> · auto {d.wind.auto}°</>}
-              <br />Angles: {d.tack.up}° upwind (tacking {d.tack.up * 2}°) · {180 - d.tack.down}° downwind
-            </div>
-          )}
-        </section>
+      {/* race control (Adam, 11 Dec): what changes during a race is set here, beside the map; TRACKING GFX keeps the rest */}
+      <aside className="flex w-[460px] shrink-0 flex-col gap-3 overflow-y-auto pr-1">
         <section className="space-y-2 rounded-xl border border-ink-800 bg-ink-900/50 p-3">
+          <div className="flex items-baseline gap-2">
+            <div className="min-w-0 flex-1 truncate text-sm font-bold text-ink-50">{d?.raceName || 'No race'}</div>
+            <span className="text-xs uppercase text-ink-400">{d?.phase ?? ''}</span>
+            {d?.startTime && <span className="font-mono text-lg font-bold tabular-nums text-ink-100">{fmtClock((d.now - Date.parse(d.startTime)) / 1000)}</span>}
+          </div>
           <Row label="View">
             <Seg on={windUp} onClick={() => setWindUp(true)}>Wind up</Seg>
             <Seg on={!windUp} onClick={() => setWindUp(false)}>North up</Seg>
@@ -94,7 +88,11 @@ export function TrackingMapPage({ standalone = false }: { standalone?: boolean }
           <Row label="Tails">
             {TAILS.map(([s, l]) => <Seg key={s} on={tail === s} onClick={() => setTail(s)}>{l}</Seg>)}
           </Row>
-          {!standalone && <a href="/tracking-map" target="_blank" rel="noreferrer" className="block text-xs text-accent-300 hover:underline">Open full screen in a new window ↗</a>}
+          <div className="flex items-center gap-2 text-[11px] text-ink-400">
+            <span className="inline-block h-0.5 w-5" style={{ background: STARBOARD }} />starboard
+            <span className="ml-1 inline-block h-0.5 w-5" style={{ background: PORT }} />port layline
+            {!standalone && <a href="/tracking-map" target="_blank" rel="noreferrer" className="ml-auto text-accent-300 hover:underline">Full screen ↗</a>}
+          </div>
         </section>
         <section className="rounded-xl border border-ink-800 bg-ink-900/50 p-2">
           <div className="px-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-ink-500">Boats · click to pick out</div>
@@ -111,17 +109,38 @@ export function TrackingMapPage({ standalone = false }: { standalone?: boolean }
                 <span className="min-w-0 flex-1 truncate text-xs text-ink-400">
                   {b.status ? <b className="text-red-400">{b.status}</b> : b.finished ? 'finished' : b.stale ? 'NO DATA' : next ? `→ ${next.name}` : ''}
                 </span>
-                <span className="w-12 shrink-0 text-right font-mono text-xs tabular-nums text-ink-300">{b.status || b.finished || b.stale || dist == null ? '' : dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist)} m`}</span>
-                <span className="w-12 shrink-0 text-right font-mono text-xs tabular-nums text-ink-300">{b.finished || b.status ? '' : `${b.speedKn.toFixed(1)} kn`}</span>
+                <span className="w-14 shrink-0 text-right font-mono text-xs tabular-nums text-ink-300">{b.status || b.finished || b.stale || dist == null ? '' : dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist)} m`}</span>
+                <span className="w-14 shrink-0 text-right font-mono text-xs tabular-nums text-ink-300">{b.finished || b.status ? '' : `${b.speedKn.toFixed(1)} kn`}</span>
               </button>
             );
           })}
         </section>
-        <section className="space-y-1 rounded-xl border border-ink-800 bg-ink-900/50 p-3 text-[11px] text-ink-400">
-          <div><span className="mr-1 inline-block h-0.5 w-5 align-middle" style={{ background: STARBOARD }} />starboard layline · <span className="mx-1 inline-block h-0.5 w-5 align-middle" style={{ background: PORT }} />port layline</div>
-          <div>Laylines at the angles of TRACKING GFX → Wind: larger angle = wider laylines.</div>
-        </section>
+        <RaceControl />
       </aside>
+    </div>
+  );
+}
+
+const CONTROL_TABS = [['wind', 'Wind & laylines'], ['times', 'Finish & split times'], ['status', 'Out · penalty']] as const;
+type ControlTab = (typeof CONTROL_TABS)[number][0];
+
+/** The race run from beside the map: the wind and the boats' angles (laylines), the finish and split times by hand,
+ * boats out of the race and penalties. The same cards and settings TRACKING GFX had. */
+function RaceControl() {
+  const { q, save } = useTrackingView();
+  const [tab, setTab] = useState<ControlTab>(() => (localStorage.getItem('trk-map-tab') as ControlTab) || 'wind');
+  const pickTab = (t: ControlTab) => { setTab(t); localStorage.setItem('trk-map-tab', t); };
+  return (
+    <div className="space-y-2">
+      <div className="flex gap-1" role="tablist" aria-label="Race control">
+        {CONTROL_TABS.map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => pickTab(k)}
+            className={cx('h-9 flex-1 rounded-md border px-2 text-xs font-bold uppercase tracking-wide', tab === k ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>{l}</button>
+        ))}
+      </div>
+      {tab === 'wind' && (q.data ? <WindCard v={q.data} save={save} /> : <div className="text-sm text-ink-400">Loading…</div>)}
+      {tab === 'times' && <TimesCard />}
+      {tab === 'status' && <StatusCard />}
     </div>
   );
 }
