@@ -1,8 +1,14 @@
 {
-  "version": "1.0.367",
-  "commit": "69004c7",
-  "date": "2026-12-11T18:07:06Z",
+  "version": "1.0.368",
+  "commit": "128fdb2",
+  "date": "2026-12-11T19:18:18Z",
   "changes": [
+    {
+      "version": "1.0.368",
+      "commit": "128fdb2",
+      "date": "2026-12-11T19:18:18Z",
+      "text": "Tracking: a rounded mark stays where it was rounded (buoy taken back to port) (#82)"
+    },
     {
       "version": "1.0.367",
       "commit": "69004c7",
@@ -476,12 +482,6 @@
       "commit": "4ac5563",
       "date": "2026-12-01T13:23:39Z",
       "text": "Bundled flags shipped with the light ring, so a fresh start does not redraw every flag (the online sync test waits 6 s); one decode to tell a flag is shaped"
-    },
-    {
-      "version": "1.0.288",
-      "commit": "4d220d9",
-      "date": "2026-12-01T13:19:12Z",
-      "text": "Flags with a thin light ring (#d8e1ef) inside their rounded edge, to stand off the gradient: 2 px on an 80 px flag, in proportion on others; every flag upload, and the flags stored before once on start (new file names, so vMix reloads them)"
     }
   ]
 }

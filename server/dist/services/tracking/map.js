@@ -1,13 +1,11 @@
 import { windOffset } from './calc.js';
-import { courseMarkPositions, passedBy } from './fields.js';
+import { courseMarkPositions, courseMarks, passedBy } from './fields.js';
 /** One map: `rows` = the boards' order (position, status); `wind` = the wind the boards measure on (null = none). */
 export function trackingMap(s, rows, o) {
-    const live = new Map((s.live?.positions ?? []).filter((p) => p.type === 2).map((p) => [p.id, p]));
-    const objects = [...(s.course?.objects ?? [])].sort((a, b) => a.order - b.order);
+    // the same positions the boards use: a rounded mark where it was when the first boat rounded it
+    const course = courseMarks(s);
     const centres = courseMarkPositions(s);
-    const marks = objects.map((ob, i) => {
-        const points = ob.elements.map((e) => (e.lat != null && e.lng != null && (e.lat || e.lng) ? { lat: e.lat, lng: e.lng } : live.has(e.id) ? { lat: live.get(e.id).lat, lng: live.get(e.id).lng } : null))
-            .filter((p) => !!p && (p.lat !== 0 || p.lng !== 0));
+    const marks = course.map(({ o: ob, points }, i) => {
         let approach = null;
         const from = i > 0 ? centres[i - 1]?.pos : null, to = centres[i]?.pos;
         if (from && to && o.wind != null) {
