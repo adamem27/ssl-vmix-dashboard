@@ -1,8 +1,14 @@
 {
-  "version": "1.0.368",
-  "commit": "128fdb2",
-  "date": "2026-12-11T19:18:18Z",
+  "version": "1.0.369",
+  "commit": "5f7154c",
+  "date": "2026-12-11T22:13:52Z",
   "changes": [
+    {
+      "version": "1.0.369",
+      "commit": "5f7154c",
+      "date": "2026-12-11T22:13:52Z",
+      "text": "Tracking: race control beside the tracking map (wind, laylines, times, penalties) (#83)"
+    },
     {
       "version": "1.0.368",
       "commit": "128fdb2",
@@ -476,12 +482,6 @@
       "commit": "76dda0e",
       "date": "2026-12-01T16:33:04Z",
       "text": "Thinner flag ring where flags show big: Team comparison and the Team line-up get their own flag files with a 1.5 px ring as shown (the stored 2 px-at-80 px ring painted over with the flag's colours); new file names so vMix reloads them"
-    },
-    {
-      "version": "1.0.289",
-      "commit": "4ac5563",
-      "date": "2026-12-01T13:23:39Z",
-      "text": "Bundled flags shipped with the light ring, so a fresh start does not redraw every flag (the online sync test waits 6 s); one decode to tell a flag is shaped"
     }
   ]
 }
