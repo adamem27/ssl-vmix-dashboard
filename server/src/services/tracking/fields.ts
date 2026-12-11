@@ -284,7 +284,7 @@ export function windFromBoats(s: FeedSnapshot, prev: number | null, staleAfterS?
 }
 
 /** How many split marks (start included) a boat has passed, by start number. */
-function passedBy(s: FeedSnapshot, startNumber: string): number {
+export function passedBy(s: FeedSnapshot, startNumber: string): number {
   return s.splits.filter((m) => m.splits.some((x) => x.startNumber === startNumber)).length;
 }
 
