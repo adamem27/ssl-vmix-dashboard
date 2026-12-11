@@ -225,13 +225,13 @@ export function recentCog(track, now, windowS = 16, minM = 25, maxAgeS = 15) {
  * middle of a beat that is 1.35 × the straight line; on the layline the two are equal. `wind`: where it blows from;
  * null = the straight line.
  */
-export function sailingDistance(from, to, wind) {
+export function sailingDistance(from, to, wind, tack = TACK_ANGLE) {
     const d = distance(from, to);
     if (wind == null || !Number.isFinite(wind) || d === 0)
         return d;
     const b = bearing(from, to);
     const up = Math.abs(headingDelta(wind, b)), down = Math.abs(headingDelta(wind + 180, b));
-    const [off, A] = up < TACK_ANGLE.up ? [up, TACK_ANGLE.up] : down < TACK_ANGLE.down ? [down, TACK_ANGLE.down] : [0, 0];
+    const [off, A] = up < tack.up ? [up, tack.up] : down < tack.down ? [down, tack.down] : [0, 0];
     if (!A)
         return d;
     const rad = Math.PI / 180;
@@ -257,7 +257,7 @@ export function circularMean(dirs) {
  * and the ones near its direction. Without `prev`, a leg whose boats are all on one tack says nothing (the wind
  * could be either side). null = no beat or run with boats to tell.
  */
-export function estimateWind(legs, boats, prev = null) {
+export function estimateWind(legs, boats, prev = null, tack = TACK_ANGLE) {
     const found = [];
     const first = legBearing(legs[0]);
     legs.forEach((leg, i) => {
@@ -275,7 +275,7 @@ export function estimateWind(legs, boats, prev = null) {
         else
             up = Math.abs(headingDelta(first, b)) <= 90;
         const axis = up ? b : (b + 180) % 360; // the wind if the leg were laid square to it
-        const A = up ? TACK_ANGLE.up : TACK_ANGLE.down;
+        const A = up ? tack.up : tack.down;
         // the boats sail towards the mark: on a beat into the wind (axis ± A), on a run away from it (axis + 180 ± A)
         const rel = cogs.map((c) => headingDelta(up ? axis : axis + 180, c));
         const prior = prev != null ? headingDelta(axis, prev) : 0;

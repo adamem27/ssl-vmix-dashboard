@@ -209,7 +209,7 @@ export function courseMarkPositions(s) {
 }
 /** The wind as the boats sailing show it (estimateWind on their courses over ground, by leg); null = can't tell
  * (before the start, no course, all on a reach). `prev`: the wind found before. */
-export function windFromBoats(s, prev, staleAfterS) {
+export function windFromBoats(s, prev, staleAfterS, tack) {
     if (s.phase !== 'racing')
         return null;
     const legs = legAxes(courseMarkPositions(s).map((m) => m.pos));
@@ -227,7 +227,7 @@ export function windFromBoats(s, prev, staleAfterS) {
         if (cog != null)
             boats.push({ leg: passed - 1, cog });
     }
-    return estimateWind(legs, boats, prev);
+    return estimateWind(legs, boats, prev, tack);
 }
 /** How many split marks (start included) a boat has passed, by start number. */
 function passedBy(s, startNumber) {
@@ -237,7 +237,7 @@ function passedBy(s, startNumber) {
  * unknown) and the distance it still has to sail to it in metres (sailingDistance: on its tacks upwind, its gybes
  * downwind, as GeoRacing measures it; null = unknown). `wind`: where it blows from; none = the course laid square to
  * it (the first leg straight upwind). */
-export function legInfo(s, rows, wind) {
+export function legInfo(s, rows, wind, tack) {
     const marks = courseMarkPositions(s);
     const legs = Math.max(0, marks.length - 1);
     const lead = rows.find((r) => !r.finished) ?? rows[0];
@@ -252,7 +252,7 @@ export function legInfo(s, rows, wind) {
     const next = marks[Math.max(1, passed)];
     const p = s.live?.positions.find((x) => x.id === lead.actorId);
     const first = marks[0]?.pos && marks[1]?.pos ? legBearing({ from: marks[0].pos, to: marks[1].pos }) : null;
-    const toMark = next?.pos && p && (p.lat || p.lng) ? sailingDistance({ lat: p.lat, lng: p.lng }, next.pos, wind ?? first) : null;
+    const toMark = next?.pos && p && (p.lat || p.lng) ? sailingDistance({ lat: p.lat, lng: p.lng }, next.pos, wind ?? first, tack) : null;
     return { leg, legs, toMark, nextName: next?.name ?? '' };
 }
 /** "DISTANCE TO MARK" with the leader's next mark (Adam, 7 Dec): DISTANCE TO MARK 1, … GATE 2, … FINISH. The word MARK
@@ -273,7 +273,7 @@ function header(f, s, ctx, rows) {
     f.set('RACENO.Text', String(no ?? ''));
     const raceWord = txt(ctx, 'race');
     f.set('RACETITLE.Text', no ? `${raceWord.charAt(0).toUpperCase()}${raceWord.slice(1).toLowerCase()} ${no}` : s.race?.name ?? '');
-    const li = legInfo(s, rows ?? board(s, ctx), ctx.wind);
+    const li = legInfo(s, rows ?? board(s, ctx), ctx.wind, ctx.tackAngles);
     // four leg places: the current leg bright (LEGON n), the others dim (LEGOFF n)
     for (let n = 1; n <= LEG_SLOTS; n++) {
         f.set(`LEGON ${n}.Text`, n === li.leg ? String(n) : '');
