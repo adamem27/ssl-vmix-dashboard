@@ -109,15 +109,20 @@ export function registerTrackingRoutes(app, ctx, engine) {
         if (!mark)
             throw badRequest('mark is required.');
         const action = b.action;
-        if (!['manual', 'auto', 'nudge', 'up', 'down'].includes(action))
-            throw badRequest('action: manual, auto, nudge, up or down');
+        if (!['manual', 'auto', 'nudge', 'up', 'down', 'set', 'clear'].includes(action))
+            throw badRequest('action: manual, auto, nudge, up, down, set or clear');
         if (action !== 'manual' && action !== 'auto' && !boat)
             throw badRequest('boat is required.');
         const seconds = Number(b.seconds);
         if (action === 'nudge' && !(Number.isFinite(seconds) && Math.abs(seconds) <= 600))
             throw badRequest('seconds: a number up to 600.');
+        const how = String(b.how ?? '');
+        if (action === 'set' && !['now', 'first', 'last', 'time'].includes(how))
+            throw badRequest('how: now, first, last or time');
+        if (action === 'set' && how === 'time' && !(Number.isFinite(seconds) && seconds >= 0 && seconds <= 6 * 3600))
+            throw badRequest('seconds: the race time, 0 to 6 hours.');
         try {
-            return engine.correct({ action, mark, boat, seconds });
+            return engine.correct({ action, mark, boat, seconds, how });
         }
         catch (e) {
             throw badRequest(String(e?.message ?? e));

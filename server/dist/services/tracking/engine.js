@@ -378,6 +378,14 @@ export class TrackingEngine {
         if (!v.raceId)
             throw new Error('No race picked.');
         const all = this.config.corrections;
+        if (a.action === 'set' && a.how === 'now') {
+            // the race clock as the graphics have it (the delayed feed's now)
+            const s = this.feed.snapshot();
+            const start = Date.parse(s.race?.startTime ?? '');
+            if (!Number.isFinite(start))
+                throw new Error('The race has no start time.');
+            a = { ...a, seconds: Math.max(0, (s.now - start) / 1000) };
+        }
         const next = correct(all[v.raceId] ?? {}, v.marks, a);
         const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== v.raceId));
         setTrackingConfig(this.ctx.db, { corrections: Object.keys(next).length ? { ...rest, [v.raceId]: next } : rest });
