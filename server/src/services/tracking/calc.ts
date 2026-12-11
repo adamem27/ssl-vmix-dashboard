@@ -183,7 +183,7 @@ export function alongCourse(legs: CourseLeg[], passed: number, pos: LatLng): num
 
 /** How far off the wind the boats sail, degrees: 42° on a beat, 35° off dead downwind on a run (145° true wind angle). */
 export const TACK_ANGLE = { up: 42, down: 35 };
-/** The angles as set in the TRACKING GFX tab (Wind card, Adam 11 Dec): up = off the wind on a beat, down = off dead
+/** The angles as set in the race control beside the tracking map (Wind & laylines, Adam 11 Dec): up = off the wind on a beat, down = off dead
  * downwind on a run. Larger = the boats sail further off the axis: the laylines open wider and the distance on the
  * tacks (gybes) grows (1 / cos angle); smaller = a narrower cone, nearer the straight line. */
 export type TackAngles = { up: number; down: number };
