@@ -183,6 +183,10 @@ export function alongCourse(legs: CourseLeg[], passed: number, pos: LatLng): num
 
 /** How far off the wind the boats sail, degrees: 42° on a beat, 35° off dead downwind on a run (145° true wind angle). */
 export const TACK_ANGLE = { up: 42, down: 35 };
+/** The angles as set in the TRACKING GFX tab (Wind card, Adam 11 Dec): up = off the wind on a beat, down = off dead
+ * downwind on a run. Larger = the boats sail further off the axis: the laylines open wider and the distance on the
+ * tacks (gybes) grows (1 / cos angle); smaller = a narrower cone, nearer the straight line. */
+export type TackAngles = { up: number; down: number };
 /** A leg within this many degrees of the wind (or of dead downwind) is a beat (a run) and is measured on the wind axis. */
 const WIND_LEG = 45;
 
@@ -254,12 +258,12 @@ export function recentCog(track: GrRawPos[], now: number, windowS = 16, minM = 2
  * middle of a beat that is 1.35 × the straight line; on the layline the two are equal. `wind`: where it blows from;
  * null = the straight line.
  */
-export function sailingDistance(from: LatLng, to: LatLng, wind: number | null | undefined): number {
+export function sailingDistance(from: LatLng, to: LatLng, wind: number | null | undefined, tack: TackAngles = TACK_ANGLE): number {
   const d = distance(from, to);
   if (wind == null || !Number.isFinite(wind) || d === 0) return d;
   const b = bearing(from, to);
   const up = Math.abs(headingDelta(wind, b)), down = Math.abs(headingDelta(wind + 180, b));
-  const [off, A] = up < TACK_ANGLE.up ? [up, TACK_ANGLE.up] : down < TACK_ANGLE.down ? [down, TACK_ANGLE.down] : [0, 0];
+  const [off, A] = up < tack.up ? [up, tack.up] : down < tack.down ? [down, tack.down] : [0, 0];
   if (!A) return d;
   const rad = Math.PI / 180;
   return (d * Math.cos(off * rad)) / Math.cos(A * rad);
@@ -282,7 +286,7 @@ export function circularMean(dirs: { dir: number; w: number }[]): number | null 
  * and the ones near its direction. Without `prev`, a leg whose boats are all on one tack says nothing (the wind
  * could be either side). null = no beat or run with boats to tell.
  */
-export function estimateWind(legs: CourseLeg[], boats: { leg: number; cog: number }[], prev: number | null = null): number | null {
+export function estimateWind(legs: CourseLeg[], boats: { leg: number; cog: number }[], prev: number | null = null, tack: TackAngles = TACK_ANGLE): number | null {
   const found: { dir: number; w: number }[] = [];
   const first = legBearing(legs[0]);
   legs.forEach((leg, i) => {
@@ -296,7 +300,7 @@ export function estimateWind(legs: CourseLeg[], boats: { leg: number; cog: numbe
       up = w.up;
     } else up = Math.abs(headingDelta(first, b)) <= 90;
     const axis = up ? b : (b + 180) % 360; // the wind if the leg were laid square to it
-    const A = up ? TACK_ANGLE.up : TACK_ANGLE.down;
+    const A = up ? tack.up : tack.down;
     // the boats sail towards the mark: on a beat into the wind (axis ± A), on a run away from it (axis + 180 ± A)
     const rel = cogs.map((c) => headingDelta(up ? axis : axis + 180, c));
     const prior = prev != null ? headingDelta(axis, prev) : 0;

@@ -7,7 +7,7 @@ import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../compon
 interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; projRace: number; texts: Record<string, string>; sponsors: string[]; sponsorScale: Record<string, number>;
-  marksMark: string; gradLarge: boolean; gradSmall: boolean; overlays: Record<string, number>; bars: Record<string, boolean>; windMode: 'course' | 'auto' | 'manual'; windDir: number;
+  marksMark: string; gradLarge: boolean; gradSmall: boolean; overlays: Record<string, number>; bars: Record<string, boolean>; windMode: 'course' | 'auto' | 'manual'; windDir: number; tackUp: number; tackDown: number;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -360,10 +360,43 @@ function WindCard({ v, save }: { v: TrackingView; save: Save }) {
           {w.auto !== null && <Button size="sm" className="ml-auto" onClick={() => setDir(w.auto!)}>Take {w.auto}° from the boats</Button>}
         </div>
       )}
+      <TackAngleRow v={v} save={save} />
       <div className="text-xs text-ink-500">
-        Where the wind blows from. AUTO reads it from the boats' courses (42° either side of the wind upwind, 145° to it downwind) and follows shifts over ~10 s. Upwind and downwind legs then count progress straight into or away from the wind, so a shift puts the boat on the lifted side ahead. COURSE measures mark to mark.
+        Where the wind blows from. AUTO reads it from the boats' courses ({v.config.tackUp ?? 42}° either side of the wind upwind, {180 - (v.config.tackDown ?? 35)}° to it downwind) and follows shifts over ~10 s. Upwind and downwind legs then count progress straight into or away from the wind, so a shift puts the boat on the lifted side ahead. COURSE measures mark to mark.
       </div>
     </section>
+  );
+}
+
+/**
+ * The boats' angles to the wind (Adam, 11 Dec): upwind off the wind, downwind off dead downwind. Used by AUTO wind and
+ * by the leader's distance to the mark on its tacks / gybes.
+ */
+function TackAngleRow({ v, save }: { v: TrackingView; save: Save }) {
+  const row = (key: 'tackUp' | 'tackDown', label: string, min: number, max: number, def: number, note: string) => {
+    const val = v.config[key] ?? def;
+    const set = (n: number) => save({ [key]: Math.max(min, Math.min(max, Math.round(n))) } as Partial<TrackingConfig>);
+    return (
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="w-28 text-xs font-bold uppercase tracking-widest text-ink-300">{label}</span>
+        <button className="h-8 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-200 hover:border-ink-500" onClick={() => set(val - 1)} aria-label={`${label} −1°`}>−1°</button>
+        <input type="number" min={min} max={max} className="h-8 w-16 rounded-md border border-ink-700 bg-ink-950 text-center font-mono text-sm font-bold tabular-nums"
+          value={val} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= min && n <= max) set(n); }} aria-label={`${label}, degrees`} />
+        <button className="h-8 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-200 hover:border-ink-500" onClick={() => set(val + 1)} aria-label={`${label} +1°`}>+1°</button>
+        {val !== def && <button className="text-xs text-accent-300 hover:underline" onClick={() => set(def)}>back to {def}°</button>}
+        <span className="text-xs text-ink-500">{note}</span>
+      </div>
+    );
+  };
+  const up = v.config.tackUp ?? 42, down = v.config.tackDown ?? 35;
+  return (
+    <div className="space-y-1.5 rounded-lg border border-ink-800 bg-ink-950/40 p-2">
+      {row('tackUp', 'Upwind', 25, 60, 42, `off the wind each tack · tacking angle ${up * 2}°`)}
+      {row('tackDown', 'Downwind', 15, 60, 35, `off dead downwind each gybe · ${180 - down}° to the wind`)}
+      <div className="text-xs text-ink-400">
+        Larger angle = the laylines open WIDER (the boats sail further off the wind axis) and the distance to the mark on the tacks / gybes grows (in the middle of the leg {(1 / Math.cos((up * Math.PI) / 180)).toFixed(2)}× the straight line upwind, {(1 / Math.cos((down * Math.PI) / 180)).toFixed(2)}× downwind now). Smaller angle = narrower laylines, nearer the straight line. AUTO wind reads afresh after a change.
+      </div>
+    </div>
   );
 }
 
