@@ -385,7 +385,7 @@ const fmtOff = (s: number) => `${s > 0 ? '+' : '−'}${Math.abs(s).toFixed(Math.
  * ▲ ▼ swap a boat with its neighbour (they swap times), −1 s / +1 s move one boat's time. Every graphic follows within a
  * second.
  */
-type BoatStatusView = { raceId: string; raceName: string; codes: { code: string; label: string }[]; boats: { actorId: string; name: string; code: string; status: string }[] };
+type BoatStatusView = { raceId: string; raceName: string; codes: { code: string; label: string }[]; boats: { actorId: string; name: string; code: string; status: string; penalty: number }[] };
 
 /** Boats out of the race (DNF, RET, OCS…): last on every board, the code instead of the distance, no points. */
 function StatusCard() {
@@ -398,17 +398,22 @@ function StatusCard() {
     setBusy(true);
     try { qc.setQueryData(['tracking-status'], await api.post<BoatStatusView>('/api/tracking/status', { boat, status })); } catch (e) { toast.error(e); } finally { setBusy(false); }
   };
+  const setPenalty = async (boat: string, points: number) => {
+    if (busy) return;
+    setBusy(true);
+    try { qc.setQueryData(['tracking-status'], await api.post<BoatStatusView>('/api/tracking/penalty', { boat, points })); } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
   const v = q.data;
   return (
     <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Boat out of the race</h2>
+        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Boat out of the race · penalty</h2>
         <span className="text-xs text-ink-500">DNF, RET, OCS… instead of the distance</span>
       </div>
       {!v?.raceId ? <div className="text-sm text-ink-400">No race picked.</div> : !v.boats.length ? <div className="text-sm text-ink-400">No boats in this race yet.</div> : (
         <ul className="space-y-1">
           {v.boats.map((b) => (
-            <li key={b.actorId} className={cx('flex items-center gap-2 rounded-lg border px-2 py-1.5', b.status ? 'border-red-600/60 bg-red-950/30' : 'border-ink-800 bg-ink-950/60')}>
+            <li key={b.actorId} className={cx('flex items-center gap-2 rounded-lg border px-2 py-1.5', b.status ? 'border-red-600/60 bg-red-950/30' : b.penalty ? 'border-amber-600/60 bg-amber-950/20' : 'border-ink-800 bg-ink-950/60')}>
               <span className="w-14 font-bold text-ink-50">{b.code}</span>
               <span className="min-w-0 flex-1 truncate text-sm text-ink-400">{b.name}</span>
               <select className="h-9 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-100" value={b.status} disabled={busy}
@@ -416,12 +421,17 @@ function StatusCard() {
                 <option value="">Racing</option>
                 {v.codes.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.label}</option>)}
               </select>
+              <select className={cx('h-9 w-24 rounded-md border bg-ink-950 px-2 text-sm font-bold', b.penalty ? 'border-amber-500 text-amber-300' : 'border-ink-700 text-ink-100')} value={b.penalty} disabled={busy}
+                aria-label={`${b.code} penalty`} title="Points off this boat's score in this race (late declaration −1…)" onChange={(e) => setPenalty(b.actorId, Number(e.target.value))}>
+                {[0, -1, -2, -3, -4, -5].map((p) => <option key={p} value={p}>{p ? `${p} pt` : 'No penalty'}</option>)}
+              </select>
             </li>
           ))}
         </ul>
       )}
       <div className="text-xs text-ink-500">
         A boat out of the race goes last on every board with its code instead of the distance or time, and gets 0 points in group projected and on result + points (the boats behind it move up a place). Racing puts it back.
+        A penalty (late declaration −1…) counts only in this race and only once it is under way: it is taken off the team's points for the race in group projected, + points, timing + points and result + points. In Results type the race's points less the penalty.
       </div>
     </section>
   );

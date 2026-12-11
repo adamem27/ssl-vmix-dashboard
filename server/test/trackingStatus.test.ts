@@ -39,3 +39,28 @@ describe('a boat out of the race (DNF, RET, OCS…), set by hand (Adam, 9 Dec)',
     expect([r.get('CODE 3.Text'), r.get('TIME 3.Text'), r.get('GAP 3.Text')]).toEqual(['GBR', 'DNF', '']);
   });
 });
+
+describe('points off a boat in a race (late declaration −1, Adam 11 Dec)', () => {
+  it('counts only once the race is under way, in the race now', async () => {
+    const { projectedStanding } = await import('../src/services/tracking/calc.js');
+    const standing = [{ teamId: 'DEN', points: 10 }, { teamId: 'USA', points: 9 }, { teamId: 'FRA', points: 8 }];
+    const pen = new Map([['DEN', -1], ['FRA', -1]]);
+    // before the start: nothing taken off
+    expect(projectedStanding(standing, [], [4, 3, 2], pen).map((r) => [r.teamId, r.projected])).toEqual([['DEN', 10], ['USA', 9], ['FRA', 8]]);
+    // racing: DEN 1st 4 − 1, USA 2nd 3, FRA 3rd 2 − 1
+    const p = projectedStanding(standing, ['DEN', 'USA', 'FRA'], [4, 3, 2], pen);
+    expect(p.map((r) => [r.teamId, r.racePoints, r.projected])).toEqual([['DEN', 3, 13], ['USA', 3, 12], ['FRA', 1, 9]]);
+  });
+  it('result + points shows the race points less the penalty', () => {
+    const t0 = Date.parse('2026-12-07T18:00:00Z');
+    const boat = (id: string, code: string, rank: number, finish: string) => ({ id, name: code, nationality: code, start_number: id, rank, distance: 3000, gap_last_data: '0', finish_time: finish });
+    const teams = new Map([['1', 'DEN'], ['2', 'ITA']].map(([id, c]) => [id, { teamId: `t${c}`, code: c, name: c, flag: '', ranking: '' }]));
+    const done: any = {
+      splits: [], race: { id: 'r', name: 'Race 4', startTime: new Date(t0).toISOString() }, live: null, actors: [], course: null, phase: 'finished', now: t0 + 900_000, races: [],
+      ranks: parseRanks(JSON.stringify([boat('1', 'DEN', 1, new Date(t0 + 600_000).toISOString()), boat('2', 'ITA', 2, new Date(t0 + 610_000).toISOString())])),
+      history: { tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: t0 },
+    };
+    const f = fieldsFor('trk_finish', done, { teams, pointsByPlace: [4, 3], groupLabel: '', standing: [], penalty: new Map([['tDEN', -1]]) } as any)!;
+    expect([f.get('PTS 1.Text'), f.get('PTS 2.Text')]).toEqual(['3', '3']);
+  });
+});

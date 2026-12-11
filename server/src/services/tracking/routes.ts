@@ -69,6 +69,13 @@ export function registerTrackingRoutes(app: FastifyInstance, ctx: AssetCtx, engi
     if (!boat) throw badRequest('boat is required.');
     try { return engine.setStatus(boat, status); } catch (e: any) { throw badRequest(String(e?.message ?? e)); }
   });
+  // points off a boat in the race now (late declaration −1…): counted in the projections once the race is under way
+  app.post('/api/tracking/penalty', async (req: any) => {
+    const b = req.body ?? {};
+    const boat = String(b.boat ?? ''), points = Number(b.points ?? 0);
+    if (!boat) throw badRequest('boat is required.');
+    try { return engine.setPenalty(boat, points); } catch (e: any) { throw badRequest(String(e?.message ?? e)); }
+  });
   // split and finish times put right by hand (corrections.ts): what the card shows, and one click on it
   app.get('/api/tracking/corrections', async () => engine.correctionsView());
   app.post('/api/tracking/corrections', async (req: any) => {

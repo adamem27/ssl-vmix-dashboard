@@ -98,6 +98,8 @@ export interface FieldContext {
   projRace?: number;
   /** boats out of this race, set by hand: actor id → DNF, RET, OCS… (calc.ts BOAT_STATUS) */
   status?: Record<string, string>;
+  /** points off in this race by team id (late declaration…), counted once the race is under way */
+  penalty?: Map<string, number>;
   staleAfterS?: number;
   /** where the wind blows from (degrees): the board measures beats and runs on the wind axis (windLegs); none = mark to mark */
   wind?: number | null;
@@ -523,7 +525,7 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
     const base = [...ctx.standing, ...(ctx.roster ?? []).filter((t) => !ctx.standing.some((x) => x.teamId === t.teamId)).map((t) => ({ teamId: t.teamId, points: 0 }))];
     // a boat out of the race takes no place in the order, yet stays on the board (with its points so far)
     for (const r of rows) { const id = r.status ? teamOf(ctx, r).teamId : ''; if (id && !base.some((x) => x.teamId === id)) base.push({ teamId: id, points: 0 }); }
-    const proj = projectedStanding(standingBefore(base, projectedRace(ctx)), order, ctx.pointsByPlace);
+    const proj = projectedStanding(standingBefore(base, projectedRace(ctx)), order, ctx.pointsByPlace, ctx.penalty);
     const info = new Map([...(ctx.roster ?? []), ...ctx.teams.values()].map((t) => [t.teamId, t]));
     // the side column of the distance board: each boat's projected group points, on its own row
     const projOf = new Map(proj.map((p) => [p.teamId, p.projected]));
@@ -547,7 +549,7 @@ export function leaderFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fa
       // race k; before any result the 2-race title is race 1's, from race 5 on the 4-race title the race now
       const now = projectedRace(ctx);
       const race = k === 2 && now === 1 ? 1 : k === RACE_COLS && now > RACE_COLS ? now : k;
-      projectedBoard(v, ctx, projectedStanding(standingBefore(base, race), order, ctx.pointsByPlace), info, n, race);
+      projectedBoard(v, ctx, projectedStanding(standingBefore(base, race), order, ctx.pointsByPlace, ctx.penalty), info, n, race);
       for (const [key, val] of v) f.set(`~V${k} ${key}`, val);
     }
   }
@@ -640,7 +642,7 @@ export function marksFields(s: FeedSnapshot, ctx: FieldContext, withPoints = fal
     const out = new Set(board(s, ctx).filter((r) => r.status).map((r) => teamOf(ctx, r).teamId));
     const ids = rows.map((r) => teamOf(ctx, { nationality: r.nationality, name: r.name }).teamId);
     const base = [...ctx.standing, ...(ctx.roster ?? []).filter((t) => !ctx.standing.some((x) => x.teamId === t.teamId)).map((t) => ({ teamId: t.teamId, points: 0 }))];
-    const proj = new Map(projectedStanding(standingBefore(base, projectedRace(ctx)), ids.filter((id) => id && !out.has(id)), ctx.pointsByPlace).map((p) => [p.teamId, p.projected]));
+    const proj = new Map(projectedStanding(standingBefore(base, projectedRace(ctx)), ids.filter((id) => id && !out.has(id)), ctx.pointsByPlace, ctx.penalty).map((p) => [p.teamId, p.projected]));
     rows.slice(0, n).forEach((_, i) => f.set(`TOT ${i + 1}.Text`, ids[i] && proj.has(ids[i]) ? String(proj.get(ids[i])) : ''));
     blankRows(f, rows.length + 1, n, ['TOT']);
   }
@@ -879,8 +881,10 @@ export function finishFields(s: FeedSnapshot, ctx: FieldContext): F {
     f.set(`FLAG ${k}.Source`, t.flag);
     rowBg(f, ctx, 'finish', k, t.code);
     f.set(`TIME ${k}.Text`, r.roster ? '' : r.status ? r.status : i === 0 ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : '') : r.gapToWinnerS != null ? fmtGapTime(r.gapToWinnerS) : '');
+    // the race's points less any penalty in it (late declaration −1…): the points the team takes from the race
+    const pen = ctx.penalty?.get(t.teamId) ?? 0;
     const pts = r.status ? 0 : ctx.pointsByPlace[r.position - 1];
-    f.set(`PTS ${k}.Text`, pts != null && !r.roster ? String(pts) : '');
+    f.set(`PTS ${k}.Text`, pts != null && !r.roster ? String(Math.round((pts + pen) * 100) / 100) : '');
   });
   blankRows(f, rows.length + 1, n, ['POS', 'TEAM', 'CODE', 'RANK', 'RANKH', 'FLAG', 'TIME', 'PTS']);
   for (let k = rows.length + 1; k <= 4; k++) rowBg(f, ctx, 'finish', k, '');
