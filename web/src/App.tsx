@@ -23,6 +23,7 @@ import { GraphicsEditorPage } from './pages/GraphicsEditor';
 import { DrawPage } from './pages/Draw';
 import { DrawOutputPage } from './pages/DrawOutput';
 import { TrackingPage } from './pages/Tracking';
+import { TrackingMapPage } from './pages/TrackingMap';
 
 export function useMeta() {
   return useQuery({ queryKey: ['meta'], queryFn: () => api.get<Meta>('/api/meta'), staleTime: 60_000 });
@@ -107,6 +108,7 @@ const NAV_GROUPS = [
   { label: 'On air', tone: { head: 'text-rose-400', bar: 'bg-rose-400', icon: 'text-rose-400', active: 'bg-rose-500/15 text-rose-100 border-rose-400' }, items: [
     { to: '/vmix/show', label: 'Show control', icon: 'live' },
     { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'tracking' },
+    { to: '/vmix/tracking-map', label: 'Tracking map', icon: 'tracking' },
   ] },
   { label: 'Data', tone: { head: 'text-sky-400', bar: 'bg-sky-400', icon: 'text-sky-400', active: 'bg-sky-500/15 text-sky-100 border-sky-400' }, items: [
     { to: '/vmix/overview', label: 'Teams & crews', icon: 'teams' },
@@ -170,6 +172,8 @@ export function App() {
       {/* Commentator screen on its own, without the menu: what the commentator link opens online. */}
       {/* DRAW stage screen (vMix Browser input), 1536×1024 LED wall, no menu and no login */}
       <Route path="/draw/output" element={<DrawOutputPage />} />
+      {/* the 2D tracking map full screen (a second monitor), no menu */}
+      <Route path="/tracking-map" element={<TrackingMapPage standalone />} />
       <Route path="*" element={<MainApp />} />
     </Routes>
   );
@@ -195,6 +199,7 @@ function MainApp() {
           <Route path="results" element={<ResultsPage />} />
           <Route path="show" element={<ShowControlPage />} />
           <Route path="tracking" element={<TrackingPage />} />
+          <Route path="tracking-map" element={<TrackingMapPage />} />
           <Route path="lowerthirds" element={<Navigate to="/vmix/show" replace />} />
           <Route path="json" element={<JsonPage />} />
           <Route path="generator" element={<GeneratorPage />} />
