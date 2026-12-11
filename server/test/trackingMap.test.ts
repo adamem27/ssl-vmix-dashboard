@@ -27,5 +27,7 @@ describe('the 2D tracking map (Adam, 11 Dec)', () => {
       expect(b.track.every(([, , age]) => age <= 61)).toBe(true);
     }
     expect(m.leaderNext).toBeGreaterThanOrEqual(1);
+    // the tracked marks' positions are kept (a rounded mark stays where it was rounded)
+    expect(engine.feed.snapshot().history.marks?.get('9003')?.length).toBeGreaterThan(0);
   });
 });

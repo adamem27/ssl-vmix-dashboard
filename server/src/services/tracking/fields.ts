@@ -6,6 +6,7 @@
 import { alongCourse, courseDistance, estimateWind, legAxes, legBearing, recentCog, sailingDistance, windLegs, fmtClock, fmtGapMeters, fmtGapTime, leaderboard, marksTiming, projectedStanding, reorderByCourse, trackStats, withStatus, BoardRow, ProjectedRow, TackAngles, TrackStats } from './calc.js';
 import { FeedSnapshot, RaceHistory } from './feed.js';
 import { distance, midpoint, LatLng } from './geo.js';
+import type { GrCourseObject } from './parse.js';
 
 export const TRACKING_GRAPHICS = [
   { id: 'trk_countdown', label: 'Tracking: start counter', input: 'ssl_trk_countdown' },
@@ -257,11 +258,37 @@ export function raceNumber(name: string | undefined): number | null {
 
 /** Course marks in order with a position: an element's own, else its live (type 2) position; a gate's midpoint. */
 export function courseMarkPositions(s: FeedSnapshot): { id: string; name: string; role: string; pos: LatLng | null }[] {
+  return courseMarks(s).map(({ o, points }) => ({ id: o.id, name: o.name, role: o.role, pos: points.length ? midpoint(points) : null }));
+}
+
+/**
+ * The course's objects in order, each with its elements' positions: an element's own, else its tracker's (live, type
+ * 2). A mark already rounded stays where it was when the first boat rounded it (Adam, 11 Dec: the change mark's buoy
+ * was taken back to port right after the boats passed it and every board went wrong with it, the legs measured from
+ * a mark on its way home); a mark still to come follows its tracker (moved for a course change, it counts where it is).
+ */
+export function courseMarks(s: FeedSnapshot): { o: GrCourseObject; points: LatLng[] }[] {
   const live = new Map((s.live?.positions ?? []).filter((p) => p.type === 2).map((p) => [p.id, p]));
+  const hist = s.history?.marks;
+  const key = (n: string) => n.trim().toUpperCase();
   return [...(s.course?.objects ?? [])].sort((a, b) => a.order - b.order).map((o) => {
-    const pts = o.elements.map((e) => (e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : live.has(e.id) ? { lat: live.get(e.id)!.lat, lng: live.get(e.id)!.lng } : null))
-      .filter((p): p is LatLng => !!p && (p.lat !== 0 || p.lng !== 0));
-    return { id: o.id, name: o.name, role: o.role, pos: pts.length ? midpoint(pts) : null };
+    // when the first boat rounded it (its split times; by id, else by name and role)
+    const sm = s.splits.find((m) => m.id === o.id) ?? s.splits.find((m) => m.role === o.role && key(m.name) === key(o.name));
+    const times = (sm?.splits ?? []).map((x) => Date.parse(x.time)).filter(Number.isFinite);
+    const rounded = times.length ? Math.min(...times) : NaN;
+    const points = o.elements.map((e): LatLng | null => {
+      if (e.lat != null && e.lng != null) return { lat: e.lat, lng: e.lng };
+      const tr = hist?.get(e.id);
+      if (Number.isFinite(rounded) && tr?.length) {
+        // its last position at the rounding (or its first one kept, when the history starts later)
+        let at = tr[0];
+        for (const p of tr) { if (Date.parse(p.time) <= rounded) at = p; else break; }
+        return { lat: at.lat, lng: at.lng };
+      }
+      const p = live.get(e.id);
+      return p ? { lat: p.lat, lng: p.lng } : null;
+    }).filter((p): p is LatLng => !!p && (p.lat !== 0 || p.lng !== 0));
+    return { o, points };
   });
 }
 

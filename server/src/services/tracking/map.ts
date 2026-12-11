@@ -6,7 +6,7 @@
 import type { FeedSnapshot } from './feed.js';
 import type { BoardRow, TackAngles } from './calc.js';
 import { windOffset } from './calc.js';
-import { courseMarkPositions, passedBy } from './fields.js';
+import { courseMarkPositions, courseMarks, passedBy } from './fields.js';
 import type { LatLng } from './geo.js';
 
 export interface MapMark {
@@ -37,12 +37,10 @@ export interface TrackingMap {
 
 /** One map: `rows` = the boards' order (position, status); `wind` = the wind the boards measure on (null = none). */
 export function trackingMap(s: FeedSnapshot, rows: BoardRow[], o: { wind: number | null; mode: string; auto: number | null; manual: number; tack: TackAngles; codeOf: (actorId: string, nat: string) => string; tailS?: number }): TrackingMap {
-  const live = new Map((s.live?.positions ?? []).filter((p) => p.type === 2).map((p) => [p.id, p]));
-  const objects = [...(s.course?.objects ?? [])].sort((a, b) => a.order - b.order);
+  // the same positions the boards use: a rounded mark where it was when the first boat rounded it
+  const course = courseMarks(s);
   const centres = courseMarkPositions(s);
-  const marks: MapMark[] = objects.map((ob, i) => {
-    const points = ob.elements.map((e) => (e.lat != null && e.lng != null && (e.lat || e.lng) ? { lat: e.lat, lng: e.lng } : live.has(e.id) ? { lat: live.get(e.id)!.lat, lng: live.get(e.id)!.lng } : null))
-      .filter((p): p is LatLng => !!p && (p.lat !== 0 || p.lng !== 0));
+  const marks: MapMark[] = course.map(({ o: ob, points }, i) => {
     let approach: MapMark['approach'] = null;
     const from = i > 0 ? centres[i - 1]?.pos : null, to = centres[i]?.pos;
     if (from && to && o.wind != null) { const w = windOffset({ from, to }, o.wind); approach = w ? (w.up ? 'up' : 'down') : 'reach'; }

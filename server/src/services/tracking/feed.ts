@@ -8,6 +8,7 @@ import { applyCorrections, MarkCorrections } from './corrections.js';
 import { GrActor, GrCourse, GrLiveFrame, GrRawPos, GrRace, GrRank, GrSplitMark, activeCourse, parseActors, parseCourses, parseLive, parseRaces, parseRanks, parseRaw, parseSplittimes } from './parse.js';
 import { TrackingSource, minuteName } from './source.js';
 import { pickRace } from './mapping.js';
+import { distance } from './geo.js';
 
 export type RacePhase = 'none' | 'before' | 'prestart' | 'racing' | 'finishing' | 'finished';
 
@@ -33,6 +34,9 @@ export interface FeedSnapshot {
 /** Built from the live frames as they come (one a second): the boats' tracks and who led when. */
 export interface RaceHistory {
   tracks: Map<string, GrRawPos[]>;
+  /** the tracked marks' (type 2) positions, a point each time one moved (Adam, 11 Dec: a mark taken back to port right
+   * after the boats rounded it; fields.ts courseMarks keeps a rounded mark where it was then) */
+  marks?: Map<string, GrRawPos[]>;
   leadMs: Map<string, number>;
   leadChanges: number;
   /**
@@ -58,7 +62,7 @@ export function racePhase(race: GrRace | null, now: number, live: GrLiveFrame | 
   return 'before';
 }
 
-const emptyHistory = (): RaceHistory => ({ tracks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: NaN });
+const emptyHistory = (): RaceHistory => ({ tracks: new Map(), marks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: NaN });
 
 /** The newest split times with only the boats whose time has come by `now`; a split without a readable time as it
  * was in `then` (what had come by the delayed time). */
@@ -132,6 +136,7 @@ export class TrackingFeed {
       if (tr.length > 20_000) tr.shift();
       this.history.tracks.set(b.id, tr);
     }
+    for (const m of f.positions) if (m.type === 2) this.recordMark({ id: m.id, type: 2, time: f.time, lat: m.lat, lng: m.lng, speed: m.speed, heading: m.heading });
     // the lead counts from the start, by the calculated rank (1 = first), until a boat finishes
     if (!(t >= start) || boats.some((b) => b.finishTime)) return;
     if (!Number.isFinite(this.history.leadFrom)) this.history.leadFrom = t;
@@ -142,6 +147,20 @@ export class TrackingFeed {
     this.histLeader = lead.id;
   }
 
+  /** A mark's position, kept when it moved (more than 2 m) since the last one kept, in time order. */
+  private recordMark(p: GrRawPos) {
+    if (!(p.lat || p.lng)) return;
+    const marks = (this.history.marks ??= new Map<string, GrRawPos[]>());
+    const tr = marks.get(p.id) ?? [];
+    const t = Date.parse(p.time);
+    const i = tr.findIndex((q) => Date.parse(q.time) > t);
+    const prev = i < 0 ? tr.at(-1) : tr[i - 1];
+    if (prev && distance(prev, p) < 2) return;
+    if (i < 0) tr.push(p); else tr.splice(i, 0, p);
+    if (tr.length > 5_000) tr.shift();
+    marks.set(p.id, tr);
+  }
+
   /** One minute of the missing GPS per tick, merged in front of each boat's track (points before its first live one). */
   private async backfillStep(raceId: string) {
     const b = this.backfill;
@@ -150,7 +169,9 @@ export class TrackingFeed {
     this.requests++;
     const r = await this.source.get({ data: `positions/${minuteName(b.next)}__positions`, race: raceId, raw: '1' });
     if (this.backfill !== b || this.race?.id !== raceId) return; // race changed or history reset meanwhile
-    const pts = r.status === 200 ? parseRaw(r.text).filter((p) => p.type === 1) : [];
+    const raw = r.status === 200 ? parseRaw(r.text) : [];
+    const pts = raw.filter((p) => p.type === 1);
+    for (const m of raw) if (m.type === 2 && Date.parse(m.time) < b.until) this.recordMark(m);
     // a minute GeoRacing has not written yet (the current one) or a failed call is tried again, a few times
     if (!pts.length && b.next + 120_000 > this.now() && ++b.tries < 30) return;
     if (!pts.length && r.status !== 200 && r.status !== 404 && ++b.tries < 5) return;
@@ -206,7 +227,9 @@ export class TrackingFeed {
       while (lo < hi) { const m = (lo + hi) >> 1; if (Date.parse(tr[m].time) <= t) lo = m + 1; else hi = m; }
       tracks.set(id, lo === tr.length ? tr : tr.slice(0, lo));
     }
-    return { ...this.history, tracks };
+    const marks = new Map<string, GrRawPos[]>();
+    for (const [id, tr] of this.history.marks ?? []) marks.set(id, tr.filter((p) => Date.parse(p.time) <= t));
+    return { ...this.history, tracks, marks };
   }
 
   /** The time the feed runs on: the source's, moved by the fake-live offset. */
