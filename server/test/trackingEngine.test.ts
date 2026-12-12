@@ -328,6 +328,41 @@ describe('TRACKING GFX engine', () => {
     expect([held['FINT 1.Text'], held['FINBG 1.Source']]).toEqual(['', '']);
     expect(engine.config.finalist).toBe(false);
   });
+  it('the cut line flashes as the board comes in: its glow written a moment after, blanked once over; the sync leaves it', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const held: Record<string, string> = {};
+    let onAir = false;
+    const xml = () => `<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip"><text index="0" name="CODE 1.Text">${held['CODE 1.Text'] ?? ''}</text>`
+      + `${[1, 2, 3].map((k) => `<image index="${k}" name="CUTGLOW ${k}.Source">${held[`CUTGLOW ${k}.Source`] ?? ''}</image><image index="${k + 3}" name="CUT ${k}.Source">${held[`CUT ${k}.Source`] ?? ''}</image>`).join('')}`
+      + `</input></inputs><overlays><overlay number="7">${onAir ? 5 : ''}</overlay></overlays></vmix>`;
+    const fetcher = async (url: string) => {
+      const u = decodeURIComponent(url);
+      calls.push(u);
+      if (url.includes('OverlayInput7In')) onAir = true;
+      const m = u.match(/Function=Set(?:Text|Image)&Input=[^&]+&SelectedName=([^&]+)&Value=(.*)$/);
+      if (m) held[m[1]] = m[2];
+      return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml()) };
+    };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    show.cutFlashMs = { in: [40, 80], out: [0, 80], grow: [40, 80] };
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId, knockout: true, cutAfter: 2 });
+    const engine = new TrackingEngine(s.ctx, show);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    engine.control({ fromStartS: 300 });
+    await engine.feed.tick();
+    await show.run('show:trk_leader');
+    expect(held['CUT 2.Source']).toMatch(/cutsmall\.png$/);
+    expect(held['CUTGLOW 2.Source'] ?? '').toBe('');
+    await new Promise((r) => setTimeout(r, 70));
+    expect(held['CUTGLOW 2.Source']).toMatch(/glowsmall\.png$/);
+    expect(held['CUTGLOW 1.Source'] ?? '').toBe('');
+    // the 1 s sync meanwhile does not blank it
+    await show.pushTracking('trk_leader', engine.fields('trk_leader')!);
+    expect(held['CUTGLOW 2.Source']).toMatch(/glowsmall\.png$/);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(held['CUTGLOW 2.Source']).toBe('');
+  });
   it('an overtake on the leaderboard on air: the rows turn out, get the new boats and turn in again (two storyboards)', async () => {
     const s = stage();
     const calls: string[] = [];

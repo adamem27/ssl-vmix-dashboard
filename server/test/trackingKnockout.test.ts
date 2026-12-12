@@ -33,7 +33,8 @@ describe('knockout races', () => {
   it('the cut line under the place set, once a boat is below it', () => {
     const f = fieldsFor('trk_leader', snap(false), ctx({ cut: 2 }))!;
     expect([1, 2, 3].map((k) => f.get(`CUT ${k}.Source`))).toEqual(['', '/k/cutsmall.png', '']);
-    expect(f.get('CUTGLOW 2.Source')).toBe('/k/glowsmall.png');
+    // the flash only while an animation plays it (Show control cutFlash): at rest the title has none
+    expect([f.get('CUTGLOW 2.Source'), f.get('~GLOW 2')]).toEqual(['', '/k/glowsmall.png']);
     // two boats only: nothing below the line yet
     expect(fieldsFor('trk_leader', snap(false, 2), ctx({ cut: 2 }))!.get('CUT 2.Source')).toBe('');
     // the large boards have their own widths; the line works in group races too
@@ -53,13 +54,15 @@ describe('knockout races', () => {
       ['', 'GRAND FINAL', '', '/k/kogrand.png'], ['', 'GRAND FINAL', '', '/k/kogrand.png'], ['', '', 'PETIT FINAL', '/k/kopetit.png'], ['', '', 'PETIT FINAL', '/k/kopetit.png']]);
     expect(f.get('LPTS.Text')).toBe('');
     expect(f.get('TIME 1.Text')).toMatch(/^\d+:\d\d/);
+    // the times left of the pills (KTIME k), the header with them
+    expect([f.get('KTIME 2.Text'), f.get('LKTIME.Text')]).toEqual([f.get('TIME 2.Text'), 'Time']);
     expect(f.get('GROUP.Text')!.trim()).toBe('SEMIFINAL A');
     expect(f.get('RACETITLE.Text')!.trim()).toBe('');
     // centred alone: pushed further right than when it shares the line with "Race 1"
     const g = fieldsFor('trk_finish', snap(true), ctx())!;
     expect(f.get('GROUP.Text')!.length - f.get('GROUP.Text')!.trimStart().length).toBeGreaterThan(g.get('GROUP.Text')!.length - g.get('GROUP.Text')!.trimStart().length);
     // a group race: points, no pills
-    expect([g.get('PTS 1.Text'), g.get('KOD 1.Text'), g.get('KOBG 1.Source')]).toEqual(['4', '', '']);
+    expect([g.get('PTS 1.Text'), g.get('KOD 1.Text'), g.get('KOBG 1.Source'), g.get('KTIME 1.Text')]).toEqual(['4', '', '', '']);
   });
   it('an own title wins over the group\'s', () => {
     expect(fieldsFor('trk_countdown', snap(false), ctx({ title: 'Semi-final 1' }))!.get('KTITLE.Text')).toBe('SEMI-FINAL 1');
