@@ -369,7 +369,9 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
                 k('show:trk_marks_points', 'TIMING +\\nPOINTS', 'bug'), k('show:trk_projected', 'GROUP\\nPROJECTED', 'bug')),
                 // the leaderboard with full names (the second key rolls them up into codes + distances and back) and race
                 // progress on the left; the large boards at the finish pushed to the right (Adam, 10 Dec)
-                row8(k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug'), k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), null, k('show:trk_finish', 'RESULT +\\nPOINTS', 'board'), k('show:trk_results', 'DETAILED\\nRESULTS', 'board'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board')),
+                row8(k('show:trk_names', 'NAMES\\nBOARD', 'bug'), k('trknames:flip', 'NAMES ⇄\\nMETRES', 'bug'), k('show:trk_progress', 'RACE\\nPROGRESS', 'bug'), 
+                // knockout races (Adam, 12 Dec): the FINALIST tabs out of the boards on air and back
+                k('trkfinal:flip', 'FINALIST\\nLABEL', 'bug'), k('show:trk_finish', 'RESULT +\\nPOINTS', 'board'), k('show:trk_results', 'DETAILED\\nRESULTS', 'board'), k('show:trk_chart', 'POSITION\\nCHART', 'board'), k('show:trk_stats', 'RACE\\nSTATS', 'board')),
                 // head to head (its own channel): on and off, or straight to a pair of places
                 row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt'), 
                 // every graphic of the top left corner out (Adam, 9 Dec), right above TRACKING OUT
@@ -1620,6 +1622,61 @@ export class Show {
             void this.pushTracking('trk_names', now).catch(() => { }); }, this.flipMs + 50);
         return { names: codes ? 'codes' : 'names' };
     }
+    /** FINALIST: how long the tabs take to slide back in (the titles' FINOFF storyboard) before their fields are blanked */
+    finalistOutMs = 450;
+    finalistOn() {
+        try {
+            return !!JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').finalist;
+        }
+        catch {
+            return false;
+        }
+    }
+    /**
+     * FINALIST (Adam, 12 Dec): the tabs beside the places that go on (knockout races) slide out of the leaderboard, the
+     * names board and timing at mark, or back in. Their storyboards run when FINON / FINOFF change (hidden fields of the
+     * v10 titles): in, the trigger and then the tabs' fields (fields.ts knockoutFields); out, the trigger, and the fields
+     * blanked once the tabs are back in. Titles without the tabs are left alone.
+     */
+    async finalistFlip() {
+        let cfg = {};
+        try {
+            cfg = JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}');
+        }
+        catch { /* defaults */ }
+        const on = !cfg.finalist;
+        const snap = await this.snapshot();
+        const titles = ['trk_leader', 'trk_names', 'trk_marks']
+            .map((id) => ({ id, input: this.resolve(this.graphic(id), snap.inputs) }))
+            .filter((t) => !!t.input && t.input.fields.some((f) => f.toLowerCase() === 'finon.text'));
+        const token = Date.now().toString(36);
+        const write = async () => {
+            for (const t of titles) {
+                const f = this.trackingFields?.(t.id);
+                if (f)
+                    await this.set(t.input, this.trackingFor(t.id, t.input, f));
+            }
+        };
+        if (on) {
+            setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...cfg, finalist: true }));
+            for (const t of titles)
+                await this.set(t.input, new Map([['FINON.Text', token]]));
+            await write();
+        }
+        else {
+            for (const t of titles)
+                await this.set(t.input, new Map([['FINOFF.Text', token]]));
+            await new Promise((r) => setTimeout(r, this.finalistOutMs));
+            let now = {};
+            try {
+                now = JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}');
+            }
+            catch { /* defaults */ }
+            setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...now, finalist: false }));
+            await write();
+        }
+        return { finalist: on, titles: titles.map((t) => t.id) };
+    }
     /** the BOARD + POINTS key lit: its own title on air, or the leaderboard with its points bar out */
     trkPointsOn(isOn) { return isOn('trk_points') || (isOn('trk_leader') && this.trkPoints.shown); }
     async toggle(id) {
@@ -2439,6 +2496,7 @@ export class Show {
             case 'show': return arg === 'lineup5' ? this.lineupLt() : arg === 'compare' && this.config.fleetId && this.compareGroups().some((g) => g.fleetId === this.config.fleetId) ? this.compareGroup(this.config.fleetId) : this.toggle(arg);
             case 'trkh2h': return this.trackingH2h(arg);
             case 'trknames': return this.namesFlip();
+            case 'trkfinal': return this.finalistFlip();
             case 'compare': return this.compareGroup(arg);
             case 'results': return this.resultsGroup(arg);
             case 'qualified': return this.qualified(arg);
@@ -2617,6 +2675,8 @@ export class Show {
             onAir = isOn('trk_names');
             active = onAir && this.trkNames.codes;
         }
+        if (kind === 'trkfinal')
+            active = this.finalistOn();
         if (kind === 'results' && ctxt) {
             const grp = this.allCompareGroups().find((x) => x.key === compareKey(arg));
             const i = grp && this.ownResults(grp.fleetId, ctxt.inputs);

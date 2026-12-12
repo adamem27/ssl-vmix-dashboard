@@ -50,10 +50,21 @@ export const TRACKING_TEXTS = {
     gained: ['GAINED', 'GAINED (race stats column)'],
     efficiency: ['EFFICIENCY', 'EFFICIENCY (race stats column)'],
     sailed: ['SAILED', 'SAILED (race stats column)'],
+    finalist: ['FINALIST', 'FINALIST (label beside the top places of a knockout race)'],
+    grandFinal: ['GRAND FINAL', 'GRAND FINAL (race result of a knockout race: the places that go on)'],
+    petitFinal: ['PETIT FINAL', 'PETIT FINAL (race result of a knockout race: the other places)'],
 };
 /** A text of the titles: as set in the tab, else its default. */
 export const txt = (ctx, k) => ctx.texts?.[k] ?? TRACKING_TEXTS[k][0];
 const bigHeader = (ctx) => txt(ctx, 'headerBig') || txt(ctx, 'header');
+const KO_NAME = /^(SF|QF|EF|F)\s*[-_.]?\s*([A-Z]{1,2}\d?)?$/i;
+const KO_WORD = { SF: 'SEMIFINAL', QF: 'QUARTERFINAL', EF: 'ELIMINATION FINAL', F: 'FINAL' };
+/** The title of a knockout race from its group's name: SF A → SEMIFINAL A, QF B → QUARTERFINAL B; others as named. */
+export function knockoutTitle(name) {
+    const n = (name ?? '').trim();
+    const m = KO_NAME.exec(n);
+    return m ? [KO_WORD[m[1].toUpperCase()], (m[2] ?? '').toUpperCase()].filter(Boolean).join(' ') : n.toUpperCase();
+}
 const ROWS = 8;
 /** race columns of the projected results board (R1…R4) */
 const RACE_COLS = 4;
@@ -947,6 +958,64 @@ export function centreHeader(f, id) {
     setPadded(f, h.fields[0], a, start, HEADER_PX);
     setPadded(f, h.fields[1], b, start + wa + (a ? HEADER_GAP : 0), HEADER_PX);
 }
+/** the cut line's kind of picture by title: the large boards' own widths, the small boards' */
+const CUT_KIND = { trk_finish: 'finish', trk_results: 'results' };
+const CUT_ROWS = 3;
+/**
+ * The knockout additions of the titles (v10, from 12 Dec): fields the older titles lack are not sent to them.
+ * KTITLE: the header's title in place of GROUP A · RACE 2 (the small boards); GROUP on the large ones, centred alone.
+ * CUT k / CUTGLOW k: the white line under place k and its flash (the titles' in and out animations play them).
+ * FINBG k / FINT k: the FINALIST tab beside place k (Show control's FINALIST key slides them in and out).
+ * KOBG k / KOD k / KOL k: the race result's pill, GRAND FINAL (light, dark text) or PETIT FINAL (outline, light text).
+ */
+export function knockoutFields(f, id, ctx) {
+    const ko = ctx.knockout;
+    const on = !!ko?.on;
+    const title = on ? (ko.title.trim() || ctx.groupLabel).toUpperCase() : '';
+    const piece = (name) => (ctx.koPiece ? ctx.koPiece(name) : name);
+    const has = (k) => !!(f.get(`POS ${k}.Text`) ?? '').trim();
+    f.set('KTITLE.Text', title);
+    if (on) {
+        for (const k of ['LGROUP', 'GROUPNO', 'LRACE', 'RACENO'])
+            f.set(`${k}.Text`, '');
+        if (f.has('GROUP.Text'))
+            f.set('GROUP.Text', title);
+        if (f.has('RACETITLE.Text'))
+            f.set('RACETITLE.Text', '');
+    }
+    // the line under place `cut`, once there is a boat below it (timing at mark: as the board grows to it)
+    const cut = Math.max(0, Math.min(CUT_ROWS, Math.round(ko?.cut ?? 0)));
+    const kind = CUT_KIND[id] ?? 'small';
+    for (let k = 1; k <= CUT_ROWS; k++) {
+        const show = k === cut && has(k) && has(k + 1);
+        f.set(`CUT ${k}.Source`, show ? piece(`cut${kind}`) : '');
+        f.set(`CUTGLOW ${k}.Source`, show ? piece(`glow${kind}`) : '');
+    }
+    // the places that go on: those above the line (the top two without one)
+    const places = cut || 2;
+    const fin = !!ko?.finalist;
+    for (let k = 1; k <= CUT_ROWS; k++) {
+        const show = fin && k <= places && has(k);
+        f.set(`FINBG ${k}.Source`, show ? piece('finalist') : '');
+        f.set(`FINT ${k}.Text`, show ? txt(ctx, 'finalist') : '');
+    }
+    // the race result: no points, the final each place goes to (boats with a time or out of the race)
+    if (id === 'trk_finish') {
+        if (on)
+            f.set('LPTS.Text', '');
+        for (let k = 1; k <= ROWS; k++) {
+            const done = on && !!(f.get(`TIME ${k}.Text`) ?? '').trim();
+            const grand = k <= places;
+            if (on)
+                f.set(`PTS ${k}.Text`, '');
+            if (k > 4)
+                continue;
+            f.set(`KOBG ${k}.Source`, done ? piece(grand ? 'kogrand' : 'kopetit') : '');
+            f.set(`KOD ${k}.Text`, done && grand ? txt(ctx, 'grandFinal') : '');
+            f.set(`KOL ${k}.Text`, done && !grand ? txt(ctx, 'petitFinal') : '');
+        }
+    }
+}
 export function fieldsFor(id, s, ctx) {
     // the graphic's bars switched off in the tab: its rows dark (the fields emptied, not left as they were)
     if (ctx.rowBg && ctx.barsOn && !ctx.barsOn(id))
@@ -955,6 +1024,7 @@ export function fieldsFor(id, s, ctx) {
     if (!f)
         return null;
     const all = new Map([...textFields(id, ctx), ...f]);
+    knockoutFields(all, id, ctx);
     centreHeader(all, id);
     return all;
 }

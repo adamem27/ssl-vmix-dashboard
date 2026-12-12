@@ -152,3 +152,11 @@ export function marksPiecePath(ctx, name) {
 export function countdownGoPath(ctx) {
     return fixturePiecePath(ctx, 'tracking-countdown', 'countdown', 'go');
 }
+/**
+ * A piece of the knockout additions (fixtures/tracking-knockout): the cut line and its flash for the small boards, the
+ * result and the detailed results (cut/glow + small/finish/results), the FINALIST tab (finalist) and the result's
+ * pills (kogrand, kopetit). Copied once into assets: a changed piece goes into a new sub folder (knockout-v2…).
+ */
+export function knockoutPiecePath(ctx, name) {
+    return fixturePiecePath(ctx, 'tracking-knockout', 'knockout-v1', name);
+}
