@@ -560,6 +560,9 @@ export class Show {
       if (own) f = projectedVersion(f, cols);
       return cols === 4 ? projectedAs4(f) : new Map([...f].filter(([k]) => !k.startsWith('~')));
     }
+    // the result of a knockout race: the times moved left of the pills where the title has them (v11, KTIME k)
+    if (id === 'trk_finish' && input.fields.some((x) => x.toLowerCase() === 'ktime 1.text'))
+      f = new Map([...f].map(([k, v]) => [k, /^(TIME \d+|LTIME)\.Text$/.test(k) && (f.get(k === 'LTIME.Text' ? 'LKTIME.Text' : `K${k}`) ?? '') ? '' : v]));
     // a leaderboard's swap copies stay empty except while a change of places runs (one cut short leaves none behind)
     const copies = swapCopies(input);
     if (copies.length && !(this.trkSwap.id === id && Date.now() < this.trkSwap.copiesUntil)) f = new Map([...f, ...copies.map(([c]) => [c, ''] as [string, string])]);
@@ -585,6 +588,8 @@ export class Show {
       const busy = new Set(this.trkSwap.rows);
       fields = new Map([...fields].filter(([k]) => !busy.has(Number(k.match(/ (\d)\.(?:Text|Source|Colour)$/)?.[1]))));
     }
+    // the cut line's flash plays: written and blanked by cutFlash
+    if (Date.now() < (this.cutFlashUntil.get(id) ?? 0)) fields = new Map([...fields].filter(([k]) => !k.startsWith('CUTGLOW ')));
     const g = this.graphic(id);
     const { inputs } = await this.snapshot();
     return this.pushTrackingTo(id, this.resolve(g, inputs), inputs, fields);
@@ -956,14 +961,37 @@ export class Show {
   private async overlayIn(n: number, input: VmixInput, overlays: Record<string, string>) {
     if (overlays[n] === input.number) return false;
     await this.vmix(`?Function=OverlayInput${n}In&Input=${encodeURIComponent(input.key || input.number)}`);
+    this.cutFlash(input, 'in');
     if (overlays[n]) this.ltLeft(overlays[n]);
     return true;
   }
   private async overlayOut(n: number, overlays: Record<string, string>) {
     if (!overlays[n]) return false;
     await this.vmix(`?Function=OverlayInput${n}Out`);
+    const out = this.lastInputs.find((i) => i.number === overlays[n]);
+    if (out) this.cutFlash(out, 'out');
     this.ltLeft(overlays[n]);
     return true;
+  }
+
+  /**
+   * The flash round a tracking board's cut line (CUTGLOW k, Adam 12 Dec): a title at rest shows every element whole,
+   * so the flash is in the title only while its in, out or grow animation plays it: written when that starts (or a
+   * moment after, before the line's turn), blanked once it is over; the 1 s sync leaves it alone meanwhile.
+   */
+  cutFlashMs = { in: [550, 1200], out: [0, 650], grow: [450, 1200] } as Record<'in' | 'out' | 'grow', [number, number]>;
+  private cutFlashUntil = new Map<string, number>();
+  private cutFlash(input: VmixInput, phase: 'in' | 'out' | 'grow', below?: number) {
+    const g = this.graphics().find((x) => x.id.startsWith('trk_') && this.resolve(x, this.lastInputs)?.number === input.number);
+    if (!g || !input.fields.some((f) => f.toLowerCase() === 'cutglow 1.source')) return;
+    const f = this.trackingFields?.(g.id);
+    const glow = [1, 2, 3].map((k) => [k, f?.get(`~GLOW ${k}`) ?? ''] as const).filter(([k, v]) => v && (below === undefined || below === k));
+    if (!glow.length) return;
+    const [at, hold] = this.cutFlashMs[phase];
+    this.cutFlashUntil.set(g.id, Date.now() + at + hold + 300);
+    const write = (on: boolean) => { void this.set(input, new Map(glow.map(([k, v]) => [`CUTGLOW ${k}.Source`, on ? v : '']))).catch(() => { /* vMix away */ }); };
+    if (at) setTimeout(() => write(true), at); else write(true);
+    setTimeout(() => write(false), at + hold);
   }
 
   /** A lower third title that left the screen some other way than its OUT: its photo is emptied off air, so the next sailor comes in at once. */
@@ -1472,6 +1500,7 @@ export class Show {
     const input = this.resolve(g, snap.inputs);
     if (!input || snap.overlays[g.overlay] !== input.number || rows < 1 || rows > 4 || !input.fields.some((f) => f.toLowerCase() === 'grows.text')) return false;
     await this.vmix(`?Function=TitleBeginAnimation&Input=${encodeURIComponent(input.key || input.number)}&Value=Page${rows}`);
+    this.cutFlash(input, 'grow', rows - 1); // the row below the cut line: the line flashes in with it
     // the board's pictures first, straight away (the page waits a moment before its wipe so vMix has them loaded and
     // the glint runs round the board as it grows); the old bottom stays until the new strip has covered it
     const oldCap = `CAP ${rows - 1}.Source`;
