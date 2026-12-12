@@ -293,6 +293,41 @@ describe('TRACKING GFX engine', () => {
     expect(last('TEAM 1.Text')).toBe(f.get('TEAM 1.Text'));
     expect(last('CODE 1.Text')).toBe('');
   });
+  it('FINALIST: the trigger first, then the tabs; back in: the trigger, the tabs blanked once it has run (Adam, 12 Dec)', async () => {
+    const s = stage();
+    const calls: string[] = [];
+    const held: Record<string, string> = {};
+    const texts = ['FINON.Text', 'FINOFF.Text', 'FINT 1.Text', 'FINT 2.Text', 'FINT 3.Text', 'CODE 1.Text'];
+    const xml = () => `<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_leader.gtzip">${texts.map((n, i) => `<text index="${i}" name="${n}">${held[n] ?? ''}</text>`).join('')}<image index="9" name="FINBG 1.Source">${held['FINBG 1.Source'] ?? ''}</image></input>`
+      + `<input key="k2" number="6" type="GT" title="ssl_trk_marks_points.gtzip"><text index="0" name="CODE 1.Text"></text></input></inputs><overlays><overlay number="7">5</overlay></overlays></vmix>`;
+    const fetcher = async (url: string) => {
+      const u = decodeURIComponent(url);
+      calls.push(u);
+      const m = u.match(/Function=Set(?:Text|Image)&Input=[^&]+&SelectedName=([^&]+)&Value=(.*)$/);
+      if (m) held[m[1]] = m[2];
+      return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml()) };
+    };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    show.finalistOutMs = 60;
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId, knockout: true, cutAfter: 2 });
+    const engine = new TrackingEngine(s.ctx, show);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    engine.control({ fromStartS: 300 });
+    await engine.feed.tick();
+    expect(engine.fields('trk_leader')!.get('FINT 1.Text')).toBe('');
+    const at = (name: string) => calls.findIndex((c) => c.includes(`SelectedName=${name}&`));
+    expect(await show.run('trkfinal:flip')).toMatchObject({ finalist: true, titles: ['trk_leader'] });
+    expect(at('FINON.Text')).toBeGreaterThanOrEqual(0);
+    expect(at('FINON.Text')).toBeLessThan(at('FINT 1.Text'));
+    expect([held['FINT 1.Text'], held['FINT 2.Text'], held['FINT 3.Text'] ?? '']).toEqual(['FINALIST', 'FINALIST', '']);
+    expect(held['FINBG 1.Source']).toMatch(/finalist\.png$/);
+    expect(engine.config.finalist).toBe(true);
+    calls.length = 0;
+    expect(await show.run('trkfinal:flip')).toMatchObject({ finalist: false });
+    expect(at('FINOFF.Text')).toBeLessThan(at('FINT 1.Text'));
+    expect([held['FINT 1.Text'], held['FINBG 1.Source']]).toEqual(['', '']);
+    expect(engine.config.finalist).toBe(false);
+  });
   it('an overtake on the leaderboard on air: the rows turn out, get the new boats and turn in again (two storyboards)', async () => {
     const s = stage();
     const calls: string[] = [];
