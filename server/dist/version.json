@@ -1,8 +1,14 @@
 {
-  "version": "1.0.370",
-  "commit": "74ee964",
-  "date": "2026-12-12T13:58:40Z",
+  "version": "1.0.371",
+  "commit": "c26cd9d",
+  "date": "2026-12-12T14:52:43Z",
   "changes": [
+    {
+      "version": "1.0.371",
+      "commit": "c26cd9d",
+      "date": "2026-12-12T14:52:43Z",
+      "text": "Cut line: flash only while it plays, thinner line; knockout result times left of the pills (#85)"
+    },
     {
       "version": "1.0.370",
       "commit": "74ee964",
@@ -476,12 +482,6 @@
       "commit": "bba3125",
       "date": "2026-12-01T18:13:33Z",
       "text": "Flags with the thin ring already (bundled) are not drawn again on start, so a fresh start stays fast"
-    },
-    {
-      "version": "1.0.291",
-      "commit": "b3b1e10",
-      "date": "2026-12-01T18:09:14Z",
-      "text": "Flag ring 1 px as shown: the big flag (lower third, 80 px high), Team comparison and the Team line-up; stored big flags get the ring drawn again once on start (new file names), bundled big flags redrawn; the small flag keeps its ring"
     }
   ]
 }

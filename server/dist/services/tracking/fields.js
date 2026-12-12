@@ -964,7 +964,8 @@ const CUT_ROWS = 3;
 /**
  * The knockout additions of the titles (v10, from 12 Dec): fields the older titles lack are not sent to them.
  * KTITLE: the header's title in place of GROUP A · RACE 2 (the small boards); GROUP on the large ones, centred alone.
- * CUT k / CUTGLOW k: the white line under place k and its flash (the titles' in and out animations play them).
+ * CUT k / CUTGLOW k: the white line under place k and its flash (~GLOW k: written by Show control only while the
+ *   title's in, out or grow animation plays it). KTIME k / LKTIME: the result's times left of the pills.
  * FINBG k / FINT k: the FINALIST tab beside place k (Show control's FINALIST key slides them in and out).
  * KOBG k / KOD k / KOL k: the race result's pill, GRAND FINAL (light, dark text) or PETIT FINAL (outline, light text).
  */
@@ -989,7 +990,10 @@ export function knockoutFields(f, id, ctx) {
     for (let k = 1; k <= CUT_ROWS; k++) {
         const show = k === cut && has(k) && has(k + 1);
         f.set(`CUT ${k}.Source`, show ? piece(`cut${kind}`) : '');
-        f.set(`CUTGLOW ${k}.Source`, show ? piece(`glow${kind}`) : '');
+        // the flash round the line: in the title only while it comes in, goes out or grows to the row below the line
+        // (Show control cutFlash writes it from ~GLOW k and blanks it again: a title at rest shows every element whole)
+        f.set(`CUTGLOW ${k}.Source`, '');
+        f.set(`~GLOW ${k}`, show ? piece(`glow${kind}`) : '');
     }
     // the places that go on: those above the line (the top two without one)
     const places = cut || 2;
@@ -1003,11 +1007,14 @@ export function knockoutFields(f, id, ctx) {
     if (id === 'trk_finish') {
         if (on)
             f.set('LPTS.Text', '');
+        f.set('LKTIME.Text', on ? f.get('LTIME.Text') ?? '' : '');
         for (let k = 1; k <= ROWS; k++) {
             const done = on && !!(f.get(`TIME ${k}.Text`) ?? '').trim();
             const grand = k <= places;
             if (on)
                 f.set(`PTS ${k}.Text`, '');
+            // the time moved left of the pill (KTIME k of the v11 result title; Show control blanks TIME k where it is there)
+            f.set(`KTIME ${k}.Text`, on ? f.get(`TIME ${k}.Text`) ?? '' : '');
             if (k > 4)
                 continue;
             f.set(`KOBG ${k}.Source`, done ? piece(grand ? 'kogrand' : 'kopetit') : '');

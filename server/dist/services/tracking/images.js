@@ -158,5 +158,5 @@ export function countdownGoPath(ctx) {
  * pills (kogrand, kopetit). Copied once into assets: a changed piece goes into a new sub folder (knockout-v2…).
  */
 export function knockoutPiecePath(ctx, name) {
-    return fixturePiecePath(ctx, 'tracking-knockout', 'knockout-v1', name);
+    return fixturePiecePath(ctx, 'tracking-knockout', 'knockout-v2', name);
 }
