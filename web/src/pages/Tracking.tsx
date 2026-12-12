@@ -9,6 +9,7 @@ interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; projRace: number; texts: Record<string, string>; sponsors: string[]; sponsorScale: Record<string, number>;
   marksMark: string; gradLarge: boolean; gradSmall: boolean; overlays: Record<string, number>; bars: Record<string, boolean>; windMode: 'course' | 'auto' | 'manual'; windDir: number; tackUp: number; tackDown: number;
+  knockout: boolean; koTitle: string; cutAfter: number; finalist: boolean;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -20,7 +21,7 @@ export interface TrackingView {
   marks: { choices: { key: string; name: string; no: number }[]; shown: string; auto: string };
   wind: { mode: TrackingConfig['windMode']; manual: number; auto: number | null; autoAgeS: number | null };
   projRace: { shown: number; auto: number };
-  group: string; mapped: { actorId: string; name: string; nationality: string; team: string }[];
+  group: string; koTitle: string; mapped: { actorId: string; name: string; nationality: string; team: string }[];
   graphics: { id: string; input: string; label: string; overlay: number; bars: boolean | null; fields: Record<string, string> }[];
   push: { at: number; sent: number; error: string };
   texts: { key: string; dflt: string; label: string }[];
@@ -268,7 +269,49 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
           </label>
         </div>
       </div>
+      <KnockoutBox v={v} save={save} />
     </section>
+  );
+}
+
+/**
+ * Knockout races (semifinals: one race per group, the top places go on, no points): the boards' header shows the
+ * race's title alone, the result GRAND FINAL / PETIT FINAL in place of points; the white cut line under a place
+ * (also in group races) and the FINALIST tabs (the FINALIST LABEL key does the same on air).
+ */
+function KnockoutBox({ v, save }: { v: TrackingView; save: Save }) {
+  const c = v.config;
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [title, setTitle] = useState(c.koTitle);
+  useEffect(() => setTitle(c.koTitle), [c.koTitle]);
+  const flip = async () => {
+    try { await api.post(`/api/show/do?a=${encodeURIComponent('trkfinal:flip')}`); } catch (e) { toast.error(e); } finally { qc.invalidateQueries({ queryKey: ['tracking'] }); }
+  };
+  return (
+    <div className={cx('mt-3 space-y-3 rounded-lg border p-3', c.knockout ? 'border-sky-600 bg-sky-950/30' : 'border-ink-800')}>
+      <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-ink-200">
+        <input type="checkbox" checked={c.knockout} onChange={(e) => save({ knockout: e.target.checked })} />
+        Knockout race (semifinal): no race number, no points, GRAND / PETIT FINAL on the result
+      </label>
+      {c.knockout && (
+        <Field label="Title on the boards (empty = from the group)">
+          <input className={INPUT} value={title} placeholder={v.koTitle || 'SEMIFINAL A'} maxLength={40}
+            onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() !== c.koTitle && save({ koTitle: title.trim() })}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+        </Field>
+      )}
+      <div>
+        <div className="label">White line under place (it flashes as the board comes in and goes out)</div>
+        <div className="flex gap-1.5">
+          {[0, 1, 2, 3].map((n) => <Seg key={n} wide on={c.cutAfter === n} onClick={() => save({ cutAfter: n })}>{n ? `${n}` : 'OFF'}</Seg>)}
+        </div>
+      </div>
+      <button onClick={flip}
+        className={cx('w-full rounded-md border px-3 py-2 text-sm font-bold transition', c.finalist ? 'border-emerald-500 bg-emerald-600 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>
+        FINALIST label {c.finalist ? 'ON: click to slide it back in' : 'OFF: click to slide it out'} (places 1–{c.cutAfter || 2})
+      </button>
+    </div>
   );
 }
 
