@@ -375,7 +375,8 @@ function defaultDeckPages(cfg0, teams = [], groups = [], resultGroups = groups) 
                 // head to head (its own channel): on and off, or straight to a pair of places
                 row8(k('show:trk_h2h', 'HEAD TO\\nHEAD', 'lt'), k('trkh2h:1-2', 'H2H\\n1 v 2', 'lt'), k('trkh2h:2-3', 'H2H\\n2 v 3', 'lt'), k('trkh2h:3-4', 'H2H\\n3 v 4', 'lt'), k('trkh2h:1-4', 'H2H\\n1 v 4', 'lt'), 
                 // every graphic of the top left corner out (Adam, 9 Dec), right above TRACKING OUT
-                null, k('trktlout', 'TOP LEFT\\nOFF', 'safety')),
+                // the finals (Adam, 13 Dec): gold, silver, bronze on the first three places
+                k('trkmedal:flip', 'MEDALS', 'bug'), k('trktlout', 'TOP LEFT\\nOFF', 'safety')),
                 trackingNavRow(nav(PRESET_PAGES.tracking)),
             ],
         },
@@ -1657,33 +1658,38 @@ export class Show {
             void this.pushTracking('trk_names', now).catch(() => { }); }, this.flipMs + 50);
         return { names: codes ? 'codes' : 'names' };
     }
-    /** FINALIST: how long the tabs take to slide back in (the titles' FINOFF storyboard) before their fields are blanked */
+    /** FINALIST / MEDALS: how long their way out takes (the titles' FINOFF / MEDOFF storyboards) before the fields are blanked */
     finalistOutMs = 450;
-    finalistOn() {
+    trackingFlag(key) {
         try {
-            return !!JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}').finalist;
+            return !!JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}')[key];
         }
         catch {
             return false;
         }
     }
+    finalistOn() { return this.trackingFlag('finalist'); }
     /**
      * FINALIST (Adam, 12 Dec): the tabs beside the places that go on (knockout races) slide out of the leaderboard, the
-     * names board and timing at mark, or back in. Their storyboards run when FINON / FINOFF change (hidden fields of the
-     * v10 titles): in, the trigger and then the tabs' fields (fields.ts knockoutFields); out, the trigger, and the fields
-     * blanked once the tabs are back in. Titles without the tabs are left alone.
+     * names board and timing at mark, or back in. MEDALS (13 Dec): gold, silver and bronze under the first three places
+     * of those and of the result. Their storyboards run when FINON / FINOFF (MEDON / MEDOFF) change, hidden fields of
+     * the titles: in, the trigger and then the fields (fields.ts knockoutFields); out, the trigger, and the fields blanked
+     * once it has run. Titles without them are left alone.
      */
-    async finalistFlip() {
+    finalistFlip() { return this.sentinelFlip('finalist', 'FIN', ['trk_leader', 'trk_names', 'trk_marks']); }
+    medalsFlip() { return this.sentinelFlip('medals', 'MED', ['trk_leader', 'trk_names', 'trk_marks', 'trk_finish']); }
+    async sentinelFlip(key, sentinel, ids) {
         let cfg = {};
         try {
             cfg = JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}');
         }
         catch { /* defaults */ }
-        const on = !cfg.finalist;
+        const on = !cfg[key];
         const snap = await this.snapshot();
-        const titles = ['trk_leader', 'trk_names', 'trk_marks']
+        const trigger = `${sentinel}ON.Text`.toLowerCase();
+        const titles = ids
             .map((id) => ({ id, input: this.resolve(this.graphic(id), snap.inputs) }))
-            .filter((t) => !!t.input && t.input.fields.some((f) => f.toLowerCase() === 'finon.text'));
+            .filter((t) => !!t.input && t.input.fields.some((f) => f.toLowerCase() === trigger));
         const token = Date.now().toString(36);
         const write = async () => {
             for (const t of titles) {
@@ -1693,24 +1699,24 @@ export class Show {
             }
         };
         if (on) {
-            setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...cfg, finalist: true }));
+            setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...cfg, [key]: true }));
             for (const t of titles)
-                await this.set(t.input, new Map([['FINON.Text', token]]));
+                await this.set(t.input, new Map([[`${sentinel}ON.Text`, token]]));
             await write();
         }
         else {
             for (const t of titles)
-                await this.set(t.input, new Map([['FINOFF.Text', token]]));
+                await this.set(t.input, new Map([[`${sentinel}OFF.Text`, token]]));
             await new Promise((r) => setTimeout(r, this.finalistOutMs));
             let now = {};
             try {
                 now = JSON.parse(getSetting(this.ctx.db, 'tracking.config') || '{}');
             }
             catch { /* defaults */ }
-            setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...now, finalist: false }));
+            setSetting(this.ctx.db, 'tracking.config', JSON.stringify({ ...now, [key]: false }));
             await write();
         }
-        return { finalist: on, titles: titles.map((t) => t.id) };
+        return { [key]: on, titles: titles.map((t) => t.id) };
     }
     /** the BOARD + POINTS key lit: its own title on air, or the leaderboard with its points bar out */
     trkPointsOn(isOn) { return isOn('trk_points') || (isOn('trk_leader') && this.trkPoints.shown); }
@@ -2532,6 +2538,7 @@ export class Show {
             case 'trkh2h': return this.trackingH2h(arg);
             case 'trknames': return this.namesFlip();
             case 'trkfinal': return this.finalistFlip();
+            case 'trkmedal': return this.medalsFlip();
             case 'compare': return this.compareGroup(arg);
             case 'results': return this.resultsGroup(arg);
             case 'qualified': return this.qualified(arg);
@@ -2712,6 +2719,8 @@ export class Show {
         }
         if (kind === 'trkfinal')
             active = this.finalistOn();
+        if (kind === 'trkmedal')
+            active = this.trackingFlag('medals');
         if (kind === 'results' && ctxt) {
             const grp = this.allCompareGroups().find((x) => x.key === compareKey(arg));
             const i = grp && this.ownResults(grp.fleetId, ctxt.inputs);

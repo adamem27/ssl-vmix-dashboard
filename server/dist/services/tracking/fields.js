@@ -514,6 +514,7 @@ export function leaderFields(s, ctx, withPoints = false, variants = false, quali
         else
             gap = i === 0 ? 'LEADER' : fmtGapMeters(r.gapMeters);
         f.set(`GAP ${k}.Text`, gap); // titles before the split: the whole text in one field
+        f.set(`~DONE ${k}`, r.finished && !r.status && !r.roster ? '1' : ''); // finished: a medal may go on its place
         splitGap(f, k, gap);
         f.set(`SPEED ${k}.Text`, r.finished || r.stale || r.roster || r.status || !started ? '' : `${r.speedKn.toFixed(1)} KN`);
     });
@@ -638,6 +639,8 @@ export function marksFields(s, ctx, withPoints = false) {
         setRank(f, `RANK ${k}`, t.ranking, afterCode(t.code));
         f.set(`FLAG ${k}.Source`, t.flag);
         f.set(`TIME ${k}.Text`, r.label);
+        // the finish shown: the places are the race's (medals)
+        f.set(`~DONE ${k}`, choice && choice.no === choices.length ? '1' : '');
         rowBg(f, ctx, 'small', k, t.code);
     });
     for (let k = Math.min(rows.length, n) + 1; k <= 4; k++)
@@ -899,6 +902,7 @@ export function finishFields(s, ctx) {
         setRank(f, `RANK ${k}`, t.ranking, afterName(t.name, 400), 25);
         f.set(`FLAG ${k}.Source`, t.flag);
         rowBg(f, ctx, 'finish', k, t.code);
+        f.set(`~DONE ${k}`, r.finished && !r.status && !r.roster ? '1' : '');
         f.set(`TIME ${k}.Text`, r.roster ? '' : r.status ? r.status : i === 0 ? (r.raceTimeS != null ? fmtClock(r.raceTimeS) : '') : r.gapToWinnerS != null ? fmtGapTime(r.gapToWinnerS) : '');
         // the race's points less any penalty in it (late declaration −1…): the points the team takes from the race
         const pen = ctx.penalty?.get(t.teamId) ?? 0;
@@ -967,6 +971,7 @@ const CUT_ROWS = 3;
  * CUT k / CUTGLOW k: the white line under place k and its flash (~GLOW k: written by Show control only while the
  *   title's in, out or grow animation plays it). KTIME k / LKTIME: the result's times left of the pills.
  * FINBG k / FINT k: the FINALIST tab beside place k (Show control's FINALIST key slides them in and out).
+ * MEDAL k: gold, silver, bronze under the place numbers of the first three home (v12; Show control's MEDALS key).
  * KOBG k / KOD k / KOL k: the race result's pill, GRAND FINAL (light, dark text) or PETIT FINAL (outline, light text).
  */
 export function knockoutFields(f, id, ctx) {
@@ -1003,18 +1008,25 @@ export function knockoutFields(f, id, ctx) {
         f.set(`FINBG ${k}.Source`, show ? piece('finalist') : '');
         f.set(`FINT ${k}.Text`, show ? txt(ctx, 'finalist') : '');
     }
+    // medals: the first three home (leaderboard, names board, timing at the finish, the result)
+    const big = id === 'trk_finish';
+    for (let k = 1; k <= 3; k++) {
+        const show = !!ko?.medals && has(k) && f.get(`~DONE ${k}`) === '1';
+        f.set(`MEDAL ${k}.Source`, show ? piece(`medal${k}${big ? 'b' : 's'}`) : '');
+    }
     // the race result: no points, the final each place goes to (boats with a time or out of the race)
     if (id === 'trk_finish') {
+        const labels = on && ko?.labels !== false;
         if (on)
             f.set('LPTS.Text', '');
-        f.set('LKTIME.Text', on ? f.get('LTIME.Text') ?? '' : '');
+        f.set('LKTIME.Text', labels ? f.get('LTIME.Text') ?? '' : '');
         for (let k = 1; k <= ROWS; k++) {
-            const done = on && !!(f.get(`TIME ${k}.Text`) ?? '').trim();
+            const done = labels && !!(f.get(`TIME ${k}.Text`) ?? '').trim();
             const grand = k <= places;
             if (on)
                 f.set(`PTS ${k}.Text`, '');
             // the time moved left of the pill (KTIME k of the v11 result title; Show control blanks TIME k where it is there)
-            f.set(`KTIME ${k}.Text`, on ? f.get(`TIME ${k}.Text`) ?? '' : '');
+            f.set(`KTIME ${k}.Text`, labels ? f.get(`TIME ${k}.Text`) ?? '' : '');
             if (k > 4)
                 continue;
             f.set(`KOBG ${k}.Source`, done ? piece(grand ? 'kogrand' : 'kopetit') : '');
