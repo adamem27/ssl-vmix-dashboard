@@ -328,6 +328,32 @@ describe('TRACKING GFX engine', () => {
     expect([held['FINT 1.Text'], held['FINBG 1.Source']]).toEqual(['', '']);
     expect(engine.config.finalist).toBe(false);
   });
+  it('MEDALS: the trigger first, then the medals; out: the trigger, the medals blanked once it has run', async () => {
+    const s = stage();
+    const held: Record<string, string> = {};
+    const calls: string[] = [];
+    const xml = () => `<vmix><inputs><input key="k1" number="5" type="GT" title="ssl_trk_finish.gtzip"><text index="0" name="MEDON.Text">${held['MEDON.Text'] ?? ''}</text><text index="1" name="MEDOFF.Text"></text><text index="2" name="POS 1.Text"></text>`
+      + `<image index="3" name="MEDAL 1.Source">${held['MEDAL 1.Source'] ?? ''}</image></input></inputs><overlays></overlays></vmix>`;
+    const fetcher = async (url: string) => {
+      const u = decodeURIComponent(url);
+      calls.push(u);
+      const m = u.match(/Function=Set(?:Text|Image)&Input=[^&]+&SelectedName=([^&]+)&Value=(.*)$/);
+      if (m) held[m[1]] = m[2];
+      return { ok: true, status: 200, text: async () => (url.includes('Function=') ? 'Function completed successfully.' : xml()) };
+    };
+    const show = new Show(s.ctx, new LowerThirds(s.ctx), fetcher as any);
+    show.finalistOutMs = 30;
+    setTrackingConfig(s.db, { enabled: true, fleetId: s.fleetId, knockout: true, koLabels: false });
+    const engine = new TrackingEngine(s.ctx, show);
+    engine.replay({ kind: 'synthetic', startInS: 0 });
+    for (let t = 60; t < 2700; t += 100) { engine.control({ fromStartS: t }); await engine.feed.tick(); } // the race over: boats home
+    const at = (name: string) => calls.findIndex((c) => c.includes(`SelectedName=${name}&`));
+    expect(await show.run('trkmedal:flip')).toMatchObject({ medals: true, titles: ['trk_finish'] });
+    expect(at('MEDON.Text')).toBeLessThan(at('MEDAL 1.Source'));
+    expect(held['MEDAL 1.Source']).toMatch(/medal1b\.png$/);
+    expect(await show.run('trkmedal:flip')).toMatchObject({ medals: false });
+    expect(held['MEDAL 1.Source']).toBe('');
+  });
   it('the cut line flashes as the board comes in: its glow written a moment after, blanked once over; the sync leaves it', async () => {
     const s = stage();
     const calls: string[] = [];
