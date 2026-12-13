@@ -9,7 +9,7 @@ interface TrackingConfig {
   enabled: boolean; base: string; event: string; raceId: string; layer: number; clockLayer: number; h2hLayer: number; h2h: [number, number]; staleAfterS: number; delayS: number; boardRefreshS: number;
   pointsByPlace: number[]; doublePoints: boolean; overrides: Record<string, string>; fleetId: string; projRace: number; texts: Record<string, string>; sponsors: string[]; sponsorScale: Record<string, number>;
   marksMark: string; gradLarge: boolean; gradSmall: boolean; overlays: Record<string, number>; bars: Record<string, boolean>; windMode: 'course' | 'auto' | 'manual'; windDir: number; tackUp: number; tackDown: number;
-  knockout: boolean; koTitle: string; cutAfter: number; finalist: boolean;
+  knockout: boolean; koTitle: string; cutAfter: number; finalist: boolean; koLabels: boolean; medals: boolean;
 }
 interface GrRace { id: string; name: string; availableTime: string; startTime: string; endTime: string }
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
@@ -285,15 +285,22 @@ function KnockoutBox({ v, save }: { v: TrackingView; save: Save }) {
   const qc = useQueryClient();
   const [title, setTitle] = useState(c.koTitle);
   useEffect(() => setTitle(c.koTitle), [c.koTitle]);
-  const flip = async () => {
-    try { await api.post(`/api/show/do?a=${encodeURIComponent('trkfinal:flip')}`); } catch (e) { toast.error(e); } finally { qc.invalidateQueries({ queryKey: ['tracking'] }); }
+  const run = async (a: string) => {
+    try { await api.post(`/api/show/do?a=${encodeURIComponent(a)}`); } catch (e) { toast.error(e); } finally { qc.invalidateQueries({ queryKey: ['tracking'] }); }
   };
+  const flip = () => run('trkfinal:flip');
   return (
     <div className={cx('mt-3 space-y-3 rounded-lg border p-3', c.knockout ? 'border-sky-600 bg-sky-950/30' : 'border-ink-800')}>
       <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-ink-200">
         <input type="checkbox" checked={c.knockout} onChange={(e) => save({ knockout: e.target.checked })} />
         Knockout race (semifinal): no race number, no points, GRAND / PETIT FINAL on the result
       </label>
+      {c.knockout && (
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-300">
+          <input type="checkbox" checked={c.koLabels} onChange={(e) => save({ koLabels: e.target.checked })} />
+          GRAND FINAL / PETIT FINAL labels on the race result (off in the finals)
+        </label>
+      )}
       {c.knockout && (
         <Field label="Title on the boards (empty = from the group)">
           <input className={INPUT} value={title} placeholder={v.koTitle || 'SEMIFINAL A'} maxLength={40}
@@ -310,6 +317,10 @@ function KnockoutBox({ v, save }: { v: TrackingView; save: Save }) {
       <button onClick={flip}
         className={cx('w-full rounded-md border px-3 py-2 text-sm font-bold transition', c.finalist ? 'border-emerald-500 bg-emerald-600 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>
         FINALIST label {c.finalist ? 'ON: click to slide it back in' : 'OFF: click to slide it out'} (places 1–{c.cutAfter || 2})
+      </button>
+      <button onClick={() => run('trkmedal:flip')}
+        className={cx('w-full rounded-md border px-3 py-2 text-sm font-bold transition', c.medals ? 'border-amber-500 bg-amber-600 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>
+        MEDALS {c.medals ? 'ON: click to fade them out' : 'OFF: click to fade them in'} (gold, silver, bronze for the first three home)
       </button>
     </div>
   );

@@ -67,4 +67,15 @@ describe('knockout races', () => {
   it('an own title wins over the group\'s', () => {
     expect(fieldsFor('trk_countdown', snap(false), ctx({ title: 'Semi-final 1' }))!.get('KTITLE.Text')).toBe('SEMI-FINAL 1');
   });
+  it('the finals: medals for the first three home, no GRAND / PETIT FINAL labels (Adam, 13 Dec)', () => {
+    const f = fieldsFor('trk_finish', snap(true), ctx({ cut: 0, labels: false, medals: true, title: 'GRAND FINAL' }))!;
+    expect([1, 2, 3].map((k) => f.get(`MEDAL ${k}.Source`))).toEqual(['/k/medal1b.png', '/k/medal2b.png', '/k/medal3b.png']);
+    expect([f.get('KOD 1.Text'), f.get('KOBG 1.Source'), f.get('KTIME 1.Text'), f.get('PTS 1.Text')]).toEqual(['', '', '', '']);
+    expect(f.get('POS 1.Text')).toBe('1');
+    // the small boards: only boats home
+    expect(fieldsFor('trk_leader', snap(false), ctx({ medals: true }))!.get('MEDAL 1.Source')).toBe('');
+    expect(fieldsFor('trk_leader', snap(true), ctx({ medals: true }))!.get('MEDAL 3.Source')).toBe('/k/medal3s.png');
+    // off: none
+    expect(fieldsFor('trk_finish', snap(true), ctx({}))!.get('MEDAL 1.Source')).toBe('');
+  });
 });
