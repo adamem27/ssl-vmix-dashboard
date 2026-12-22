@@ -25,6 +25,9 @@ import { GtzipService } from './services/gtzip/gtzip.js';
 import { registerGtzipRoutes } from './services/gtzip/routes.js';
 import { TrackingEngine } from './services/tracking/engine.js';
 import { registerTrackingRoutes } from './services/tracking/routes.js';
+import { Racing } from './services/racing/service.js';
+import { registerRacingRoutes } from './services/racing/routes.js';
+import { attachFeed } from './services/racing/feed3d.js';
 import { registerBroadcastRoutes } from './services/broadcastRoutes.js';
 import { LowerThirds } from './services/lowerthirds.js';
 import { Show } from './services/show.js';
@@ -80,6 +83,8 @@ export async function buildApp(deps) {
     // Unauthenticated requests never get a WWW-Authenticate challenge, so no browser popup and no 401 bursts.
     app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => done(null, Object.fromEntries(new URLSearchParams(body))));
     app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 40 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+    // a Georacing export of a whole event (Tracking → Import) is a few hundred MB
+    app.addContentTypeParser('application/zip', { parseAs: 'buffer', bodyLimit: 600 * 1024 * 1024 }, (_req, body, done) => done(null, body));
     app.addHook('onRequest', async (req, reply) => {
         const [pathname, qs = ''] = req.url.split('?');
         if (pathname === '/api/health' || pathname === '/login')
@@ -585,6 +590,11 @@ export async function buildApp(deps) {
     const tracking = deps.tracking ?? new TrackingEngine(ctx, show);
     registerTrackingRoutes(app, ctx, tracking);
     app.tracking = tracking;
+    // Race tracking (Tracking section): races of the groups, trackers, live ranking, analysis, player, 3D feed, /gr API
+    const racing = deps.racing ?? new Racing(db);
+    registerRacingRoutes(app, db, racing);
+    app.racing = racing;
+    attachFeed(app.server, racing.live, (req) => !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password));
     registerDrawRoutes(app, ctx, deps.draw ?? new Draw(ctx), fetch, matchboard);
     registerGtzipRoutes(app, new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts()));
     // ---------- mirror of the assets folder for the vMix machine (vmix-sync) ----------

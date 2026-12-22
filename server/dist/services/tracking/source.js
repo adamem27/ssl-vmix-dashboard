@@ -36,6 +36,29 @@ export function liveSource(o) {
         },
     };
 }
+let ownApi = null;
+/** The race tracking service registers its Georacing-compatible API here (services/racing/compat.ts). */
+export function setOwnSource(fn) { ownApi = fn; }
+/** Base URL "own": our own tracking, read in-process (no HTTP, no token). `event` '' or "own" = the active event. */
+export function ownSource(event) {
+    return {
+        kind: 'live',
+        now: () => Date.now(),
+        async get(q) {
+            const t0 = Date.now();
+            if (!ownApi)
+                return { status: 0, text: '', ms: 0, error: 'own tracking is not running' };
+            try {
+                const [status, body] = ownApi({ ...q, event: /^\d+$/.test(event) ? '' : event });
+                return { status, text: body == null ? '' : JSON.stringify(body), ms: Date.now() - t0 };
+            }
+            catch (e) {
+                return { status: 500, text: '', ms: Date.now() - t0, error: String(e?.message ?? e) };
+            }
+        },
+    };
+}
+export const isOwnBase = (base) => /^\s*own\s*$/i.test(base);
 // ---------- replay clock ----------
 export class ReplayClock {
     first;

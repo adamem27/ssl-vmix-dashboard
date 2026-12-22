@@ -1,0 +1,222 @@
+// Live race engine: feed it position fixes in time order, ask it for the ranking.
+// Detects start line crossing (and OCS), mark roundings (entering the mark circle), gates and the finish line,
+// in the order of the active course. Positions are the only input, so a race can be recomputed at any time.
+import { project, dist, side, crossing, segPointDist } from './geo.js';
+const angDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+const rad = (d) => (d * Math.PI) / 180;
+export class RaceEngine {
+    cfg;
+    tracks = new Map();
+    /** the moment being evaluated: marks are taken where they were then (marks on RIBs move during a race) */
+    now = undefined;
+    constructor(cfg) {
+        this.cfg = cfg;
+    }
+    ref() {
+        for (const w of this.cfg.waypoints) {
+            const p = w.a(this.now);
+            if (p)
+                return p;
+        }
+        return null;
+    }
+    xy(p, ref) {
+        return p ? project(p, ref) : null;
+    }
+    track(id) {
+        let t = this.tracks.get(id);
+        if (!t)
+            this.tracks.set(id, (t = { passed: [], gunChecked: false, ocs: false }));
+        return t;
+    }
+    /** Which side of the start line is the course: the side where the next waypoint lies. */
+    courseSide(ref, a, b) {
+        const nxt = this.cfg.waypoints[1];
+        const np = nxt && this.xy(nxt.a(this.now), ref);
+        return np ? Math.sign(side(a, b, np)) : 0;
+    }
+    ingest(id, fix) {
+        const tr = this.track(id);
+        if (tr.last && fix.t <= tr.last.t)
+            return; // late or duplicate fix
+        this.now = fix.t;
+        const ref = this.ref();
+        const wps = this.cfg.waypoints;
+        const ov = this.cfg.overrides?.get(id);
+        if (ov) {
+            // committee corrections win over detection: once the boat's data reaches the forced time, the passing is recorded
+            for (let k = tr.passed.length; k < wps.length; k++) {
+                const at = ov.get(k);
+                if (at === undefined || fix.t < at)
+                    break;
+                tr.passed.push({ index: k, t: at });
+                tr.ocs = false;
+                tr.closest = undefined;
+            }
+        }
+        const idx = tr.passed.length;
+        const forced = !!ov?.has(idx);
+        const prev = tr.last;
+        if (ref && idx < wps.length && !forced) {
+            const wp = wps[idx];
+            const a = this.xy(wp.a(this.now), ref);
+            const b = wp.b ? this.xy(wp.b(this.now), ref) : null;
+            const p2 = project(fix, ref);
+            const p1 = prev ? project(prev, ref) : null;
+            if (wp.kind === 'start_line' && a && b) {
+                const cs = this.courseSide(ref, a, b);
+                const gun = this.cfg.startAt;
+                if (gun !== null && !tr.gunChecked && fix.t >= gun) {
+                    tr.gunChecked = true;
+                    tr.ocs = cs !== 0 && Math.sign(side(a, b, p2)) === cs; // on the course side when the gun goes
+                }
+                if (p1) {
+                    const c = crossing(p1, p2, a, b);
+                    const toCourse = cs !== 0 && Math.sign(side(a, b, p1)) !== cs && Math.sign(side(a, b, p2)) === cs;
+                    if (c !== null && toCourse) {
+                        const tc = prev.t + c * (fix.t - prev.t);
+                        if (gun === null || tc >= gun) {
+                            tr.passed.push({ index: idx, t: tc });
+                            tr.ocs = false;
+                        }
+                    }
+                }
+            }
+            else if (wp.kind === 'mark' && a) {
+                const near = p1 ? segPointDist(p1, p2, a) : dist(p2, a);
+                const circle = wp.circleM ?? this.cfg.circleM;
+                if (!wp.rounding) {
+                    if (near <= circle)
+                        tr.passed.push({ index: idx, t: fix.t });
+                }
+                else if (near <= circle && p1) {
+                    // direction check: remember the closest approach and which side the mark was on, decide when the boat leaves the circle
+                    const d = dist(p2, a);
+                    if (!tr.closest || d < tr.closest.d) {
+                        const cross = (p2.x - p1.x) * (a.y - p2.y) - (p2.y - p1.y) * (a.x - p2.x); // > 0: mark on the left = port side
+                        tr.closest = { d, t: fix.t, sign: Math.sign(cross) };
+                    }
+                }
+                else if (tr.closest && near > circle) {
+                    const ok = tr.closest.sign === (wp.rounding === 'port' ? 1 : -1);
+                    if (ok)
+                        tr.passed.push({ index: idx, t: tr.closest.t });
+                    tr.closest = undefined; // wrong side: the boat has to go round again
+                }
+            }
+            else if ((wp.kind === 'gate' || wp.kind === 'finish_line') && a && b && p1) {
+                const c = crossing(p1, p2, a, b);
+                if (c !== null && this.rightSide(wp, idx, ref, a, b, p1, p2))
+                    tr.passed.push({ index: idx, t: prev.t + c * (fix.t - prev.t) });
+            }
+        }
+        tr.prev = prev;
+        tr.last = fix;
+    }
+    /** The boat must cross a gate or finish line from the side where the previous course point lies, unless the point allows any direction. */
+    rightSide(wp, idx, ref, a, b, from, to) {
+        if (wp.direction === 'any' || idx === 0)
+            return true;
+        const prev = this.target(idx - 1, ref);
+        if (!prev)
+            return true;
+        const want = Math.sign(side(a, b, prev)), was = Math.sign(side(a, b, from));
+        if (want === 0)
+            return true;
+        return was !== 0 ? was === want : Math.sign(side(a, b, to)) === -want; // a fix exactly on the line: judge by where the boat goes next
+    }
+    target(index, ref) {
+        const w = this.cfg.waypoints[index];
+        const a = this.xy(w.a(this.now), ref);
+        const b = w.b ? this.xy(w.b(this.now), ref) : null;
+        if (a && b)
+            return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        return a;
+    }
+    ranking(now) {
+        this.now = now;
+        const wps = this.cfg.waypoints;
+        const ref = this.ref();
+        const last = wps.length - 1;
+        const rows = [];
+        for (const [id, tr] of this.tracks) {
+            const done = wps.length > 0 && tr.passed.length === wps.length;
+            const started = tr.passed.length > 0;
+            const next = done ? null : tr.passed.length;
+            const tp = ref && next !== null && tr.last ? this.target(next, ref) : null;
+            const wind = this.cfg.windFrom?.() ?? null;
+            let dtgM = null, legType = null, twa = null, tack = null, vmgKn = null;
+            if (tp && ref && tr.last) {
+                const pos = project(tr.last, ref);
+                const straight = dist(pos, tp);
+                dtgM = straight;
+                const from = next > 0 ? this.target(next - 1, ref) : null; // previous waypoint: gives the direction of the leg
+                const leg = from ?? pos;
+                const bearing = ((Math.atan2(tp.x - leg.x, tp.y - leg.y) * 180) / Math.PI + 360) % 360;
+                const speed = tr.last.speedKn ?? 0;
+                if (wind !== null) {
+                    const a = angDiff(bearing, wind);
+                    legType = a <= 60 ? 'upwind' : a >= 120 ? 'downwind' : 'reach';
+                    const uw = { x: Math.sin(rad(wind)), y: Math.cos(rad(wind)) }; // unit vector pointing into the wind
+                    const along = (tp.x - pos.x) * uw.x + (tp.y - pos.y) * uw.y;
+                    if (legType === 'upwind')
+                        dtgM = Math.max(0, along);
+                    else if (legType === 'downwind')
+                        dtgM = Math.max(0, -along);
+                    if (tr.last.course != null) {
+                        const rel = ((wind - tr.last.course + 540) % 360) - 180; // > 0: wind comes from the right of the bow
+                        twa = Math.round(Math.abs(rel));
+                        tack = rel > 0 ? 'starboard' : 'port';
+                        if (legType === 'upwind')
+                            vmgKn = speed * Math.cos(rad(Math.abs(rel)));
+                        else if (legType === 'downwind')
+                            vmgKn = -speed * Math.cos(rad(Math.abs(rel)));
+                    }
+                }
+                if (vmgKn === null && tr.last.course != null) {
+                    const toT = ((Math.atan2(tp.x - pos.x, tp.y - pos.y) * 180) / Math.PI + 360) % 360;
+                    vmgKn = speed * Math.cos(rad(angDiff(tr.last.course, toT)));
+                }
+            }
+            rows.push({
+                id,
+                rank: null,
+                status: done ? 'finished' : started ? 'racing' : tr.ocs ? 'ocs' : 'pre_start',
+                passedCount: tr.passed.length,
+                nextIndex: next,
+                nextLabel: next !== null ? wps[next].label ?? wps[next].kind : null,
+                distToNextM: tp && ref ? dist(project(tr.last, ref), tp) : null,
+                gapS: null,
+                // fleet race: from the gun (a late starter loses that time); no gun known (time trial): from the boat's own start
+                elapsedS: started ? ((done ? tr.passed[last].t : now) - (this.cfg.startAt ?? tr.passed[0].t)) / 1000 : null,
+                finishedAt: done ? tr.passed[last].t : null,
+                last: tr.last ?? null,
+                passings: tr.passed,
+                dtgM, legType, twa, tack, vmgKn,
+            });
+        }
+        const startedRows = rows.filter((r) => r.passedCount > 0);
+        startedRows.sort((x, y) => {
+            if (x.finishedAt !== null || y.finishedAt !== null) {
+                if (x.finishedAt === null)
+                    return 1;
+                if (y.finishedAt === null)
+                    return -1;
+                return x.finishedAt - y.finishedAt;
+            }
+            if (x.passedCount !== y.passedCount)
+                return y.passedCount - x.passedCount;
+            return (x.dtgM ?? x.distToNextM ?? Infinity) - (y.dtgM ?? y.distToNextM ?? Infinity);
+        });
+        startedRows.forEach((r, i) => (r.rank = i + 1));
+        const leader = startedRows[0];
+        if (leader) {
+            for (const r of startedRows) {
+                const common = Math.min(r.passedCount, leader.passedCount) - 1;
+                if (common >= 0)
+                    r.gapS = Math.max(0, (r.passings[common].t - leader.passings[common].t) / 1000);
+            }
+        }
+        return [...startedRows, ...rows.filter((r) => r.passedCount === 0)];
+    }
+}

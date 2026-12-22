@@ -14,7 +14,7 @@ import { currentStage } from '../workbookSheets.js';
 import { getResults, pointsOf } from '../results.js';
 import { groupLabel } from '../groups.js';
 import { TrackingFeed } from './feed.js';
-import { liveSource, recordingSource, ReplayClock, simSource } from './source.js';
+import { isOwnBase, liveSource, ownSource, recordingSource, ReplayClock, simSource } from './source.js';
 import { syntheticRace, SCENARIOS } from './synthetic.js';
 import { trackingMap } from './map.js';
 import { loadArchiveRace, listArchiveRaces } from './archive.js';
@@ -147,6 +147,8 @@ export class TrackingEngine {
     get config() { return getTrackingConfig(this.ctx.db); }
     liveSource() {
         const c = this.config;
+        if (isOwnBase(c.base))
+            return ownSource(c.event);
         return liveSource({ base: c.base, token: getSetting(this.ctx.db, TOKEN), event: c.event });
     }
     /** Back to the real API (after a replay, or after the token / event / address changed). */

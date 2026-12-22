@@ -1,8 +1,14 @@
 {
-  "version": "1.0.372",
-  "commit": "5c4f8a2",
-  "date": "2026-12-13T13:53:43Z",
+  "version": "1.0.373",
+  "commit": "79b02c6",
+  "date": "2026-12-22T10:17:01Z",
   "changes": [
+    {
+      "version": "1.0.373",
+      "commit": "79b02c6",
+      "date": "2026-12-22T10:17:01Z",
+      "text": "Tracking section: own race tracking inside the dashboard (#87)"
+    },
     {
       "version": "1.0.372",
       "commit": "5c4f8a2",
@@ -476,12 +482,6 @@
       "commit": "1871f89",
       "date": "2026-12-02T12:31:33Z",
       "text": "FRA sponsors: every line-up logo white (monochrome), the lower third logo in its original colours (not turned dark)"
-    },
-    {
-      "version": "1.0.293",
-      "commit": "d46457c",
-      "date": "2026-12-01T19:17:29Z",
-      "text": "Ticker languages: say why DeepL cannot be reached from the dashboard's computer (no answer in 15 s, DNS, refused, a proxy inspecting HTTPS) and a Test DeepL button that checks the name, the connection, the key and this month's characters step by step"
     }
   ]
 }

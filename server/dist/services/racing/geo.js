@@ -1,0 +1,27 @@
+const R = 6371008.8;
+const rad = (d) => (d * Math.PI) / 180;
+/** Equirectangular projection around a reference point; meters, x east, y north. */
+export function project(p, ref) {
+    return { x: rad(p.lon - ref.lon) * Math.cos(rad(ref.lat)) * R, y: rad(p.lat - ref.lat) * R };
+}
+export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+/** Signed side of point p relative to the directed line a->b: >0 left, <0 right. */
+export const side = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+/** Where segment p1->p2 crosses segment a->b: fraction t along p1->p2 (0..1), or null. */
+export function crossing(p1, p2, a, b) {
+    const rx = p2.x - p1.x, ry = p2.y - p1.y;
+    const sx = b.x - a.x, sy = b.y - a.y;
+    const d = rx * sy - ry * sx;
+    if (d === 0)
+        return null;
+    const t = ((a.x - p1.x) * sy - (a.y - p1.y) * sx) / d;
+    const u = ((a.x - p1.x) * ry - (a.y - p1.y) * rx) / d;
+    return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? t : null;
+}
+/** Shortest distance from point c to segment p1->p2. */
+export function segPointDist(p1, p2, c) {
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((c.x - p1.x) * dx + (c.y - p1.y) * dy) / l2));
+    return dist({ x: p1.x + t * dx, y: p1.y + t * dy }, c);
+}

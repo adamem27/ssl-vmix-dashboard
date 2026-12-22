@@ -426,4 +426,144 @@ CREATE TABLE ticker_translations (
 );
 `,
     },
+    {
+        version: 14,
+        name: 'race tracking',
+        sql: `
+-- Race tracking (Tracking section). It uses the dashboard's events, teams (= boats) and groups (fleets = races of a
+-- stage); only what tracking adds is stored here. Times are milliseconds since the epoch (UTC).
+CREATE TABLE trk_trackers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  key TEXT NOT NULL UNIQUE,              -- IMEI of a device, or import:<event>:<name> for archive data
+  label TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'queclink', -- queclink | archive | phone | other
+  last_fix_at INTEGER,
+  last_lat REAL,
+  last_lon REAL,
+  last_battery INTEGER,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+-- A team's own trackers for the whole event (1 = primary, 2 and 3 = backups); new races start with these.
+CREATE TABLE trk_team_trackers (
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  slot INTEGER NOT NULL CHECK (slot BETWEEN 1 AND 3),
+  tracker_id INTEGER NOT NULL REFERENCES trk_trackers(id) ON DELETE CASCADE,
+  PRIMARY KEY (event_id, team_id, slot)
+);
+-- Buoys, pins and committee boats of an event; tracked ones move (RIBs), fixed ones have lat/lon.
+CREATE TABLE trk_marks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'mark',     -- mark | gate | start_pin | committee | finish_pin | finish_boat | spare
+  tracker1_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  tracker2_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  lat REAL,
+  lon REAL,
+  sort INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (event_id, name)
+);
+-- One race of a group (fleet): race_no 1, 2, 3 … as in the results table.
+CREATE TABLE trk_races (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  fleet_id TEXT REFERENCES fleets(id) ON DELETE SET NULL,
+  race_no INTEGER NOT NULL DEFAULT 1,
+  name TEXT NOT NULL DEFAULT '',
+  scheduled_start INTEGER,
+  actual_start INTEGER,
+  status TEXT NOT NULL DEFAULT 'scheduled', -- scheduled | started | general_recall | postponed | abandoned | finished
+  available_from INTEGER,
+  ends_at INTEGER,
+  circle_m REAL NOT NULL DEFAULT 45,
+  upwind_angle REAL NOT NULL DEFAULT 42,
+  downwind_angle REAL NOT NULL DEFAULT 144,
+  results_sent_at TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX trk_races_event_idx ON trk_races(event_id, scheduled_start);
+CREATE INDEX trk_races_fleet_idx ON trk_races(fleet_id, race_no);
+CREATE TABLE trk_race_boats (
+  race_id INTEGER NOT NULL REFERENCES trk_races(id) ON DELETE CASCADE,
+  team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  tracker1_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  tracker2_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  tracker3_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  committee_status TEXT,                 -- DNS | DNF | DSQ | DNC | RET | OCS (decided by the committee)
+  penalty_s REAL NOT NULL DEFAULT 0,
+  penalty_note TEXT,
+  active INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (race_id, team_id)
+);
+-- The course of a race in order: start line, marks, gates, finish line; extra_mark = shown only.
+CREATE TABLE trk_course_points (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  race_id INTEGER NOT NULL REFERENCES trk_races(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  kind TEXT NOT NULL,                    -- start_line | mark | gate | finish_line | extra_mark
+  mark_a_id INTEGER REFERENCES trk_marks(id) ON DELETE SET NULL,
+  mark_b_id INTEGER REFERENCES trk_marks(id) ON DELETE SET NULL,
+  label TEXT NOT NULL DEFAULT '',
+  short_name TEXT NOT NULL DEFAULT '',
+  rounding TEXT,                         -- port | starboard | NULL
+  circle_m REAL,
+  direction TEXT,                        -- lines and gates: any | NULL (course direction)
+  show_layline INTEGER NOT NULL DEFAULT 1,
+  split_visible INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX trk_course_points_race_idx ON trk_course_points(race_id, seq);
+CREATE TABLE trk_positions (
+  tracker_id INTEGER NOT NULL,
+  t INTEGER NOT NULL,
+  lat REAL NOT NULL,
+  lon REAL NOT NULL,
+  sog_kn REAL,
+  cog REAL,
+  received_at INTEGER NOT NULL,
+  PRIMARY KEY (tracker_id, t)
+) WITHOUT ROWID;
+CREATE INDEX trk_positions_received_idx ON trk_positions(received_at);
+-- Raw tracker messages as received (kept for diagnosis; the oldest are pruned).
+CREATE TABLE trk_raw (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  received_at INTEGER NOT NULL,
+  tracker_key TEXT,
+  remote TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL
+);
+CREATE TABLE trk_wind (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  race_id INTEGER NOT NULL REFERENCES trk_races(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL,
+  direction REAL NOT NULL,
+  speed_kn REAL,
+  gust_kn REAL,
+  note TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX trk_wind_race_idx ON trk_wind(race_id, at);
+CREATE TABLE trk_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  race_id INTEGER NOT NULL REFERENCES trk_races(id) ON DELETE CASCADE,
+  visible_from INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  level TEXT NOT NULL DEFAULT 'info',
+  pinned INTEGER NOT NULL DEFAULT 0
+);
+-- A passing time set by hand (the tracker missed a mark): waypoint_no counts from 1.
+CREATE TABLE trk_passing_overrides (
+  race_id INTEGER NOT NULL REFERENCES trk_races(id) ON DELETE CASCADE,
+  team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  waypoint_no INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (race_id, team_id, waypoint_no)
+);
+`,
+    },
 ];
