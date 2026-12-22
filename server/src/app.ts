@@ -27,6 +27,7 @@ import { registerGtzipRoutes } from './services/gtzip/routes.js';
 import { TrackingEngine } from './services/tracking/engine.js';
 import { registerTrackingRoutes } from './services/tracking/routes.js';
 import { Racing } from './services/racing/service.js';
+import { isPublicPath, publicSiteOn, registerPublicSite, VISITOR } from './services/racing/publicSite.js';
 import { registerRacingRoutes } from './services/racing/routes.js';
 import { attachFeed } from './services/racing/feed3d.js';
 import { registerBroadcastRoutes } from './services/broadcastRoutes.js';
@@ -99,6 +100,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     if (req.method === 'GET' && (isDrawOutputPath(pathname) || /^\/assets\/[\w.-]+\.(js|css|woff2?|ttf|otf|svg|png)$/.test(pathname) || pathname.startsWith('/api/matchboard/fonts/'))) return;
     if (req.headers['x-ssl-internal'] === INTERNAL_KEY) return;
     const admin = !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password);
+    if (!admin && isPublicPath(req.method, pathname) && publicSiteOn(db)) { (req as unknown as Record<symbol, unknown>)[VISITOR] = true; return; }
     if (!admin) {
       if (req.method === 'GET' && !pathname.startsWith('/api/') && !pathname.startsWith('/json/') && !pathname.startsWith('/xml/')) return reply.redirect('/login');
       return reply.status(401).send({ error: 'Log in first.' });
@@ -581,6 +583,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const racing = deps.racing ?? new Racing(db);
   registerRacingRoutes(app, db, racing);
   (app as unknown as { racing: Racing }).racing = racing;
+  registerPublicSite(app, ctx, racing.live, deps.webDist);
   attachFeed(app.server, racing.live, (req) => !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password));
   registerDrawRoutes(app, ctx, deps.draw ?? new Draw(ctx), fetch, matchboard);
   registerGtzipRoutes(app, new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts()));
