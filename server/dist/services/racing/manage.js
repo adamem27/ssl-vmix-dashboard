@@ -6,6 +6,8 @@ import { getTrackingConfig } from '../tracking/engine.js';
 import { saveResults, getResults, MAX_RACES } from '../results.js';
 import { buildCourse } from './courses.js';
 import { raceState, raceStartMs, raceTitle, teamColour } from './live.js';
+/** `notes` of a rehearsal race (simulated boats) */
+export const REHEARSAL = 'rehearsal';
 const now = () => Date.now();
 const inList = (n) => Array(n).fill('?').join(',');
 // ---------- trackers ----------
@@ -73,6 +75,14 @@ export function setTeamTracker(db, eventId, teamId, slot, trackerId) {
         db.prepare('DELETE FROM trk_team_trackers WHERE event_id = ? AND team_id = ? AND slot = ?').run(eventId, teamId, slot);
         if (trackerId != null)
             db.prepare('INSERT INTO trk_team_trackers (event_id, team_id, slot, tracker_id) VALUES (?, ?, ?, ?)').run(eventId, teamId, slot, trackerId);
+        // races of the event that have not started yet follow (a race under way or over keeps the trackers it was sailed with)
+        const races = db.prepare(`SELECT id FROM trk_races WHERE event_id = ? AND status IN ('scheduled', 'postponed') AND actual_start IS NULL AND COALESCE(scheduled_start, 9e15) > ? AND notes <> '${REHEARSAL}'`).all(eventId, now());
+        for (const r of races) {
+            if (trackerId != null)
+                for (const k of [1, 2, 3])
+                    db.prepare(`UPDATE trk_race_boats SET tracker${k}_id = NULL WHERE race_id = ? AND tracker${k}_id = ?`).run(r.id, trackerId);
+            db.prepare(`UPDATE trk_race_boats SET tracker${slot}_id = ? WHERE race_id = ? AND team_id = ?`).run(trackerId, r.id, teamId);
+        }
     })();
 }
 function teamTrackers(db, eventId, teamId) {
@@ -149,7 +159,7 @@ export function createRace(db, input) {
             .run(eventId, fleetId, raceNo, input.name ?? '', input.scheduledStart ?? null, nowIso(), nowIso()).lastInsertRowid);
         addGroupBoats(db, id);
         // the course: from the race asked for, else the latest race of the event that has one
-        const from = input.copyCourseFrom ?? db.prepare(`SELECT r.id FROM trk_races r WHERE r.event_id = ? AND r.id <> ? AND EXISTS (SELECT 1 FROM trk_course_points p WHERE p.race_id = r.id)
+        const from = input.copyCourseFrom ?? db.prepare(`SELECT r.id FROM trk_races r WHERE r.event_id = ? AND r.id <> ? AND r.notes <> '${REHEARSAL}' AND EXISTS (SELECT 1 FROM trk_course_points p WHERE p.race_id = r.id)
       ORDER BY COALESCE(r.actual_start, r.scheduled_start, 0) DESC, r.id DESC LIMIT 1`).get(eventId, id)?.id;
         if (from)
             copyCourse(db, from, id);
@@ -200,6 +210,13 @@ export function updateRace(db, raceId, patch) {
         sets.push(`${k} = ?`);
         vals.push(v);
     }
+    // the old start time no longer counts, so a later "scheduled" does not bring it back
+    if (patch.status === 'general_recall' || patch.status === 'postponed')
+        for (const k of ['actual_start', 'scheduled_start'])
+            if (!(k in patch)) {
+                sets.push(`${k} = ?`);
+                vals.push(null);
+            }
     if (!sets.length)
         return getRace(db, raceId);
     db.prepare(`UPDATE trk_races SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).run(...vals, nowIso(), raceId);
@@ -220,6 +237,11 @@ export function setBoat(db, raceId, teamId, patch) {
     const st = patch.committee_status;
     if (st != null && st !== '' && !['DNS', 'DNF', 'DSQ', 'DNC', 'RET', 'OCS', 'BFD', 'UFD'].includes(st))
         throw badRequest('Unknown status.');
+    // a tracker is on one boat of a race
+    for (const v of [patch.tracker1_id, patch.tracker2_id, patch.tracker3_id])
+        if (v != null)
+            for (const k of [1, 2, 3])
+                db.prepare(`UPDATE trk_race_boats SET tracker${k}_id = NULL WHERE race_id = ? AND tracker${k}_id = ? AND team_id <> ?`).run(raceId, v, teamId);
     const n = { ...(cur ?? { tracker1_id: null, tracker2_id: null, tracker3_id: null, committee_status: null, penalty_s: 0, penalty_note: null, active: 1 }) };
     for (const [k, v] of Object.entries(patch))
         if (v !== undefined)
@@ -323,7 +345,7 @@ export function overview(db, live, eventId) {
         return {
             id: r.id, name: raceTitle({ name: r.name, group: f?.name ?? null, stage: null, race_no: r.race_no }), fleetId: r.fleet_id, setId: f?.setId ?? null, stage: f ? setName.get(f.setId) ?? null : null,
             raceNo: r.race_no, status: r.status, state: raceState(r, t), startAt: raceStartMs(r), scheduledStart: r.scheduled_start, actualStart: r.actual_start,
-            boats: bm.get(r.id)?.n ?? 0, noTracker: bm.get(r.id)?.noTracker ?? 0, hasCourse: course.has(r.id), resultsSentAt: r.results_sent_at,
+            boats: bm.get(r.id)?.n ?? 0, noTracker: bm.get(r.id)?.noTracker ?? 0, hasCourse: course.has(r.id), resultsSentAt: r.results_sent_at, rehearsal: r.notes === REHEARSAL,
         };
     };
     const teams = db.prepare(`SELECT DISTINCT t.id, t.code, t.name, t.nickname FROM teams t

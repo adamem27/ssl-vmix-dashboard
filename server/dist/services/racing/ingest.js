@@ -45,12 +45,25 @@ export function startIngest(opts) {
             upstream?.end();
         });
     });
-    tcp.on('error', (e) => log(`[tcp] ${e.message}`));
-    tcp.listen(opts.port, opts.host, () => log(`[tcp] trackers: listening on :${opts.port}`));
-    const udp = dgram.createSocket('udp4');
+    let retry = null, stopped = false;
+    const inUse = (e) => (e.code === 'EADDRINUSE' ? `Port ${opts.port} is used by another program` : e.message);
+    // the port may be taken by another program (an older tracking app): say so and try again until it is free
+    const listenTcp = () => { if (!stopped)
+        tcp.listen(opts.port, opts.host); };
+    tcp.on('listening', () => { opts.onError?.(''); log(`[tcp] trackers: listening on :${opts.port}`); });
+    tcp.on('error', (e) => {
+        log(`[tcp] ${e.message}`);
+        if (tcp.listening)
+            return;
+        opts.onError?.(inUse(e));
+        retry = setTimeout(listenTcp, 15_000);
+        retry.unref();
+    });
+    listenTcp();
+    let udp = dgram.createSocket('udp4');
     // UDP: one upstream socket per sender, so the answers reach the right tracker.
     const udpUpstreams = new Map();
-    udp.on('message', async (data, rinfo) => {
+    const onUdp = async (data, rinfo) => {
         const remote = `${rinfo.address}:${rinfo.port}`;
         if (opts.upstream) {
             let up = udpUpstreams.get(remote);
@@ -74,8 +87,24 @@ export function startIngest(opts) {
                 log(`[udp] store: ${e.message}`);
             }
         }
-    });
-    udp.on('error', (e) => log(`[udp] ${e.message}`));
+    };
+    let udpRetry = null;
+    const openUdp = () => {
+        if (stopped)
+            return;
+        udp.on('message', onUdp);
+        udp.on('error', (e) => {
+            log(`[udp] ${e.message}`);
+            try {
+                udp.close();
+            }
+            catch { /* not open */ }
+            udp = dgram.createSocket('udp4');
+            udpRetry = setTimeout(openUdp, 15_000);
+            udpRetry.unref();
+        });
+        udp.bind(opts.port, opts.host, () => log(`[udp] trackers: listening on :${opts.port}`));
+    };
     // idle upstream sockets of departed senders are closed so the map cannot grow forever
     const timer = setInterval(() => { for (const [k, up] of udpUpstreams) {
         const t = up.lastUse ?? 0;
@@ -84,7 +113,13 @@ export function startIngest(opts) {
             udpUpstreams.delete(k);
         }
     } }, 5 * 60_000).unref();
-    udp.bind(opts.port, opts.host, () => log(`[udp] trackers: listening on :${opts.port}`));
+    openUdp();
     const timer2 = timer;
-    return { tcp, udp, stop() { clearInterval(timer2); tcp.close(); udp.close(); } };
+    return { tcp, get udp() { return udp; }, stop() { stopped = true; if (retry)
+            clearTimeout(retry); if (udpRetry)
+            clearTimeout(udpRetry); clearInterval(timer2); if (tcp.listening)
+            tcp.close(); try {
+            udp.close();
+        }
+        catch { /* never opened */ } } };
 }

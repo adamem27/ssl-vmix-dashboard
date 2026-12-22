@@ -161,7 +161,8 @@ export function analyseRace(input) {
                 if (leader && leader !== lead.id && !lead.fin)
                     tl.leadChanges++;
                 leader = lead.id;
-                leadMs.set(lead.id, (leadMs.get(lead.id) ?? 0) + step);
+                if (lead.fin == null)
+                    leadMs.set(lead.id, (leadMs.get(lead.id) ?? 0) + step); // not after the winner is in
             }
             tl.t.push(t);
             for (const r of rows) {

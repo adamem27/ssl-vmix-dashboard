@@ -7,7 +7,10 @@ import { PositionHistory } from './history.js';
 import { analyseRace } from './analytics/race.js';
 const WINDOW_BEFORE_START_MS = 30 * 60_000;
 const inList = (n) => Array(n).fill('?').join(',');
-export function raceStartMs(r) { return r.actual_start ?? r.scheduled_start ?? null; }
+/** The gun, or the planned start. After a postponement or a general recall there is none until a new one is set. */
+export function raceStartMs(r) {
+    return r.status === 'postponed' || r.status === 'general_recall' ? null : r.actual_start ?? r.scheduled_start ?? null;
+}
 /** The state a viewer sees: upcoming, live, replay (over) or cancelled. */
 export function raceState(r, now = Date.now()) {
     const start = raceStartMs(r);
@@ -15,7 +18,9 @@ export function raceState(r, now = Date.now()) {
     const end = r.ends_at ?? (start ? start + 6 * 3600_000 : null);
     if (r.status === 'abandoned')
         return 'cancelled';
-    if (available && now < available)
+    if (r.status === 'finished' && r.ends_at == null)
+        return 'replay';
+    if (available == null || now < available)
         return 'upcoming';
     if (end && now > end)
         return 'replay';
@@ -79,7 +84,7 @@ function loadRace(db, raceId, hist) {
         overrides.get(o.team_id).set(o.waypoint_no - 1, o.at);
     }
     const cfg = { startAt: raceStartMs(race), circleM: race.circle_m ?? 45, waypoints, overrides };
-    const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, allRows, [...markKeys], [...fixedMarks], actors.map((a) => [a.id, a.keys, a.status, a.penaltyS, a.penaltyNote]), ovRows]);
+    const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, raceStartMs(race), allRows, [...markKeys], [...fixedMarks], actors.map((a) => [a.id, a.keys, a.status, a.penaltyS, a.penaltyNote]), ovRows]);
     return { race, cfg, wpRows, extraRows, markPos: pos, actors, markKeys, fixedMarks, markNames, hash };
 }
 /** Committee decisions on top of the live ranking: DNS/DNF/DSQ/DNC/RET leave the ranking, penalties are added to finished times. */
@@ -342,7 +347,7 @@ export class LiveRace {
                 gapS: r?.gapS != null ? Math.round(r.gapS * 10) / 10 : null,
                 elapsedS: r?.elapsedS != null ? Math.round(r.elapsedS) : null,
                 finishedAt: r?.finishedAt ? new Date(r.finishedAt).toISOString() : null,
-                passings: (r?.passings ?? []).map((p) => ({ index: p.index, at: new Date(p.t).toISOString() })),
+                passings: (r?.passings ?? []).map((p) => ({ index: p.index, at: new Date(p.t).toISOString(), edited: l.cfg.overrides?.get(a.id)?.has(p.index) ?? false })),
                 twa: r?.twa ?? null,
                 tack: r?.tack ?? null,
                 vmgKn: r?.vmgKn != null ? Math.round(r.vmgKn * 10) / 10 : null,
@@ -368,7 +373,7 @@ export class LiveRace {
             race: {
                 id: l.race.id, eventId: l.race.event_id, eventName: l.race.event_name, eventLogo: null,
                 name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, fleetId: l.race.fleet_id, raceNo: l.race.race_no,
-                status: l.race.status, state, startAt: start ? new Date(start).toISOString() : null,
+                status: l.race.status, state, resultsSentAt: l.race.results_sent_at, startAt: start ? new Date(start).toISOString() : null,
                 upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144,
             },
             now: new Date(now).toISOString(),

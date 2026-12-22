@@ -5,6 +5,8 @@ import { georacingCompat } from './compat.js';
 import { startIngest } from './ingest.js';
 import { LiveRaces } from './live.js';
 import { ensureTracker, insertFixes } from './manage.js';
+import { raceDayTick } from './raceday.js';
+import { Simulator } from './simulate.js';
 import { setOwnSource } from '../tracking/source.js';
 const KMH_TO_KN = 1 / 1.852;
 const RAW_KEEP = 200_000;
@@ -12,6 +14,8 @@ export class Racing {
     db;
     opts;
     live;
+    sim;
+    dayTimer = null;
     ingest = null;
     pruneTimer = null;
     /** what the receiver has seen (Trackers page) */
@@ -20,6 +24,7 @@ export class Racing {
         this.db = db;
         this.opts = opts;
         this.live = new LiveRaces(db);
+        this.sim = new Simulator(db);
         // TRACKING GFX reads our races without HTTP when its base URL is "own"
         setOwnSource((q) => georacingCompat(db, this.live, q));
     }
@@ -31,6 +36,7 @@ export class Racing {
                 this.ingest = startIngest({
                     port, host: this.opts.trackHost, sendSack: this.opts.sendSack ?? true, log: this.opts.log,
                     upstream: up ? { host: up[1], port: Number(up[2]) } : undefined,
+                    onError: (m) => { this.stats.error = m; },
                     onMessage: async (msg, raw, transport, remote) => this.store(msg, raw, `${transport} ${remote}`),
                 });
                 this.stats.port = port;
@@ -39,11 +45,21 @@ export class Racing {
                 this.stats.error = String(e.message);
             }
         }
+        this.dayTimer = setInterval(() => { try {
+            raceDayTick(this.db, this.live, Date.now(), this.opts.log);
+        }
+        catch (e) {
+            this.opts.log?.(`race day: ${e.message}`);
+        } }, 2000);
+        this.dayTimer.unref();
         this.pruneTimer = setInterval(() => this.prune(), 3600_000);
         this.pruneTimer.unref();
     }
     stop() {
         this.ingest?.stop();
+        this.sim.stop();
+        if (this.dayTimer)
+            clearInterval(this.dayTimer);
         if (this.pruneTimer)
             clearInterval(this.pruneTimer);
         this.live.stop();

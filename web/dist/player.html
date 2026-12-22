@@ -2,8 +2,8 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Race live</title>
-<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
-<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link href="/vendor/maplibre-gl.css" rel="stylesheet">
+<script src="/vendor/maplibre-gl.js"></script>
 <style>
 :root{
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -121,14 +121,16 @@ body[data-lbl=sail] .boat .lb,body[data-lbl=name] .boat .lb{display:block}
 .msg{padding:10px 12px;border-radius:14px;margin:4px 4px 8px;background:var(--fill)}.msg small{display:block;color:var(--fg2);margin-bottom:2px}
 .msg.warning{border-left:4px solid var(--orange)}.msg.important{border-left:4px solid var(--red)}
 #tabs button{padding:5px 6px}#tabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-left:4px;vertical-align:middle}
-body.embed #side,body.embed #pill{display:none}body.embed #pb{left:14px}body.embed #spons{position:fixed;left:14px;bottom:84px;border:0;padding:6px 10px;border-radius:14px;background:var(--glass)}
+body.embed #side{display:none}body.embed #pb{left:14px}@media(max-width:860px){body.embed #pb{bottom:8px}}body.embed #spons{position:fixed;left:14px;bottom:84px;border:0;padding:6px 10px;border-radius:14px;background:var(--glass)}
 @media(max-width:860px){
   #side{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:44%}
   #pb{left:8px;right:8px;bottom:calc(44% + 16px);padding:8px 10px;gap:8px}
+  #pb{grid-template-columns:auto auto;justify-content:space-between}#scrub{grid-column:1/-1;grid-row:1}
   #pill{top:8px;padding:6px 12px}#ctl{top:8px;right:8px}#pop{right:56px;top:8px}
   #insp{left:8px;right:8px;width:auto;top:56px;max-height:34%}
   #wind{top:52px}#banners{top:100px}#toasts{left:8px;right:8px;width:auto;bottom:auto;top:150px}
 }
+[hidden]{display:none!important}
 </style></head><body data-lbl="sail">
 <div id="map"></div>
 
@@ -162,7 +164,7 @@ body.embed #side,body.embed #pill{display:none}body.embed #pb{left:14px}body.emb
 <div id="pb" class="glass">
   <button id="play" title="Play / pause (space)"></button>
   <div id="scrub"><input id="rng" type="range" min="0" max="1000" value="1000"><div class="t"><span id="t0"></span><span id="t1"></span></div></div>
-  <div style="display:flex;gap:8px;align-items:center"><div class="seg" id="sSpd"><button data-v="1">1×</button><button data-v="4">4×</button><button data-v="16">16×</button><button data-v="64">64×</button></div><button id="live" class="on">LIVE</button></div>
+  <div id="pbr" style="display:flex;gap:8px;align-items:center"><div class="seg" id="sSpd"><button data-v="1">1×</button><button data-v="4">4×</button><button data-v="16">16×</button><button data-v="64">64×</button></div><button id="live" class="on">LIVE</button></div>
 </div>
 
 <script>
@@ -170,6 +172,15 @@ body.embed #side,body.embed #pill{display:none}body.embed #pb{left:14px}body.emb
 const $ = (id) => document.getElementById(id);
 const raceId = new URLSearchParams(location.search).get('race') || (location.pathname.match(/race\/(\d+)/) || [])[1];
 const qs = new URLSearchParams(location.search);
+if (!raceId) {
+  // no race in the address: the live one, else the latest that has started, else the first
+  fetch('/api/racing/races').then((r) => r.json()).then((l) => {
+    const past = l.filter((x) => x.state === 'replay').sort((x, y) => Date.parse(y.startAt || 0) - Date.parse(x.startAt || 0));
+    const r = l.find((x) => x.state === 'live') || past[0] || l[0];
+    if (!r) { document.getElementById('title').textContent = 'No races yet'; return; }
+    qs.set('race', r.id); location.replace(location.pathname + '?' + qs);
+  }).catch(() => {});
+}
 if (qs.get('embed') === '1') document.body.classList.add('embed');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const store = { get: (k, d) => { try { return localStorage.getItem('rv.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('rv.' + k, v); } catch {} } };
@@ -208,9 +219,9 @@ mq.addEventListener?.('change', applyTheme);
 
 // ---------- map ----------
 const BASE = {
-  light: ['/tiles/voyager/{z}/{x}/{y}.png', '© OpenStreetMap © CARTO'],
-  dark: ['/tiles/dark_all/{z}/{x}/{y}.png', '© OpenStreetMap © CARTO'],
-  sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Imagery © Esri'],
+  light: [location.origin + '/tiles/light/{z}/{x}/{y}.png', '© OpenStreetMap contributors'],
+  dark: [location.origin + '/tiles/dark/{z}/{x}/{y}.png', '© Esri, OpenStreetMap contributors'],
+  sat: [location.origin + '/tiles/sat/{z}/{x}/{y}.png', 'Imagery © Esri'],
 };
 const style = { version: 8, sources: {}, layers: [] };
 for (const [k, [url, attr]] of Object.entries(BASE)) { style.sources[k] = { type: 'raster', tiles: [url], tileSize: 256, attribution: attr, maxzoom: 19 }; style.layers.push({ id: 'b-' + k, type: 'raster', source: k, layout: { visibility: 'none' } }); }
@@ -319,6 +330,7 @@ requestAnimationFrame(animate);
 
 // ---------- data ----------
 async function loadSnap() {
+  if (!raceId) return;
   try {
     const res = await fetch(`/api/racing/races/${raceId}/live`);
     if (!res.ok) { $('title').textContent = 'Race not found'; return; }
@@ -332,7 +344,7 @@ async function loadSnap() {
 }
 let tracksBusy = false;
 async function loadTracks() {
-  if (tracksBusy) return; tracksBusy = true;
+  if (tracksBusy || !raceId) return; tracksBusy = true;
   try {
     const res = await fetch(`/api/racing/races/${raceId}/tracks?since=${S.tracksUntil}`);
     if (!res.ok) return;
@@ -341,7 +353,7 @@ async function loadTracks() {
     for (const [id, pts] of Object.entries(d.marks || {})) { const a = (S.markTracks[id] ??= []); const last = a.length ? a[a.length - 1][0] : -Infinity; for (const p of pts) if (p[0] > last) a.push(p); }
     S.tracksUntil = d.until;
     // a finished race opens at its start, ready to play (not at "now", days after it)
-    if (!S.replayInit && S.snap && S.snap.race.state !== 'live' && S.snap.race.state !== 'upcoming' && Object.keys(S.tracks).length) { S.replayInit = true; const r = range(); S.mode = 'replay'; S.playT = r.st ?? r.min; S.playing = !!S.wantPlay; render(true); }
+    if (!S.replayInit && S.snap && S.snap.race.state !== 'live' && S.snap.race.state !== 'upcoming' && Object.keys(S.tracks).length) { S.replayInit = true; S.speed = 16; const r = range(); S.mode = 'replay'; S.playT = r.st ?? r.min; S.playing = !!S.wantPlay; render(true); }
   } finally { tracksBusy = false; }
 }
 function init() {
@@ -400,13 +412,13 @@ function replayRows(t) {
       id: a.id, name: a.name, sail: a.sail, color: colorOf(a, i), rank: null, passed, passings: ps,
       status: !pos ? 'no_data' : passed === n && n > 0 ? 'finished' : passed > 0 ? 'racing' : 'pre_start',
       next: passed < n ? course[passed].label || course[passed].kind : null,
-      distToNextM: pos && tg ? hav(pos, tg) : null, dtg: wr.dtg, leg: wr.leg, twa: wr.twa, tack: wr.tack, vmg: wr.vmg, gapS: null, elapsedS: passed > 0 ? ((passed === n ? ps[n - 1] : t) - ps[0]) / 1000 : null, cstatus: a.committeeStatus, penaltyS: a.penaltyS, penaltyNote: a.penaltyNote, correctedS: a.correctedS,
+      distToNextM: pos && tg ? hav(pos, tg) : null, dtg: wr.dtg, leg: wr.leg, twa: wr.twa, tack: wr.tack, vmg: wr.vmg, gapS: null, elapsedS: passed > 0 ? ((passed === n ? ps[n - 1] : t) - (S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : ps[0])) / 1000 : null, cstatus: a.committeeStatus, penaltyS: a.penaltyS, penaltyNote: a.penaltyNote, correctedS: a.correctedS,
       lat: pos?.lat ?? null, lon: pos?.lon ?? null, kn: pos?.kn ?? null, course: pos?.course ?? 0, stale: pos ? t - pos.t > 30000 : false,
     };
   });
   const started = rows.filter((r) => r.passed > 0).sort((x, y) => {
     const fx = x.status === 'finished', fy = y.status === 'finished';
-    if (fx || fy) return fx && fy ? x.passings[n - 1] - y.passings[n - 1] : fx ? -1 : 1;
+    if (fx || fy) return fx && fy ? (x.passings[n - 1] + (x.penaltyS || 0) * 1000) - (y.passings[n - 1] + (y.penaltyS || 0) * 1000) : fx ? -1 : 1; // time penalties count, as in the results
     return x.passed !== y.passed ? y.passed - x.passed : (x.dtg ?? x.distToNextM ?? 1e12) - (y.dtg ?? y.distToNextM ?? 1e12);
   });
   let rk = 0; started.forEach((r) => (r.rank = r.cstatus ? null : ++rk));
@@ -561,6 +573,7 @@ function legLengths() {
 }
 // ---------- analysis (wind estimated from the boats, maneuvers, start, legs) ----------
 async function loadAnalysis() {
+  if (!raceId) return;
   try { const r = await fetch(`/api/racing/races/${raceId}/analytics`); if (r.ok) { S.an = await r.json(); lastBodyHtml = ''; } } catch {}
 }
 const anBoat = (id) => S.an?.boats.find((b) => String(b.id) === String(id));
@@ -677,7 +690,7 @@ function range() {
 let scrubbing = false;
 function renderTimeline(t) {
   $('play').innerHTML = S.mode === 'replay' && S.playing ? PAUSE : PLAY;
-  $('live').classList.toggle('on', S.mode === 'live');
+  $('live').classList.toggle('on', S.mode === 'live'); $('live').hidden = S.mode !== 'live' && S.snap.race.state !== 'live';
   document.querySelectorAll('#sSpd button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === S.speed));
   const { min, max, st } = range();
   if (!scrubbing) $('rng').value = Math.round(((t - min) / (max - min)) * 1000);
@@ -743,7 +756,7 @@ addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.target.type === 'text') { if (e.key === 'Escape') e.target.blur(); return; }
   if (e.code === 'Space') { e.preventDefault(); $('play').click(); }
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const d = (e.shiftKey ? 60000 : 10000) * (e.key === 'ArrowLeft' ? -1 : 1); enterReplay(curT() + d); }
-  else if (e.key === 'l' || e.key === 'L') goLive();
+  else if ((e.key === 'l' || e.key === 'L') && S.snap?.race.state === 'live') goLive();
   else if ((e.key === 'f' || e.key === 'F') && S.selected != null) setFollow(!S.follow);
   else if (e.key === 'Escape') select(null);
 });
