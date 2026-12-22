@@ -341,7 +341,7 @@ async function loadTracks() {
     for (const [id, pts] of Object.entries(d.marks || {})) { const a = (S.markTracks[id] ??= []); const last = a.length ? a[a.length - 1][0] : -Infinity; for (const p of pts) if (p[0] > last) a.push(p); }
     S.tracksUntil = d.until;
     // a finished race opens at its start, ready to play (not at "now", days after it)
-    if (!S.replayInit && S.snap && S.snap.race.state !== 'live' && S.snap.race.state !== 'upcoming' && Object.keys(S.tracks).length) { S.replayInit = true; const r = range(); S.mode = 'replay'; S.playT = r.st ?? r.min; S.playing = false; render(true); }
+    if (!S.replayInit && S.snap && S.snap.race.state !== 'live' && S.snap.race.state !== 'upcoming' && Object.keys(S.tracks).length) { S.replayInit = true; const r = range(); S.mode = 'replay'; S.playT = r.st ?? r.min; S.playing = !!S.wantPlay; render(true); }
   } finally { tracksBusy = false; }
 }
 function init() {
@@ -693,7 +693,16 @@ function enterReplay(t, play) {
   if (S.mode === 'live') S.rankHist = [];
   S.mode = 'replay'; S.playT = t; if (play !== undefined) S.playing = play; lastBodyHtml = ''; render(true);
 }
-$('play').onclick = () => { if (S.mode === 'live') enterReplay(nowT() - 60000, true); else { S.playing = !S.playing; render(true); } };
+$('play').onclick = () => {
+  if (!S.snap) { S.wantPlay = true; return; } // still loading: play as soon as the race is in
+  const r = range(), from = r.st ?? r.min;
+  // a finished race plays from its start (not from "a minute ago", days after it ended)
+  if (S.mode === 'live' && S.snap.race.state !== 'live') { S.replayInit = true; enterReplay(from, true); return; }
+  if (S.mode === 'live') { enterReplay(nowT() - 60000, true); return; }
+  // at the end: play again from the start
+  if (!S.playing && S.playT >= r.max - 1000) S.playT = from;
+  S.playing = !S.playing; render(true);
+};
 $('live').onclick = goLive;
 $('rng').addEventListener('input', (e) => { scrubbing = true; const { min, max } = range(); enterReplay(min + (e.target.value / 1000) * (max - min)); });
 $('rng').addEventListener('change', () => { scrubbing = false; if (S.playT >= range().max - 1500 && S.snap.race.state === 'live') goLive(); });
