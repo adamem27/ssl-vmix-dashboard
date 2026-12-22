@@ -533,7 +533,7 @@ function renderSponsors() {
 setInterval(() => { sponsIdx++; renderSponsors(); }, 6000);
 
 // ---------- rendering ----------
-let lastBodyHtml = '', lastRender = 0;
+let pressing = false, lastBodyHtml = '', lastRender = 0;
 function render(force) {
   if (!S.snap) return;
   const now = performance.now();
@@ -577,7 +577,7 @@ function renderBody(rows, t) {
   else if (S.tab === 'msg') html = messagesHtml(t);
   else if (S.tab === 'an') html = analysisHtml(rows, t);
   else html = infoHtml(rows, t);
-  if (html !== lastBodyHtml) { lastBodyHtml = html; $('body').innerHTML = html; }
+  if (html !== lastBodyHtml && !pressing) { lastBodyHtml = html; $('body').innerHTML = html; }
 }
 function splitsHtml(rows, q) {
   const course = S.snap.course.map((w, i) => ({ ...w, i })).filter((w) => w.splitVisible !== false), st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : null;
@@ -775,10 +775,12 @@ $('rng').addEventListener('change', () => { scrubbing = false; if (S.playT >= ra
 $('sSpd').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.speed = Number(b.dataset.v); render(true); };
 $('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; if (S.tab === 'msg') { S.unread = 0; $('mdot').innerHTML = ''; } document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('search').style.display = S.tab === 'info' || S.tab === 'msg' || S.tab === 'an' ? 'none' : ''; lastBodyHtml = ''; render(true); };
 $('q').oninput = (e) => { S.query = e.target.value; lastBodyHtml = ''; render(true); };
+// the list waits while a finger or the mouse is down on it: a row redrawn between press and release loses the click
+$('body').addEventListener('pointerdown', () => { pressing = true; });
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => setTimeout(() => { pressing = false; }));
 $('body').onclick = (e) => {
   const c = e.target.closest('[data-copy]'); if (c) { const v = c.dataset.copy.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'); navigator.clipboard?.writeText(v); c.textContent = 'Copied'; return; }
-  // during a replay the rows are redrawn between press and release, so the row is looked up under the pointer
-  const r = e.target.closest('[data-id]') ?? document.elementFromPoint(e.clientX, e.clientY)?.closest('#body [data-id]'); if (!r) return;
+  const r = e.target.closest('[data-id]'); if (!r) return;
   const id = r.dataset.id; select(id);
   const b = boatEls.get(id); if (b) map.easeTo({ center: b.cur, zoom: Math.max(map.getZoom(), 14.5), duration: 600 });
 };
