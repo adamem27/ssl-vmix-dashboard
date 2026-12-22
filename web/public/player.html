@@ -3,145 +3,128 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>SSL Gold Cup race</title>
 <meta name="theme-color" content="#061742">
-<link rel="icon" href="/fan/emblem.png">
-<link href="/fan/base.css" rel="stylesheet">
+<link rel="icon" href="/race/emblem.png">
+<link href="/race/base.css" rel="stylesheet">
 <link href="/vendor/maplibre-gl.css" rel="stylesheet">
 <script src="/vendor/maplibre-gl.js"></script>
 <style>
+/* Made to sit in a frame on another site: it fills whatever box it is given, wide or narrow. */
 :root{
-  --font:Archivo,"Helvetica Neue",Arial,sans-serif;
-  --glass:var(--deep);--glass-strong:var(--navy);--stroke:transparent;--hair:var(--line);
-  --fg:#fff;--fg2:#a9bfeb;--fg3:#7f97cc;--fill:rgba(255,255,255,.08);--fill2:rgba(255,255,255,.16);
-  --accent:#ffc629;--green:#a9cb38;--red:#ff4a4f;--orange:#f08a1c;--side:404px;--bar:64px;
+  --font:Archivo,"Helvetica Neue",Arial,sans-serif;--fg:#fff;--fg2:#a9bfeb;--fg3:#7f97cc;--fill:rgba(255,255,255,.08);--fill2:rgba(255,255,255,.16);
+  --accent:#ffc629;--green:#a9cb38;--red:#ff4a4f;--orange:#f08a1c;--side:292px;--pb:46px;
 }
-html,body{height:100%;overflow:hidden;background:#10489e;color:var(--fg);font:15px/1.35 var(--font)}
-#map{position:fixed;inset:var(--bar) 0 0 var(--side)}
+html,body{height:100%;overflow:hidden;background:#10489e;color:var(--fg);font:14px/1.35 var(--font)}
+#map{position:fixed;inset:0 0 var(--pb) var(--side)}
 svg{display:block}
-/* top line */
-#bar{position:fixed;inset:0 0 auto 0;height:var(--bar);background:var(--deep);display:flex;align-items:center;gap:20px;padding-left:18px;z-index:9;border-bottom:5px solid var(--orange)}
-#bar .bk img{height:44px;width:auto}
-#hd{display:flex;align-items:center;gap:18px;flex:1;min-width:0}
-#hd h1{margin:0;font-size:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#hd .ev{color:var(--fg2);font-weight:600;white-space:nowrap}#hd .logo{max-height:38px}
-#raceSel{appearance:none;border:0;background:var(--line) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E") right 14px center no-repeat;color:#fff;padding:9px 38px 9px 16px;font-weight:700;max-width:270px;text-overflow:ellipsis;border-radius:0;margin-left:auto}
-#raceSel option,#raceSel optgroup{background:var(--deep)}
-/* the tower */
-#side{position:fixed;left:0;top:var(--bar);bottom:0;width:var(--side);display:flex;flex-direction:column;overflow:hidden;z-index:5;background:var(--deep)}
+/* the list */
+#side{position:fixed;left:0;top:0;bottom:0;width:var(--side);display:flex;flex-direction:column;overflow:hidden;z-index:5;background:var(--deep)}
+#pick{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 10px;height:48px;padding:0 14px 0 12px;text-align:left;width:100%}
+#pick:hover,#pick[aria-expanded=true]{background:var(--navy)}
+#pick b{font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}#pick b span{color:var(--fg2);font-weight:500}
+#pick svg{color:var(--fg2);transition:transform .2s}#pick[aria-expanded=true] svg{transform:rotate(180deg)}
+#pick .now{font-size:12px;font-weight:700;color:#fff;background:#e5202b;padding:1px 6px;margin-right:8px}
+#pick>span{display:flex;align-items:center}
 .seg{display:flex;gap:2px}
-.seg button{flex:1;padding:8px 10px;font-weight:700;color:var(--fg2);background:var(--fill);white-space:nowrap}
+.seg button{flex:1;padding:6px 8px;font-weight:700;font-size:13px;color:var(--fg2);background:var(--fill);white-space:nowrap}
 .seg button:hover{color:#fff}.seg button.on{background:#fff;color:var(--deep)}
-#tabs{flex:none;background:var(--navy);gap:0}#tabs button{background:none;flex:1 1 auto;padding:15px 8px 12px;font-size:14px;border-bottom:4px solid transparent}#tabs button.on{background:none;color:#fff;border-color:var(--gold)}
-#tabs .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-left:4px}
-#search{position:relative;flex:none;border-bottom:1px solid var(--line)}#search input{width:100%;border:0;background:none;padding:11px 14px 11px 42px;color:#fff;outline-offset:-3px}#search svg{position:absolute;left:16px;top:14px;color:var(--fg2)}
-#body{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding-bottom:12px}
-.row{display:grid;grid-template-columns:48px minmax(0,1fr) 104px;height:66px;margin-top:3px;cursor:pointer;width:100%}
-.row:hover .bd::before{opacity:.6}
-.rk{background:#fff;color:var(--deep);display:grid;place-content:center;justify-items:center;font-weight:900;font-stretch:125%;font-size:25px;line-height:1}
-.rk small{font-size:12px;font-stretch:100%;line-height:1.1}.up{color:#26873a}.dn{color:#d3222a}
-.row .bd{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;align-content:center;align-items:center;padding:0 24px 0 14px}
-.row .bd .flag{font-size:25px;grid-row:1/3}
-.row b.n{font-weight:900;font-stretch:115%;text-transform:uppercase;font-size:18px;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .bd small{font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
-.gp{background:var(--navy);margin-left:-16px;clip-path:polygon(16px 0,100% 0,100% 100%,0 100%);display:grid;align-content:center;text-align:right;padding-right:14px}
-.gp b{font-weight:900;font-size:18px;line-height:1.15}.gp small{color:var(--fg2);font-size:13px}
-.row.first .gp{background:var(--gold);color:var(--deep)}.row.first .gp small{color:var(--deep)}
-.row.sel{outline:4px solid var(--gold);outline-offset:-4px;position:relative}
-.sail{display:inline-block;min-width:44px;text-align:center;font-size:13px;font-weight:800;color:#fff;padding:2px 6px}
-.chip{display:inline-block;font-size:13px;font-weight:800;padding:1px 7px;background:var(--fill2)}.chip.ocs{background:var(--red);color:#fff}.chip.fin{background:var(--lime);color:var(--deep)}
-.empty{padding:36px 20px;color:var(--fg2);font-size:16px}
-table.sp{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
-table.sp th{position:sticky;top:0;background:var(--navy);text-align:right;color:var(--fg2);font-weight:600;padding:9px 10px;white-space:nowrap}
-table.sp td{padding:9px 10px;text-align:right;border-top:1px solid var(--line);white-space:nowrap;font-weight:600}
-table.sp th:first-child,table.sp td:first-child{text-align:left;position:sticky;left:0;background:var(--navy);z-index:1}
-table.sp td.best{color:var(--gold);font-weight:900}table.sp td small{display:block;color:var(--fg2);font-weight:500}
-.card{padding:18px 16px;border-bottom:1px solid var(--line);overflow-x:auto}
-.card h3{margin:0 0 8px;font-size:19px;font-weight:900;font-stretch:112%}
-.kv{display:flex;justify-content:space-between;gap:12px;padding:5px 0}.kv span{color:var(--fg2)}
-.btn{background:var(--orange);color:var(--deep);padding:10px 16px;font-weight:800}.btn:hover{background:var(--gold)}.btn.ghost{background:var(--line);color:#fff}
-#spons{border-top:1px solid var(--line);padding:10px 16px;display:none;align-items:center;gap:12px;background:#fff;color:var(--ink)}#spons.on{display:flex}
-#spons small{font-size:13px}#spons a{flex:1;display:flex;justify-content:center;height:38px}#spons img{max-height:38px;object-fit:contain}
-/* the clock */
-#pill{position:fixed;top:calc(var(--bar) + 18px);left:calc(var(--side) + 18px);display:flex;align-items:stretch;z-index:5;background:var(--deep);height:58px;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%)}
-#pill .dot{display:none}#pstate{display:grid;place-items:center;padding:0 16px;background:#fff;color:var(--deep);font-weight:800;font-size:16px}
-#pill.live #pstate{background:#e5202b;color:#fff}
-#clk{display:flex;align-items:center;gap:10px;padding:0 38px 0 18px;font-weight:900;font-stretch:125%;font-size:33px;letter-spacing:-.03em;white-space:nowrap}#clk small{font-size:15px;font-stretch:100%;font-weight:600;letter-spacing:0;color:var(--fg2)}
-/* wind */
-#wind{position:fixed;top:calc(var(--bar) + 18px);right:18px;display:none;gap:12px;align-items:center;z-index:4;background:var(--deep);height:58px;padding:0 20px 0 32px;clip-path:polygon(18px 0,100% 0,100% 100%,0 100%)}
-#wind.on{display:flex}#wind svg{width:30px;height:30px;transition:transform .6s;color:var(--gold)}#wind b{font-size:20px;font-weight:900;font-stretch:112%;display:block;line-height:1.1}#wind small{color:var(--fg2);font-size:13px;line-height:1.2;display:block}
-#ctl{display:flex;height:100%;flex:none}
-.ib{width:56px;display:grid;place-items:center;color:#fff;border-left:1px solid var(--line)}.ib:hover,.ib.on{background:var(--blue)}
-#pop{position:fixed;right:0;top:var(--bar);width:330px;padding:18px;z-index:10;display:none;background:var(--deep)}#pop.open{display:block}
-#pop h4{margin:16px 0 7px;font-size:15px;font-weight:700}#pop h4:first-child{margin-top:0}
+#tabs{flex:none;gap:0;border-bottom:1px solid var(--line)}#tabs button{background:none;padding:7px 4px 6px;border-bottom:3px solid transparent}#tabs button.on{background:none;color:#fff;border-color:var(--orange)}
+#tabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-left:4px}
+#search{flex:none;border-bottom:1px solid var(--line)}#search input{width:100%;border:0;background:none;padding:8px 12px;color:#fff;outline-offset:-3px}#search input::placeholder{color:var(--fg2)}
+#body,#races{flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.row{display:grid;grid-template-columns:30px auto minmax(0,1fr) auto 52px;align-items:center;gap:0 9px;height:40px;padding-right:12px;cursor:pointer;border-bottom:1px solid rgba(29,58,120,.6);position:relative}
+.row:hover,.row.sel{background:var(--navy)}.row.sel{box-shadow:inset 3px 0 var(--gold)}
+.rk{text-align:right;font-weight:800;font-size:15px}.rk small{font-size:10px;margin-left:1px}.up{color:var(--lime)}.dn{color:#ff8a8d}
+.row .flag{font-size:16px}
+.row b.n{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gp{font-weight:700;text-align:right;white-space:nowrap}.row.first .gp{color:var(--gold)}
+.sp2{text-align:right;color:var(--fg2);font-size:13px;white-space:nowrap}
+.sail{display:inline-block;min-width:38px;text-align:center;font-size:12px;font-weight:700;padding:1px 5px}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:1px 6px;background:var(--fill2)}.chip.ocs{background:#e5202b;color:#fff}
+.empty{padding:24px 14px;color:var(--fg2)}
+/* the races, in place of the list */
+#races h4{position:sticky;top:0;margin:0;padding:8px 12px 5px;font-size:13px;font-weight:600;color:var(--fg2);background:var(--deep)}
+#races a{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;height:34px;padding:0 12px}
+#races a:hover{background:var(--navy)}#races a[aria-current]{background:var(--navy);box-shadow:inset 3px 0 var(--gold)}
+#races a>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#races i{font-style:normal;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--fg2)}#races i.now{color:#fff;background:#e5202b;font-weight:700;padding:1px 6px;font-size:12px}
+table.sp{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+table.sp th{position:sticky;top:0;background:var(--deep);text-align:right;color:var(--fg2);font-weight:600;padding:7px 8px;vertical-align:bottom}
+table.sp td{padding:6px 8px;text-align:right;border-top:1px solid var(--line);white-space:nowrap;font-weight:600}
+table.sp th:first-child,table.sp td:first-child{text-align:left;position:sticky;left:0;background:var(--deep);z-index:1}
+table.sp td.best{color:var(--gold);font-weight:800}table.sp td small{display:block;color:var(--fg2);font-weight:500;font-size:12px}
+.card{padding:12px;border-bottom:1px solid var(--line);overflow-x:auto}.card h3{margin:0 0 6px;font-size:14px;font-weight:700}
+.kv{display:flex;justify-content:space-between;gap:12px;padding:3px 0}.kv span{color:var(--fg2)}
+.btn{background:var(--line);color:#fff;padding:7px 12px;font-weight:700}.btn:hover{background:var(--blue)}
+#spons{border-top:1px solid var(--line);padding:6px 12px;display:none;align-items:center;gap:10px;background:#fff;color:var(--ink)}#spons.on{display:flex}
+#spons small{font-size:12px}#spons a{flex:1;display:flex;justify-content:center;height:28px}#spons img{max-height:28px;object-fit:contain}
+/* over the map */
+#pill,#wind{position:fixed;top:10px;display:flex;align-items:center;height:32px;background:var(--deep);z-index:4;font-weight:700}
+#pill{left:calc(var(--side) + 10px)}#pill .dot{display:none}
+#pstate{height:100%;display:grid;place-items:center;padding:0 10px;background:var(--line);font-size:13px}#pill.live #pstate{background:#e5202b}
+#clk{padding:0 12px;font-size:17px;font-weight:800;white-space:nowrap}#clk small{font-size:13px;font-weight:500;color:var(--fg2);margin-right:7px}
+#wind{right:10px;display:none;gap:7px;padding:0 11px 0 9px;font-size:14px}#wind.on{display:flex}#wind svg{width:18px;height:18px;transition:transform .6s;color:var(--gold)}
+#sting{position:fixed;left:calc(var(--side) + 10px);top:48px;z-index:4;display:flex;align-items:center;gap:9px;height:34px;padding:0 13px 0 10px;background:var(--deep);opacity:0;transform:translateY(-6px);transition:.25s;pointer-events:none;font-size:14px;white-space:nowrap}
+#sting.on{opacity:1;transform:none}#sting .flag{font-size:16px}#sting b{font-weight:800}
+#banners{position:fixed;top:88px;left:calc(var(--side) + 10px);display:grid;gap:4px;z-index:4;max-width:calc(100% - var(--side) - 20px)}
+.banner{padding:7px 12px;font-weight:700;background:var(--deep)}.banner.danger{background:#e5202b}.banner.warn{background:var(--gold);color:var(--deep)}
+#toasts{position:fixed;right:10px;bottom:calc(var(--pb) + 30px);display:grid;gap:4px;z-index:8;width:min(280px,calc(100% - 20px));pointer-events:none}
+.toast{padding:9px 12px;background:var(--deep);animation:tin .3s}.toast b{display:block;color:var(--gold);text-transform:capitalize}@keyframes tin{from{opacity:0}}
+.msg{padding:9px 0;border-top:1px solid var(--line)}.msg:first-of-type{border:0}.msg small{display:block;color:var(--fg2)}.msg.warning{color:var(--gold)}.msg.important{color:#ff9c9f}
 /* time line */
-#pb{position:fixed;left:var(--side);right:0;bottom:0;height:92px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:22px;align-items:center;padding:0 20px 0 0;z-index:5;background:var(--deep)}
-#play{width:92px;height:92px;background:var(--orange);color:var(--deep);display:grid;place-items:center;clip-path:polygon(0 0,100% 0,calc(100% - 18px) 100%,0 100%);padding-right:12px}#play:hover{background:var(--gold)}#play svg{width:34px;height:34px}
-#scrub{position:relative;padding-top:14px}
-#rng{appearance:none;width:100%;margin:0;height:26px;background:none;display:block;cursor:pointer;position:relative;z-index:2;--p:0%}
-#rng::-webkit-slider-runnable-track{height:8px;background:linear-gradient(90deg,var(--gold) var(--p),var(--line) var(--p))}
-#rng::-moz-range-track{height:8px;background:linear-gradient(90deg,var(--gold) var(--p),var(--line) var(--p))}
-#rng::-webkit-slider-thumb{appearance:none;width:12px;height:28px;margin-top:-10px;background:#fff;transform:skewX(-16deg)}
-#rng::-moz-range-thumb{width:12px;height:28px;border:0;border-radius:0;background:#fff;transform:skewX(-16deg)}
-#ticks{position:absolute;left:6px;right:6px;top:0;height:42px;pointer-events:none}
-#ticks button{position:absolute;top:-3px;transform:translateX(-50%);font-size:13px;font-weight:700;color:var(--fg2);white-space:nowrap;pointer-events:auto;z-index:3}#ticks button:hover,#ticks button.past{color:#fff}
-#ticks button::after{content:"";position:absolute;left:50%;top:19px;width:3px;height:16px;background:#fff;opacity:.75}
-#scrub .t{display:flex;justify-content:space-between;color:var(--fg2);font-size:13px;font-weight:600}
-#live{background:var(--line);padding:9px 14px;font-weight:800}#live.on{background:#e5202b}
-/* one boat */
-#insp{position:fixed;right:18px;top:calc(var(--bar) + 94px);width:340px;max-height:calc(100% - var(--bar) - 210px);overflow:auto;scrollbar-width:thin;z-index:6;display:none;background:var(--deep)}#insp.open{display:block}
-#insp .top{display:grid;grid-template-columns:minmax(0,1fr) 104px;align-items:center;padding:18px 16px;gap:10px}
-#insp .top img.em{width:104px;height:104px;object-fit:contain}
-#insp .big{font-size:56px;font-weight:900;font-stretch:125%;line-height:.9;letter-spacing:-.04em}#insp h2{margin:8px 0 0;font-size:23px;font-weight:900;font-stretch:112%;text-transform:uppercase;line-height:1}
-#insp .in{padding:0 16px 16px}
-#insp .grid{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin:0 0 12px}
-#insp .stat{background:var(--navy);padding:10px 16px}#insp .stat small{display:block;color:var(--fg2);font-size:13px}#insp .stat b{font-size:22px;font-weight:900;white-space:nowrap}
-#insp .x{position:absolute;right:8px;top:8px;z-index:2;padding:6px}
+#pb{position:fixed;left:var(--side);right:0;bottom:0;height:var(--pb);display:flex;align-items:center;z-index:5;background:var(--deep);border-left:1px solid var(--line)}
+#play{flex:none;width:48px;height:100%;background:var(--orange);color:var(--deep);display:grid;place-items:center}#play:hover{background:var(--gold)}#play svg{width:20px;height:20px}
+#scrub{position:relative;flex:1;margin:0 12px;padding-top:14px}
+#rng{appearance:none;width:100%;margin:0;height:20px;background:none;display:block;cursor:pointer;position:relative;z-index:2;--p:0%}
+#rng::-webkit-slider-runnable-track{height:4px;background:linear-gradient(90deg,var(--gold) var(--p),var(--line) var(--p))}
+#rng::-moz-range-track{height:4px;background:linear-gradient(90deg,var(--gold) var(--p),var(--line) var(--p))}
+#rng::-webkit-slider-thumb{appearance:none;width:8px;height:18px;margin-top:-7px;background:#fff}
+#rng::-moz-range-thumb{width:8px;height:18px;border:0;border-radius:0;background:#fff}
+#ticks{position:absolute;left:4px;right:4px;top:0;height:30px;pointer-events:none}
+#ticks button{position:absolute;top:0;transform:translateX(-50%);font-size:12px;font-weight:600;line-height:16px;color:var(--fg2);white-space:nowrap;pointer-events:auto;z-index:3}#ticks button:hover,#ticks button.past{color:#fff}
+#ticks button::after{content:"";position:absolute;left:50%;top:19px;width:2px;height:10px;background:#fff;opacity:.7}
+#scrub .t{display:none}
+.ib{flex:none;height:100%;min-width:38px;display:grid;place-items:center;color:var(--fg2);font-weight:700;font-size:13px}.ib:hover,.ib.on{color:#fff;background:var(--navy)}
+#live{flex:none;background:var(--line);padding:4px 9px;font-weight:700;font-size:13px;margin-right:4px}#live.on{background:#e5202b}
+#pop{position:fixed;right:0;bottom:var(--pb);width:264px;max-height:calc(100% - var(--pb));overflow:auto;padding:12px;z-index:10;display:none;background:var(--deep)}#pop.open{display:block}
+#pop h4{margin:11px 0 5px;font-size:13px;font-weight:600;color:var(--fg2)}#pop h4:first-child{margin-top:0}
+/* one boat: in the lower part of the list, never over the map */
+#insp{position:fixed;left:0;bottom:0;width:var(--side);max-height:56%;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;z-index:6;display:none;background:var(--navy);border-top:3px solid var(--gold)}#insp.open{display:block}
+#insp .top{display:flex;align-items:center;gap:9px;padding:9px 40px 7px 12px}#insp .top .flag{font-size:16px}#insp h2{margin:0;font-size:16px;font-weight:800}
+#insp .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 6px;padding:2px 12px 10px}
+#insp .stat small{display:block;color:var(--fg2);font-size:12px;white-space:nowrap}#insp .stat b{font-size:15px;font-weight:700;white-space:nowrap}
+#insp .in{padding:0 12px 10px}#insp .x{position:absolute;right:4px;top:3px;padding:8px;z-index:2}
 /* on the water */
 .boat{display:flex;align-items:center;gap:2px;pointer-events:auto;cursor:pointer;transition:opacity .3s}
-.boat .ar{width:38px;height:38px;transition:transform .2s linear;filter:drop-shadow(0 2px 3px rgba(6,23,66,.7))}
-.boat .lb{transition:transform .25s;display:none;align-items:center;gap:7px;height:26px;background:var(--deep);color:#fff;font:800 14px var(--font);padding:0 10px 0 0;white-space:nowrap}.boat .lb i{font-style:normal;background:#fff;color:var(--deep);height:100%;min-width:23px;display:grid;place-items:center;font-weight:900}
-.boat .lb .flag{font-size:15px}
+.boat .ar{width:30px;height:30px;transition:transform .2s linear;filter:drop-shadow(0 1px 2px rgba(6,23,66,.7))}
+.boat .lb{transition:transform .25s;display:none;align-items:center;gap:5px;height:21px;background:var(--deep);color:#fff;font:700 12px var(--font);padding:0 7px 0 0;white-space:nowrap}.boat .lb i{font-style:normal;background:#fff;color:var(--deep);height:100%;min-width:18px;display:grid;place-items:center;font-weight:800}
+.boat .lb .flag{font-size:12px}
 body[data-lbl=sail] .boat .lb,body[data-lbl=name] .boat .lb,.boat.sel .lb{display:flex}.boat.sel .lb i,.boat.first .lb i{background:var(--gold)}
-.mk{display:flex;align-items:center;gap:6px;pointer-events:none}
-.mk i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd98a,var(--orange) 55%,#b85c06);border:2px solid #fff;box-shadow:0 2px 6px rgba(6,23,66,.6)}
-.mk span{font:700 14px var(--font);color:#fff;text-shadow:0 0 4px var(--deep),0 0 4px var(--deep),0 1px 8px var(--deep)}.mk.ex i{background:var(--fg3);width:12px;height:12px}.mk.ex span{font-weight:500}
-.maplibregl-ctrl-bottom-right{bottom:92px!important}.maplibregl-ctrl-attrib{background:rgba(6,23,66,.7)!important;color:var(--fg2)!important;font-size:11px}.maplibregl-ctrl-attrib a{color:var(--fg2)!important}.maplibregl-ctrl-attrib-button{filter:invert(1)}
-/* what just happened, as a lower third */
-#sting{position:fixed;left:calc(var(--side) + 18px);bottom:122px;z-index:4;display:grid;grid-template-columns:auto auto;align-items:stretch;min-height:76px;max-width:calc(100% - var(--side) - 40px);transform:translateX(calc(-100% - var(--side) - 40px));transition:transform .5s cubic-bezier(.2,.8,.2,1);clip-path:polygon(0 0,100% 0,calc(100% - 20px) 100%,0 100%);pointer-events:none}
-#sting.on{transform:none}#sting .flag{font-size:42px;margin:auto 18px}#sting div{padding:12px 60px 12px 0;align-self:center}#sting b{display:block;font-size:30px;font-weight:900;font-stretch:125%;text-transform:uppercase;line-height:1;letter-spacing:-.02em}#sting span{font-size:17px;font-weight:600}
-#banners{position:fixed;top:calc(var(--bar) + 94px);left:calc(var(--side) + 18px);display:flex;flex-direction:column;gap:6px;z-index:4;width:min(560px,calc(100vw - var(--side) - 36px))}
-.banner{padding:13px 18px;font-weight:800;font-size:17px;background:var(--deep)}.banner.danger{background:var(--red)}.banner.warn{background:var(--gold);color:var(--deep)}
-#toasts{position:fixed;right:18px;bottom:110px;display:flex;flex-direction:column;gap:6px;z-index:8;width:320px;pointer-events:none}
-.toast{padding:14px 16px;background:var(--deep);animation:tin .3s}.toast b{display:block;color:var(--gold);text-transform:capitalize}@keyframes tin{from{opacity:0;transform:translateX(30px)}}
-.msg{padding:14px 16px;border-bottom:1px solid var(--line)}.msg small{display:block;color:var(--fg2);margin-bottom:2px}.msg.warning{background:#4b3a12}.msg.important{background:#6d1420}
-body.embed{--side:0px;--bar:0px}body.embed #side,body.embed #bar{display:none}
-body.embed #pb,body.embed #play{height:64px}body.embed #play{width:70px}body.embed #sting{bottom:80px}body.embed .maplibregl-ctrl-bottom-right{bottom:64px!important}
-@media(max-width:1100px) and (min-width:861px){:root{--side:340px}.row{grid-template-columns:42px minmax(0,1fr) 92px}#hd .ev{display:none}}
-@media(max-width:860px){
-  :root{--side:0px;--bar:56px;--low:46%}
-  #map{bottom:var(--low)}#side{top:auto;height:var(--low);width:auto;right:0;padding-top:78px}#search{display:none!important}
-  #bar{gap:10px;padding-left:10px}#bar .bk img{height:34px}#hd h1,#hd .ev{display:none}#raceSel{margin:0;flex:1;max-width:none;font-size:16px}.ib{width:46px}#bfull{display:none}
-  #pb{bottom:calc(var(--low) - 78px);height:78px;gap:12px;padding-right:12px;z-index:6}#play{width:74px;height:78px}#pbr .seg button{padding:8px 7px;font-size:13px}#pbr .seg button:first-child{display:none}#ticks button{font-size:0}
-  #pill{left:0;top:calc(var(--bar) + 10px);height:46px}#clk{font-size:25px;padding:0 28px 0 12px}#pstate{padding:0 11px;font-size:14px}#wind{right:0;top:calc(var(--bar) + 10px);height:46px;padding:0 12px 0 26px;gap:8px}#wind b{font-size:16px}#wind small{display:none}#wind svg{width:23px;height:23px}
-  #insp{left:0;right:0;width:auto;top:var(--bar);max-height:calc(100% - var(--bar) - var(--low))}#sting{left:0;bottom:calc(var(--low) + 12px);min-height:58px}#sting b{font-size:21px}#sting span{font-size:15px}#sting .flag{font-size:29px;margin:auto 12px}
-  #banners{left:8px;top:calc(var(--bar) + 66px);width:calc(100vw - 16px)}#toasts{left:8px;right:8px;width:auto;bottom:calc(var(--low) + 10px)}
-  .maplibregl-ctrl-bottom-right{bottom:0!important}.row{height:58px}
-  body.embed{--low:0%}body.embed #map{bottom:0}body.embed #pb{bottom:0}
+.mk{display:flex;align-items:center;gap:5px;pointer-events:none}
+.mk i{width:13px;height:13px;border-radius:50%;background:var(--orange);border:2px solid #fff}
+.mk span{font:600 12px var(--font);color:#fff;text-shadow:0 0 3px var(--deep),0 0 3px var(--deep),0 1px 6px var(--deep)}.mk.ex i{background:var(--fg3);width:9px;height:9px}.mk.ex span{font-weight:500}
+.maplibregl-ctrl-attrib{background:rgba(6,23,66,.6)!important;color:var(--fg2)!important;font-size:10px}.maplibregl-ctrl-attrib a{color:var(--fg2)!important}.maplibregl-ctrl-attrib-button{filter:invert(1)}
+.maplibregl-cooperative-gesture-screen{font:600 15px var(--font)!important;background:rgba(6,23,66,.55)!important}
+/* a narrow frame or a phone: the map on top, the list below */
+@media(max-width:640px){
+  :root{--side:0px;--low:46%}
+  #map{bottom:calc(var(--low) + var(--pb))}#side{top:auto;height:var(--low);width:auto;right:0}
+  #pb{bottom:var(--low);border:0}#pop{bottom:calc(var(--low) + var(--pb));max-height:calc(100% - var(--low) - var(--pb))}#ticks button{font-size:0}#scrub{padding-top:4px}#ticks button::after{top:9px}
+  #insp{width:100%;max-height:calc(var(--low) - 48px)}#toasts{bottom:calc(var(--low) + var(--pb) + 10px)}
 }
+/* the map alone (the dashboard's race page) */
+body.embed{--side:0px;--low:0%}body.embed #side{display:none}body.embed #insp{left:auto;right:10px;top:50px;bottom:auto;width:264px;max-height:calc(100% - 110px)}
 </style></head><body data-lbl="sail">
 <div id="map"></div>
 
-<header id="bar"><a class="bk" href="/live" title="All races and results"><img src="/fan/lockup.png" alt="Rio 2026 Copa do Mundo da Vela" width="466" height="171"></a><div id="hd"><img id="evlogo" class="logo" alt="" hidden><h1 id="title" class="wide">Loading</h1><div class="ev"><span id="evname"></span></div><select id="raceSel" aria-label="Choose a race" hidden></select></div><div id="ctl">
-  <button class="ib" id="bset" title="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
-  <button class="ib" id="bfit" title="Fit all"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
-  <button class="ib" id="bfull" title="Full screen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
-</div></header>
 <aside id="side">
-  <div id="tabs" class="seg"><button data-tab="lb" class="on">Leaderboard</button><button data-tab="sp">Splits</button><button data-tab="msg">Messages<span id="mdot"></span></button><button data-tab="an">Analysis</button><button data-tab="info">Info</button></div>
-  <div id="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search boat or number" autocomplete="off"></div>
+  <button id="pick" aria-expanded="false" title="Choose a race"><b id="title">Loading</b><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></span></button>
+  <div id="races" hidden></div>
+  <div id="tabs" class="seg"><button data-tab="lb" class="on">Ranking</button><button data-tab="sp">Splits</button><button data-tab="an">Analysis</button><button data-tab="info">Info<span id="mdot"></span></button></div>
+  <div id="search" hidden><input id="q" placeholder="Search boat" autocomplete="off"></div>
   <div id="body"></div>
   <div id="spons"><small>Partners</small><a id="sponsA" target="_blank" rel="noopener noreferrer"><img id="sponsI" alt=""></a></div>
 </aside>
-<div id="wind"></div><div id="banners"></div><div id="toasts"></div><div id="sting" class="nation" aria-live="polite"></div>
+<div id="wind"></div><div id="banners"></div><div id="toasts"></div><div id="sting" aria-live="polite"></div>
 
 <div id="pill"><span class="dot"></span><span id="pstate">LIVE</span><span class="clk" id="clk">–</span></div>
 
@@ -158,7 +141,7 @@ body.embed #pb,body.embed #play{height:64px}body.embed #play{width:70px}body.emb
 <div id="pb">
   <button id="play" title="Play / pause (space)"></button>
   <div id="scrub"><div id="ticks"></div><input id="rng" type="range" min="0" max="1000" value="1000"><div class="t"><span id="t0"></span><span id="t1"></span></div></div>
-  <div id="pbr" style="display:flex;gap:8px;align-items:center"><div class="seg" id="sSpd"><button data-v="1">1×</button><button data-v="4">4×</button><button data-v="16">16×</button><button data-v="64">64×</button></div><button id="live" class="on">LIVE</button></div>
+  <button id="live" class="on">Live</button><button class="ib" id="bspd" title="Playback speed"></button><button class="ib" id="bfit" title="Fit all"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button><button class="ib" id="bset" title="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button><button class="ib" id="bfull" title="Full screen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
 </div>
 
 <script>
@@ -168,6 +151,8 @@ const raceId = new URLSearchParams(location.search).get('race') || (location.pat
 const qs = new URLSearchParams(location.search);
 const racesOf = (d) => [...d.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ ...r, stage: s.name.replace(/\s*\([^)]*\)$/, ''), label: `${groupTitle(g.name)}, race ${r.no}` })))), ...d.otherRaces.map((r) => ({ ...r, stage: 'Other races', label: r.name }))];
 const groupTitle = (g) => (/^(?:QS|Q|R\d+|EF|QF|SF|GR|G)\s*([A-Z])$/i.test(g.trim()) ? `Group ${g.trim().slice(-1).toUpperCase()}` : g);
+// replaced, not added to the history: Back on the page around the frame still leaves that page
+function openRace(id) { const u = new URLSearchParams(location.search); u.set('race', id); u.delete('boat'); location.replace(location.pathname + '?' + u); }
 if (!raceId) {
   // no race in the address: the live one, else the latest that has started, else the first
   fetch('/api/public/site').then((r) => r.json()).then((d) => {
@@ -175,7 +160,7 @@ if (!raceId) {
     const past = l.filter((x) => x.state === 'replay').sort((x, y) => (y.startAt || 0) - (x.startAt || 0));
     const r = l.find((x) => x.state === 'live') || past[0] || l[0];
     if (!r) { document.getElementById('title').textContent = 'No races yet'; return; }
-    qs.set('race', r.id); location.replace(location.pathname + '?' + qs);
+    openRace(r.id);
   }).catch(() => {});
 }
 if (qs.get('embed') === '1') document.body.classList.add('embed');
@@ -205,7 +190,6 @@ function repaint() {
   }
 }
 const colorOf = (a) => paint.get(a.id) ?? '#ffffff';
-const grad = (a) => { const c = (a?.colors ?? []).filter((x) => /^#[0-9a-f]{6}$/i.test(x)); return c.length > 1 ? `linear-gradient(100deg,${c.join(',')})` : c[0] ?? '#0a2254'; };
 const actor = (id) => S.snap.actors.find((a) => a.id === id);
 const flag = (a) => (a?.flag ? `<img class="flag" src="${esc(a.flag)}?w=96" alt="">` : '');
 const nowT = () => Date.now() + S.offset;
@@ -232,7 +216,9 @@ const BASE = {
 };
 const style = { version: 8, sources: {}, layers: [] };
 for (const [k, [url, attr]] of Object.entries(BASE)) { style.sources[k] = { type: 'raster', tiles: [url], tileSize: 256, attribution: attr, maxzoom: 19 }; style.layers.push({ id: 'b-' + k, type: 'raster', source: k, layout: { visibility: 'none' } }); }
-const map = new maplibregl.Map({ container: 'map', style, center: [0, 20], zoom: 2, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+const map = new maplibregl.Map({ container: 'map', style, center: [0, 20], zoom: 2, attributionControl: { compact: true },
+  // in a frame the wheel and one finger keep scrolling the page around it
+  cooperativeGestures: window.self !== window.top && qs.get('embed') !== '1', dragRotate: false, pitchWithRotate: false });
 map.touchZoomRotate.disableRotation();
 let mapReady = false;
 function applyBasemap() {
@@ -318,7 +304,7 @@ function ensureBoat(r) {
   if (!b) {
     const el = document.createElement('div'); el.className = 'boat'; el.innerHTML = ARROW(r.color) + '<span class="lb"></span>';
     el.onclick = (e) => { e.stopPropagation(); select(r.id); };
-    const marker = new maplibregl.Marker({ element: el, anchor: 'left', offset: [-19, 0] }).setLngLat([r.lon, r.lat]).addTo(map);
+    const marker = new maplibregl.Marker({ element: el, anchor: 'left', offset: [-15, 0] }).setLngLat([r.lon, r.lat]).addTo(map);
     b = { marker, el, ar: el.querySelector('.ar'), lb: el.querySelector('.lb'), cur: [r.lon, r.lat], from: [r.lon, r.lat], to: [r.lon, r.lat], t0: performance.now() };
     boatEls.set(r.id, b);
   }
@@ -378,21 +364,40 @@ async function loadTracks() {
     if (!S.replayInit && S.snap && S.snap.race.state !== 'live' && S.snap.race.state !== 'upcoming' && Object.keys(S.tracks).length) { S.replayInit = true; S.speed = 16; const r = range(); S.mode = 'replay'; S.playT = r.st ?? r.min; S.playing = !!S.wantPlay; render(true); }
   } finally { tracksBusy = false; }
 }
+const raceTitle = (label, stage) => { const st = (stage ?? '').replace(/\s*\([^)]*\)$/, ''); return `${esc(label)}${st && !label.startsWith(st) ? ` <span>${esc(st)}</span>` : ''}`; };
 function init() {
   const r = S.snap.race;
   document.title = `${r.name} · ${r.eventName || 'Live'}`;
-  $('evname').textContent = r.eventName || 'Event';
-  { const lg = $('evlogo'), u = r.eventLogo; if (u && /^(\/media\/\d+|https:\/\/)/.test(u)) { if (lg.getAttribute('src') !== u) lg.src = u; lg.alt = r.eventName || ''; lg.hidden = false; } else lg.hidden = true; } $('title').textContent = r.group ? `${groupTitle(r.group)} R${r.raceNo}` : r.name; $('evname').textContent = (r.stage || r.eventName || '').replace(/\s*\([^)]*\)$/, '');
-  if ($('title').textContent.startsWith($('evname').textContent)) $('evname').textContent = r.eventName || '';
-  fetch('/api/public/site').then((x) => x.json()).then((d) => {
-    const list = racesOf(d).filter((x) => x.state !== 'cancelled' || String(x.id) === String(r.id));
-    if (!list.some((x) => String(x.id) === String(r.id))) list.unshift({ id: r.id, stage: 'This race', label: r.name });
-    if (list.length < 2) return;
-    const sel = $('raceSel'); sel.hidden = false;
-    sel.innerHTML = [...new Set(list.map((x) => x.stage))].reverse().map((st) => `<optgroup label="${esc(st)}">${list.filter((x) => x.stage === st).map((x) => `<option value="${x.id}" ${String(x.id) === String(r.id) ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</optgroup>`).join('');
-    sel.onchange = () => { const u = new URLSearchParams(location.search); u.set('race', sel.value); u.delete('boat'); location.href = location.pathname + '?' + u; };
-  }).catch(() => {});
+  $('title').innerHTML = raceTitle(r.group ? `${groupTitle(r.group)}, race ${r.raceNo}` : r.name, r.stage);
+  $('search').hidden = S.snap.actors.length <= 12;
 }
+// the races of the event with their winners, latest first; opened from the race's name
+let siteAt = 0;
+async function loadRaces() {
+  siteAt = Date.now();
+  const d = await fetch('/api/public/site').then((x) => x.json()), team = new Map(d.teams.map((t) => [t.id, t]));
+  const list = racesOf(d).filter((x) => x.state !== 'cancelled' || String(x.id) === raceId);
+  const others = list.filter((x) => x.state === 'live' && String(x.id) !== raceId);
+  let now = $('pick').querySelector('.now');
+  if (others.length && !now) { now = document.createElement('span'); now.className = 'now'; now.textContent = 'Live now'; $('pick').lastElementChild.prepend(now); } else if (!others.length) now?.remove();
+  const row = (x) => {
+    const w = team.get(x.order.find((o) => o.rank === 1)?.teamId);
+    const side = x.state === 'live' ? '<i class="now">Live</i>' : x.state === 'replay' ? (w ? `<i>${flag(w)}${esc(w.code)}</i>` : '') : `<i>${x.startAt ? new Date(x.startAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</i>`;
+    return `<a href="?race=${x.id}" data-race="${x.id}" ${String(x.id) === raceId ? 'aria-current="true"' : ''}><span>${esc(x.label)}</span>${side}</a>`;
+  };
+  const stages = [...new Set(list.map((x) => x.stage))].reverse().sort((a, b) => list.some((x) => x.stage === b && x.state === 'live') - list.some((x) => x.stage === a && x.state === 'live'));
+  const h = stages.map((st) => `<h4>${esc(st)}</h4>${list.filter((x) => x.stage === st).map(row).join('')}`).join('') || '<div class="empty">No races yet</div>';
+  if ($('races').dataset.h !== h) { $('races').dataset.h = h; $('races').innerHTML = h; }
+  return d.pending;
+}
+function showRaces(on) {
+  $('pick').setAttribute('aria-expanded', on); $('races').hidden = !on; $('tabs').hidden = $('body').hidden = on; if (on) { $('search').hidden = true; select(null); } else if (S.snap) $('search').hidden = S.snap.actors.length <= 12;
+  // the winners of a whole championship are worked out over a few answers
+  if (on) (async function more() { const left = await loadRaces().catch(() => 0); $('races').querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); if (left && !$('races').hidden) setTimeout(more, 4200); })();
+}
+$('pick').onclick = () => showRaces($('races').hidden);
+$('races').onclick = (e) => { const a = e.target.closest('[data-race]'); if (!a || e.metaKey || e.ctrlKey) return; e.preventDefault(); if (a.dataset.race === raceId) showRaces(false); else openRace(a.dataset.race); };
+if (qs.get('embed') !== '1') { setTimeout(() => loadRaces().catch(() => {}), 1500); setInterval(() => { if (!document.hidden && Date.now() - siteAt > 30000) loadRaces().catch(() => {}); }, 30000); }
 
 // ---------- view model ----------
 function trackAt(id, t) {
@@ -493,8 +498,8 @@ function renderWind(t) {
   updateLaylines(w);
   if (!w) return;
   const sp = w.kn != null ? `${(w.kn * UNITS[S.unit][0]).toFixed(0)} ${UNITS[S.unit][1]}${w.gust ? ' · G ' + (w.gust * UNITS[S.unit][0]).toFixed(0) : ''}` : '';
-  const html = `<svg viewBox="0 0 24 24" style="transform:rotate(${w.dir}deg)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 15l6 6 6-6"/></svg><div><b>${Math.round(w.dir)}° ${sp}</b><small>${w.est === 'boats' ? 'Estimated from boat headings' : w.est ? 'Estimated from course axis' : 'Wind from · updated ' + fmtClock(w.t)}</small></div>`;
-  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+  const html = `<svg viewBox="0 0 24 24" style="transform:rotate(${w.dir}deg)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 15l6 6 6-6"/></svg><div><b>${Math.round(w.dir)}° ${sp}</b></div>`;
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; el.title = w.est ? 'Wind direction estimated from the ' + (w.est === 'boats' ? 'boats' : 'course') : 'Wind from, updated ' + fmtClock(w.t); }
 }
 
 // ---------- messages, banners, sponsors ----------
@@ -514,7 +519,7 @@ function toast(m) {
 function checkMessages() {
   const all = S.snap.messages || [];
   if (S.seenMsgs === null) { S.seenMsgs = new Set(all.map((m) => m.id)); return; }
-  for (const m of all) if (!S.seenMsgs.has(m.id) && m.t <= nowT()) { S.seenMsgs.add(m.id); if (S.mode === 'live') { toast(m); if (S.tab !== 'msg') S.unread++; } }
+  for (const m of all) if (!S.seenMsgs.has(m.id) && m.t <= nowT()) { S.seenMsgs.add(m.id); if (S.mode === 'live') { toast(m); if (S.tab !== 'info') S.unread++; } }
   $('mdot').innerHTML = S.unread ? '<i class="dot"></i>' : '';
 }
 function messagesHtml(t) {
@@ -565,7 +570,7 @@ function rowHtml(r) {
   const chip = r.cstatus ? `<span class="chip ocs">${esc(r.cstatus)}</span>` : r.status === 'ocs' ? '<span class="chip ocs">OCS</span>' : r.status === 'finished' ? '<span class="chip fin">FIN</span>' : '';
   const dl = r.delta > 0 ? `<small class="up">▲${r.delta}</small>` : r.delta < 0 ? `<small class="dn">▼${-r.delta}</small>` : '';
   const a = actor(r.id);
-  return `<div class="row ${r.rank === 1 ? 'first' : ''} ${S.selected === r.id ? 'sel' : ''}" data-id="${r.id}" style="${r.stale ? 'opacity:.6' : ''}"><div class="rk">${r.rank ?? '–'}${dl}</div><div class="bd nation" style="--c:${grad(a)}">${flag(a)}<b class="n">${esc(r.name)}</b><small>${sub}</small></div><div class="gp"><b>${r.cstatus || r.status === 'ocs' ? chip : r.status === 'finished' && r.rank === 1 ? fmtDur(r.elapsedS ?? 0) : fmtGap(r.gapS, r.rank) || '–'}</b><small>${r.status === 'finished' ? 'Finished' : fmtSpeed(r.kn)}</small></div></div>`;
+  return `<div class="row ${r.rank === 1 ? 'first' : ''} ${S.selected === r.id ? 'sel' : ''}" data-id="${r.id}" title="${sub}" style="${r.stale ? 'opacity:.6' : ''}"><span class="rk">${r.rank ?? '–'}${dl}</span>${flag(a) || '<span></span>'}<b class="n">${esc(r.name)}</b><span class="gp">${r.cstatus || r.status === 'ocs' ? chip : r.status === 'finished' && r.rank === 1 ? fmtDur(r.elapsedS ?? 0) : fmtGap(r.gapS, r.rank)}</span><span class="sp2">${r.status === 'finished' ? 'Finished' : fmtSpeed(r.kn)}</span></div>`;
 }
 function renderBody(rows, t) {
   let html;
@@ -574,9 +579,8 @@ function renderBody(rows, t) {
     const list = q ? rows.filter((r) => (r.name + ' ' + (r.sail ?? '')).toLowerCase().includes(q)) : rows;
     html = list.length ? list.map(rowHtml).join('') : '<div class="empty">No boats</div>';
   } else if (S.tab === 'sp') html = splitsHtml(rows, q);
-  else if (S.tab === 'msg') html = messagesHtml(t);
   else if (S.tab === 'an') html = analysisHtml(rows, t);
-  else html = infoHtml(rows, t);
+  else html = (msgsAt(t).length ? `<div class="card"><h3>Committee messages</h3>${messagesHtml(t)}</div>` : '') + infoHtml(rows, t);
   if (html !== lastBodyHtml && !pressing) { lastBodyHtml = html; $('body').innerHTML = html; }
 }
 function splitsHtml(rows, q) {
@@ -586,7 +590,7 @@ function splitsHtml(rows, q) {
   const best = course.map((w) => Math.min(...list.map((r) => r.passings[w.i] ?? Infinity)));
   const t0 = (r) => st ?? r.passings[0];
   return `<table class="sp"><thead><tr><th>Boat</th>${course.map((w) => `<th>${esc(w.label || w.kind)}</th>`).join('')}</tr></thead><tbody>${
-    list.map((r) => `<tr data-id="${r.id}" style="cursor:pointer"><td><span class="sail" style="background:${r.color};color:#061742">${esc(r.sail || '·')}</span> ${esc(r.name)}</td>${course.map((w, k) => {
+    list.map((r) => `<tr data-id="${r.id}" style="cursor:pointer"><td><span class="sail" title="${esc(r.name)}" style="background:${r.color};color:#061742">${esc(r.sail || r.name)}</span></td>${course.map((w, k) => {
       const p = r.passings[w.i]; if (p == null) return '<td>–</td>';
       const d = (p - best[k]) / 1000;
       return `<td class="${d === 0 ? 'best' : ''}">${fmtDur((p - t0(r)) / 1000)}<small>${d === 0 ? '' : '+' + fmtDur(d)}</small></td>`;
@@ -624,7 +628,7 @@ function windSvg(t) {
 function analysisHtml(rows, t) {
   const a = S.an;
   if (!a) return '<div class="empty">Analysis loads when the race has data.</div>';
-  const nm = (id) => { const r = rows.find((x) => String(x.id) === String(id)); return r ? `<span class="sail" style="background:${r.color};color:#061742">${esc(r.sail || '·')}</span> ${esc(r.name)}` : esc(String(id)); };
+  const nm = (id) => { const r = rows.find((x) => String(x.id) === String(id)); return r ? `<span class="sail" title="${esc(r.name)}" style="background:${r.color};color:#061742">${esc(r.sail || r.name)}</span>` : esc(String(id)); };
   const w = a.wind, st = a.start;
   const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
   let h = `<div class="card"><h3>Wind ${w.reported ? '· committee reports' : '· estimated from boat headings'}</h3>${windSvg(t)}${kv('Median', w.median != null ? w.median + '°' : '–')}${kv('Range', w.min != null ? `${w.min}° – ${w.max}°` : '–')}${kv('Shifts ≥ 6°', w.shifts.length)}${kv('Tacking / gybing angle', w.upwindTwa ? `${w.upwindTwa * 2}° / ${Math.round(360 - w.downwindTwa * 2)}°` : '–')}</div>`;
@@ -645,11 +649,9 @@ function infoHtml(rows, t) {
   const r = S.snap.race, st = r.startAt ? new Date(r.startAt) : null, legs = legLengths();
   const moving = rows.filter((x) => x.kn != null && !x.stale);
   const top = moving.slice().sort((a, b) => b.kn - a.kn)[0];
-  const url = location.origin + location.pathname + '?race=' + raceId;
-  return `<div class="card"><h3>Race</h3><div class="kv"><span>Event</span><b>${esc(r.eventName || '')}</b></div><div class="kv"><span>Start</span><b>${st ? st.toLocaleString() : '–'}</b></div><div class="kv"><span>Boats</span><b>${rows.length}</b></div><div class="kv"><span>Reporting</span><b>${moving.length}</b></div><div class="kv"><span>Results</span><b><a href="/api/racing/races/${r.id}/results.csv" download>Download CSV</a> · <a href="/api/racing/races/${r.id}/tracks.gpx" download>GPX tracks</a></b></div>${top ? `<div class="kv"><span>Fastest now</span><b>${esc(top.sail || top.name)} · ${fmtSpeed(top.kn)}</b></div>` : ''}</div>` +
+  return `<div class="card"><h3>Race</h3><div class="kv"><span>Event</span><b>${esc(r.eventName || '')}</b></div><div class="kv"><span>Start</span><b>${st ? st.toLocaleString() : '–'}</b></div><div class="kv"><span>Boats</span><b>${rows.length}</b></div><div class="kv"><span>Reporting</span><b>${moving.length}</b></div>${top ? `<div class="kv"><span>Fastest now</span><b>${esc(top.sail || top.name)} · ${fmtSpeed(top.kn)}</b></div>` : ''}</div>` +
     windHistoryHtml(t) +
     `<div class="card"><h3>Course · ${fmtDist(legs.tot)}</h3>${S.snap.course.map((w, i) => `<div class="kv"><span>${i + 1}. ${esc(w.label || w.kind)}</span><b>${i ? fmtDist(legs.out[i - 1][1]) : ''}</b></div>`).join('')}</div>` +
-    `<div class="card"><h3>Share</h3><div style="display:flex;gap:8px"><button class="btn" data-copy="${esc(url)}">Copy link</button><button class="btn ghost" data-copy="&lt;iframe src=&quot;${esc(url)}&amp;embed=1&quot; width=&quot;100%&quot; height=&quot;600&quot; style=&quot;border:0&quot;&gt;&lt;/iframe&gt;">Copy embed</button></div></div>` +
     `<div class="card"><h3>Laylines</h3><div class="kv"><span><b style="color:var(--red)">- - -</b> Port approach</span><span><b style="color:var(--green)">- - -</b> Starboard approach</span></div><div class="kv"><span>Angles (up / down)</span><b>${S.snap.race.upwindAngle}° / ${S.snap.race.downwindAngle}°</b></div></div><div class="card"><h3>Keys</h3><div class="kv"><span>Play / pause</span><b>Space</b></div><div class="kv"><span>Back / forward 10 s</span><b>← →</b></div><div class="kv"><span>Back live</span><b>L</b></div><div class="kv"><span>Follow boat</span><b>F</b></div><div class="kv"><span>Deselect</span><b>Esc</b></div></div>`;
 }
 function renderBoats(rows, t) {
@@ -684,7 +686,7 @@ function sparkline(id, t) {
 }
 function renderInspector(rows, t) {
   const el = $('insp'), r = rows.find((x) => x.id === S.selected);
-  el.classList.toggle('open', !!r); if (!r) return;
+  el.classList.toggle('open', !!r); if (!r || pressing) return;
   const pts = (S.tracks[r.id] || []).filter((p) => p[0] <= t);
   let dist = 0; for (let i = 1; i < pts.length; i++) dist += hav({ lat: pts[i - 1][1], lon: pts[i - 1][2] }, { lat: pts[i][1], lon: pts[i][2] });
   const maxKn = pts.reduce((m, p) => Math.max(m, p[3]), 0);
@@ -694,14 +696,14 @@ function renderInspector(rows, t) {
   const splits = S.snap.course.map((w, i) => { const p = r.passings[i]; if (p == null || p > t) return ''; const d = lead && lead.passings[i] != null ? (p - lead.passings[i]) / 1000 : null; return `<div class="kv"><span>${esc(w.label || w.kind)}</span><b>${fmtDur((p - st) / 1000)}${d ? ` <span style="color:var(--fg2)">${fmtDur(d, true)}</span>` : ''}</b></div>`; }).join('');
   const stat = (l, v) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`;
   el.innerHTML = `<button class="x" id="ix"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-    <div class="top nation" style="--c:${grad(actor(r.id))}"><div><div class="big">${r.rank ?? '–'}</div><h2>${esc(r.name)}</h2></div>${actor(r.id)?.emblemOnColour ? `<img class="em" src="${esc(actor(r.id).emblemOnColour)}?w=240" alt="">` : flag(actor(r.id))}</div>
+    <div class="top">${flag(actor(r.id))}<h2>${esc(r.name)}</h2></div>
     <div class="grid">${stat('Speed', fmtSpeed(r.kn))}${stat('Heading', Math.round(r.course) + '°')}${stat('Next', esc(r.next || '–'))}${stat('To next', fmtDist(r.distToNextM) || '–')}${stat('Gap to leader', r.gapS == null ? '–' : fmtGap(r.gapS, r.rank))}${stat('Race time', r.elapsedS != null ? fmtDur(r.elapsedS) : '–')}${stat('Top speed', fmtSpeed(maxKn || null))}${stat('Avg (5 min)', fmtSpeed(avg))}${r.twa != null ? stat('Wind angle', r.twa + '° ' + (r.tack === 'starboard' ? 'stbd' : 'port')) : ''}${r.vmg != null ? stat(r.leg === 'upwind' ? 'VMG upwind' : 'VMG downwind', fmtSpeed(r.vmg)) : ''}</div>
     <div class="in"><div class="kv"><span>Distance sailed</span><b>${fmtDist(dist)}</b></div>
     <div style="margin:8px 0 4px;color:var(--fg2);font-weight:700">Speed · last 10 min</div>${sparkline(r.id, t)}
     ${(() => { const b = anBoat(r.id); if (!b) return ''; const m = b.maneuvers.filter((x) => x.t <= t && ['tack', 'gybe', 'penalty'].includes(x.kind)); const last = m.slice(-3).reverse(); return `<div class="kv"><span>Tacks · gybes${m.some((x) => x.kind === 'penalty') ? ' · penalties' : ''}</span><b>${m.filter((x) => x.kind === 'tack').length} · ${m.filter((x) => x.kind === 'gybe').length}${m.some((x) => x.kind === 'penalty') ? ' · ' + m.filter((x) => x.kind === 'penalty').length : ''}</b></div>${last.map((x) => `<div class="kv" style="font-size:12px"><span>${fmtClock(x.t)} ${x.kind}</span><b>${x.speedInKn != null ? fmtSpeed(x.speedInKn) + ' → ' + fmtSpeed(x.minSpeedKn) : ''}${x.lossM != null ? ' · ' + x.lossM + ' m' : ''}</b></div>`).join('')}`; })()}
     ${splits ? `<div style="margin:10px 0 2px;color:var(--fg2);font-weight:700">Split times</div>${splits}` : ''}
-    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn ${S.follow ? '' : 'ghost'}" id="ifollow" style="flex:1">${S.follow ? 'Following' : 'Follow'}</button><button class="btn ghost" id="ifocus" style="flex:1">Zoom to</button></div></div>`;
-  $('ix').onclick = () => select(null);
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn" id="ifollow" style="flex:1">${S.follow ? 'Following' : 'Follow'}</button><button class="btn" id="ifocus" style="flex:1">Zoom to</button></div></div>`;
+  $('ix').onclick = () => { select(null); fitAll(); };
   $('ifollow').onclick = () => setFollow(!S.follow);
   $('ifocus').onclick = () => { const b = boatEls.get(r.id); if (b) map.easeTo({ center: b.cur, zoom: Math.max(map.getZoom(), 15) }); };
 }
@@ -719,8 +721,8 @@ let scrubbing = false;
 function renderTicks(t, min, max, st) {
   const ev = st ? [['Start', st]] : [];
   S.snap.course.forEach((w, i) => { if (!i) return; const at = Math.min(...S.snap.actors.map((a) => (a.passings[i] ? Date.parse(a.passings[i].at) : Infinity))); if (isFinite(at)) ev.push([w.label || w.shortName || 'Mark', at]); });
-  let left = -100;
-  const h = ev.filter(([, at]) => at >= min && at <= max).map(([n, at]) => { const x = ((at - min) / (max - min)) * 100, name = x - left > 7; if (name) left = x; return `<button data-t="${at}" class="${at <= t ? 'past' : ''}" style="left:${x.toFixed(2)}%" title="${esc(n)}">${name ? esc(n) : '&nbsp;'}</button>`; }).join('');
+  let left = -100; const wide = $('ticks').offsetWidth || 1;
+  const h = ev.filter(([, at]) => at >= min && at <= max).map(([n, at]) => { const x = ((at - min) / (max - min)) * 100, px = (x / 100) * wide, half = n.length * 3.4, name = px - half > left + 6; if (name) left = px + half; return `<button data-t="${at}" class="${at <= t ? 'past' : ''}" style="left:${x.toFixed(2)}%" title="${esc(n)}">${name ? esc(n) : '&nbsp;'}</button>`; }).join('');
   const el = $('ticks'); if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
 }
 // what just happened at the front, for a few seconds: first at a mark, a new leader, the winner
@@ -735,13 +737,13 @@ function sting(rows, t) {
   const what = l.passed > was.passed && l.passed === n ? 'wins the race' : l.passed > was.passed && l.passed > 1 ? `first at ${w?.label || 'the mark'}` : was.id && l.id !== was.id && l.passed > 1 && l.passed < n ? 'takes the lead' : '';
   if (!what) return;
   const el = $('sting'), a = actor(l.id);
-  el.style.setProperty('--c', grad(a)); el.innerHTML = `${flag(a).replace('w=96', 'w=240')}<div><b>${esc(l.name)}</b><span>${esc(what)}</span></div>`;
+  el.innerHTML = `${flag(a)}<span><b>${esc(l.name)}</b> ${esc(what)}</span>`;
   el.classList.add('on'); clearTimeout(stingOff); stingOff = setTimeout(() => el.classList.remove('on'), what.startsWith('wins') ? 7000 : 4000);
 }
 function renderTimeline(t) {
   $('play').innerHTML = S.mode === 'replay' && S.playing ? PAUSE : PLAY;
   $('live').classList.toggle('on', S.mode === 'live'); $('live').hidden = S.mode !== 'live' && S.snap.race.state !== 'live';
-  document.querySelectorAll('#sSpd button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === S.speed));
+  $('bspd').textContent = S.speed + '×';
   const { min, max, st } = range();
   if (!scrubbing) $('rng').value = Math.round(((t - min) / (max - min)) * 1000);
   $('rng').style.setProperty('--p', Math.max(0, Math.min(100, ((t - min) / (max - min)) * 100)) + '%');
@@ -772,11 +774,11 @@ $('live').onclick = goLive;
 $('ticks').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) enterReplay(Number(b.dataset.t) - 5000, true); };
 $('rng').addEventListener('input', (e) => { scrubbing = true; const { min, max } = range(); enterReplay(min + (e.target.value / 1000) * (max - min)); });
 $('rng').addEventListener('change', () => { scrubbing = false; if (S.playT >= range().max - 1500 && S.snap.race.state === 'live') goLive(); });
-$('sSpd').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.speed = Number(b.dataset.v); render(true); };
-$('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; if (S.tab === 'msg') { S.unread = 0; $('mdot').innerHTML = ''; } document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('search').style.display = S.tab === 'info' || S.tab === 'msg' || S.tab === 'an' ? 'none' : ''; lastBodyHtml = ''; render(true); };
+$('bspd').onclick = () => { const l = [1, 4, 16, 64]; S.speed = l[(l.indexOf(S.speed) + 1) % l.length]; render(true); };
+$('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; if (S.tab === 'info') { S.unread = 0; $('mdot').innerHTML = ''; } document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); lastBodyHtml = ''; render(true); };
 $('q').oninput = (e) => { S.query = e.target.value; lastBodyHtml = ''; render(true); };
-// the list waits while a finger or the mouse is down on it: a row redrawn between press and release loses the click
-$('body').addEventListener('pointerdown', () => { pressing = true; });
+// the list and the boat's panel wait while a finger or the mouse is down on them: a button redrawn between press and release loses the click
+for (const el of ['body', 'insp']) $(el).addEventListener('pointerdown', () => { pressing = true; });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => setTimeout(() => { pressing = false; }));
 $('body').onclick = (e) => {
   const c = e.target.closest('[data-copy]'); if (c) { const v = c.dataset.copy.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'); navigator.clipboard?.writeText(v); c.textContent = 'Copied'; return; }
@@ -790,9 +792,10 @@ function fitAll() {
   for (const r of S.rows) if (r.lat != null) pts.push([r.lon, r.lat]);
   if (!pts.length) return;
   const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach((p) => b.extend(p));
-  const wide = innerWidth > 860;
-  map.fitBounds(b, { padding: { top: 100, bottom: wide ? 215 : 85, left: 60, right: wide ? 110 : 70 }, maxZoom: 17, duration: 700 });
+  const wide = innerWidth > 640;
+  map.fitBounds(b, { padding: { top: 60, bottom: 40, left: 40, right: 80 }, maxZoom: 17, duration: 700 });
 }
+$('bfull').hidden = !document.fullscreenEnabled;
 $('bfull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
 $('bset').onclick = (e) => { e.stopPropagation(); $('pop').classList.toggle('open'); $('bset').classList.toggle('on'); };
 document.addEventListener('click', (e) => { if (!e.target.closest('#pop') && !e.target.closest('#bset')) { $('pop').classList.remove('open'); $('bset').classList.remove('on'); } });

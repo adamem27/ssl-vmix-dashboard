@@ -1,6 +1,6 @@
-// The public side: the fans' site (/live) and the 2D player, readable without the dashboard's login once the operator
+// The public side: the race module (/live) that other sites show in a frame, readable without the dashboard's login once the operator
 // switches it on (Tracking → Import & outputs). Read only, and only what is listed here: no trackers, no batteries,
-// no rehearsals, no birth dates or weights.
+// no rehearsals.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import fs from 'node:fs';
@@ -8,8 +8,7 @@ import zlib from 'node:zlib';
 import { getSetting, setSetting, type DB } from '../../db/db.js';
 import { previewFile, type AssetCtx } from '../assets.js';
 import { notFound } from '../errors.js';
-import { nationColours, textOn } from '../nationColours.js';
-import { listResults } from '../results.js';
+import { nationColours } from '../nationColours.js';
 import type { LiveRaces, Snapshot } from './live.js';
 import { overview, REHEARSAL } from './manage.js';
 
@@ -19,22 +18,21 @@ export const setPublicSite = (db: DB, on: boolean) => setSetting(db, ENABLED, on
 
 /** The addresses a visitor without the login may read. */
 export const isPublicPath = (method: string, path: string) => (method === 'GET' || method === 'HEAD')
-  && (/^\/live(\/[\w-]*)*$/.test(path) || path === '/player.html' || /^\/(fan|vendor)\/[\w.-]+$/.test(path)
+  && (path === '/live' || path === '/player.html' || /^\/(race|vendor)\/[\w.-]+$/.test(path)
     || /^\/tiles\/(race|light|dark|sat)\/\d+\/\d+\/\d+(\.png)?$/.test(path) || /^\/api\/public\/[\w/-]+$/.test(path));
 
 /** Set by the login check on a request let in only because the address is public. */
 export const VISITOR = Symbol('visitor');
 const isVisitor = (req: FastifyRequest) => !!(req as unknown as Record<symbol, unknown>)[VISITOR];
 
-const num = (v: string) => Number(String(v).replace(',', '.')) || 0;
 /** A finish this long after the gun is a tracker left on, not a sailing time. */
 const MAX_RACE_S = 5 * 3600;
-const PUBLIC_IMAGES = new Set(['team:emblem_dark', 'team:emblem_light', 'team:flag_small', 'team:flag_big', 'sailor:photo']);
+const PUBLIC_IMAGES = new Set(['team:flag_small', 'team:flag_big']);
 const IMG = (id: string | undefined) => (id ? `/api/public/img/${id}` : null);
 
 export interface PublicFinish { teamId: string; rank: number | null; timeS: number | null; gapS?: number | null; status: string | null }
 
-export function publicSnapshot(s: Snapshot, look: (id: string) => { flag: string | null; emblem: string | null; emblemOnColour: string | null; colors: string[] }) {
+export function publicSnapshot(s: Snapshot, look: (id: string) => { flag: string | null; colors: string[] }) {
   return {
     ...s,
     actors: s.actors.map(({ trackers: _t, tracker: _n, onBackup: _o, battery: _b, trackerInfo: _i, ...a }) => ({ ...a, ...look(a.id) })),
@@ -63,15 +61,13 @@ export function registerPublicSite(app: FastifyInstance, ctx: AssetCtx, live: Li
   // ---------- teams ----------
   const slotIds = () => {
     const m = new Map<string, string>();
-    for (const r of db.prepare(`SELECT id, owner_type, owner_id, slot FROM assets WHERE owner_type IN ('team', 'sailor')`).all() as { id: string; owner_type: string; owner_id: string; slot: string }[]) {
+    for (const r of db.prepare(`SELECT id, owner_type, owner_id, slot FROM assets WHERE owner_type = 'team'`).all() as { id: string; owner_type: string; owner_id: string; slot: string }[]) {
       if (PUBLIC_IMAGES.has(`${r.owner_type}:${r.slot}`)) m.set(`${r.owner_id}:${r.slot}`, r.id);
     }
     return m;
   };
   const teamLook = (id: string, code: string, slots: Map<string, string>) => ({
     flag: IMG(slots.get(`${id}:flag_small`) ?? slots.get(`${id}:flag_big`)),
-    emblem: IMG(slots.get(`${id}:emblem_light`) ?? slots.get(`${id}:emblem_dark`)), // on white
-    emblemOnColour: IMG(slots.get(`${id}:emblem_dark`) ?? slots.get(`${id}:emblem_light`)), // on the team's colours
     colors: nationColours(db, code),
   });
   let looks = { at: 0, m: new Map<string, ReturnType<typeof teamLook>>() };
@@ -80,7 +76,7 @@ export function registerPublicSite(app: FastifyInstance, ctx: AssetCtx, live: Li
       const slots = slotIds();
       looks = { at: Date.now(), m: new Map((db.prepare('SELECT id, code FROM teams').all() as { id: string; code: string }[]).map((t) => [t.id, teamLook(t.id, t.code, slots)])) };
     }
-    return looks.m.get(id) ?? { flag: null, emblem: null, emblemOnColour: null, colors: [] };
+    return looks.m.get(id) ?? { flag: null, colors: [] };
   };
 
   // ---------- the finishing order of each race, worked out once per change ----------
@@ -113,37 +109,22 @@ export function registerPublicSite(app: FastifyInstance, ctx: AssetCtx, live: Li
     budget = Date.now() + 250;
     const o = overview(db, live);
     const slots = slotIds();
-    const info = new Map((db.prepare('SELECT id, nickname, COALESCE(ranking_ovr, ranking_src) AS ranking FROM teams').all() as { id: string; nickname: string | null; ranking: string | null }[]).map((t) => [t.id, t]));
     let pending = 0;
     const race = (r: (typeof o.otherRaces)[number]) => {
       const rows = order(r.id, r.state);
       if (r.state === 'replay' && !rows) pending++;
       return { id: r.id, no: r.raceNo, name: r.name, state: r.state, status: r.status, startAt: r.startAt, order: rows ?? [] };
     };
-    const standings = new Map<string, { teamId: string; points: string }[]>();
-    for (const s of o.stages) for (const g of listResults(db, s.id)) if (g.rows.some((x) => x.total !== '')) standings.set(g.fleetId, [...g.rows].sort((a, b) => num(b.total) - num(a.total)).map((x) => ({ teamId: x.teamId, points: x.total })));
     return {
       event: { name: o.event.name, timezone: o.event.timezone }, now: Date.now(),
-      stages: o.stages.map((s) => ({ id: s.id, name: s.name, groups: s.groups.map((g) => ({ id: g.id, name: g.name, teams: g.teams.map((t) => t.id), standings: standings.get(g.id) ?? null, races: g.races.map(race) })) })),
+      stages: o.stages.map((s) => ({ id: s.id, name: s.name, groups: s.groups.map((g) => ({ id: g.id, name: g.name, races: g.races.map(race) })) })),
       otherRaces: o.otherRaces.filter((r) => !r.rehearsal).map(race),
-      teams: o.teams.map((t) => { const look = teamLook(t.id, t.code, slots); return { id: t.id, code: t.code, name: t.name, nickname: info.get(t.id)?.nickname ?? '', ranking: info.get(t.id)?.ranking ?? null, ink: textOn(look.colors[0] ?? '#0a2254'), ...look }; }),
+      teams: o.teams.map((t) => ({ id: t.id, code: t.code, name: t.name, flag: teamLook(t.id, t.code, slots).flag })),
       pending,
     };
   };
 
   app.get('/api/public/site', async (req, reply) => send(req, reply, 'site', 4000, site));
-
-  app.get<{ Params: { code: string } }>('/api/public/teams/:code', async (req, reply) => {
-    const code = req.params.code.toUpperCase();
-    const t = db.prepare('SELECT id, code, name FROM teams WHERE upper(code) = ?').get(code) as { id: string; code: string; name: string } | undefined;
-    if (!t) throw notFound('Team');
-    return send(req, reply, `team:${code}`, 30_000, () => {
-      const slots = slotIds();
-      const crew = db.prepare(`SELECT id, first_name, last_name, default_position, default_number, is_captain FROM sailors WHERE team_id = ?
-        ORDER BY CAST(NULLIF(default_number, '') AS INTEGER) IS NULL, CAST(default_number AS INTEGER), last_name`).all(t.id) as { id: string; first_name: string; last_name: string; default_position: string; default_number: string; is_captain: number }[];
-      return { id: t.id, code: t.code, name: t.name, crew: crew.map((c) => ({ first: c.first_name, last: c.last_name, position: c.default_position, number: c.default_number, captain: !!c.is_captain, photo: IMG(slots.get(`${c.id}:photo`)) })) };
-    });
-  });
 
   // ---------- one race, for the player ----------
   const raceId = (req: FastifyRequest) => {
@@ -167,7 +148,7 @@ export function registerPublicSite(app: FastifyInstance, ctx: AssetCtx, live: Li
     return send(req, reply, `an:${id}`, 10_000, () => live.analysis(id) ?? (() => { throw notFound('Race'); })());
   });
 
-  // ---------- pictures: flags, emblems and sailor photos only, in the few sizes the pages use ----------
+  // ---------- pictures: flags only, in the few sizes the page uses ----------
   const pics = new Map<string, Buffer>();
   app.get<{ Params: { id: string }; Querystring: { w?: string } }>('/api/public/img/:id', async (req, reply) => {
     const a = db.prepare('SELECT owner_type, slot, updated_at FROM assets WHERE id = ?').get(req.params.id) as { owner_type: string; slot: string; updated_at: string } | undefined;
@@ -195,10 +176,9 @@ export function registerPublicSite(app: FastifyInstance, ctx: AssetCtx, live: Li
   app.get('/api/racing/public-site', async () => ({ on: publicSiteOn(db) }));
   app.put<{ Body: { on?: boolean } }>('/api/racing/public-site', async (req) => { setPublicSite(db, !!req.body?.on); return { on: publicSiteOn(db) }; });
   const page = async (_req: FastifyRequest, reply: FastifyReply) => {
-    const file = webDist ? `${webDist}/live.html` : '';
+    const file = webDist ? `${webDist}/player.html` : '';
     if (!file || !fs.existsSync(file)) throw notFound('Page');
     return reply.type('text/html').header('cache-control', 'no-cache').send(fs.createReadStream(file));
   };
   app.get('/live', page);
-  app.get('/live/*', page);
 }
