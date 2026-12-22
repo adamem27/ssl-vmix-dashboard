@@ -63,7 +63,7 @@ export function StagePicker() {
     try { after(await api.put<StageInfo>('/api/stage/group', { fleetId })); } catch (e) { toast.error(e); }
   };
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
       <label className="flex items-center gap-1.5 text-xs text-ink-400" title="The day the whole dashboard works on: line-ups, schedule, Welcome, tickers, the Excel file for vMix. Today unless you pick another day.">
         Date
         <input type="date" className={cx('input w-auto py-1 text-xs', q.data.day && q.data.day !== q.data.today ? 'border-amber-500 text-amber-200' : 'text-ink-300')} value={day}

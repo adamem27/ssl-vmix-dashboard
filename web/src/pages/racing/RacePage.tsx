@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
-import { Badge, Button, cx, Empty, ErrorBox, Loading, useConfirm } from '../../components/ui';
+import { Badge, Button, cx, Empty, ErrorBox, Loading, useConfirm, useToast } from '../../components/ui';
 import { TrackerSelect } from './EventPages';
 import {
-  Actor, fmtAge, fmtDur, fmtTime, Live, Mark, RaceDetail, stateLabel, stateTone, Template, toLocalInput, useAct, useLive, useOverview, useRace,
+  Actor, fmtAge, fmtDur, fmtTime, Live, Mark, parseDur, RaceDetail, realTrackers, stateLabel, stateTone, Template, toLocalInput, useAct, useLive, useOverview, useRace,
 } from './data';
 
 const TABS = [
@@ -45,11 +45,11 @@ export function RacePage() {
   return (
     <div className="space-y-4">
       <RaceHeader r={r} live={live.data} tz={tz} />
-      <nav className="flex gap-1 border-b border-ink-800" aria-label="Race">
+      <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-ink-800" aria-label="Race">
         {TABS.map((t, i) => (
           <button key={t.key} onClick={() => nav(`/racing/race/${id}/${t.key}`)} title={`${t.hint} (key ${i + 1})`}
-            className={cx('relative px-4 py-2 text-sm font-semibold', tab === t.key ? 'text-ink-50 after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:bg-accent-400' : 'text-ink-400 hover:text-ink-100')}>
-            {t.label} <span className="ml-1 text-[10px] text-ink-600">{i + 1}</span>
+            className={cx('relative shrink-0 whitespace-nowrap px-3 py-2 text-sm font-semibold sm:px-4', tab === t.key ? 'text-ink-50 after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-accent-400' : 'text-ink-400 hover:text-ink-100')}>
+            {t.label} <span className="ml-1 hidden text-[10px] text-ink-600 md:inline">{i + 1}</span>
           </button>
         ))}
       </nav>
@@ -81,9 +81,12 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
   const nav = useNavigate();
   const { ask, dialog } = useConfirm();
   const now = useNow();
-  const start = r.actual_start ?? r.scheduled_start;
-  const state = live?.race.state ?? 'upcoming';
+  const held = r.status === 'postponed' || r.status === 'general_recall'; // no start until a new one is set
+  const start = held ? null : r.actual_start ?? r.scheduled_start;
+  const state = r.status === 'finished' ? 'replay' : live?.race.state ?? 'upcoming'; // finished from the press on, not after the last tracks
   const toStart = start ? (start - now) / 1000 : null;
+  // under way from its start time on, also in the seconds before the server turns the status over
+  const running = r.status === 'started' || (r.status === 'scheduled' && toStart != null && toStart <= 0);
   const patch = (p: Record<string, unknown>, ok?: string) => act(() => api.patch(`/api/racing/races/${r.id}`, p), ok);
   const startIn = (min: number) => patch({ scheduled_start: Date.now() + min * 60_000, actual_start: null, status: 'scheduled', ends_at: null }, `Start at ${fmtTime(Date.now() + min * 60_000, tz)}.`);
   const startNow = () => patch({ actual_start: Date.now(), status: 'started', ends_at: null }, 'Started.');
@@ -93,7 +96,7 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
       {dialog}
       <div className="min-w-0">
         <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-ink-400">
-          <span className={cx('h-2.5 w-2.5 rounded-full', stateTone[state])} />{stateLabel[state]}{r.status !== 'finished' && r.status !== 'started' && <> · {r.status.replace('_', ' ')}</>}{r.stage && <> · {r.stage}</>}
+          <span className={cx('h-2.5 w-2.5 rounded-full', stateTone[state])} />{state === 'live' && (toStart == null || toStart > 0) ? 'Before the start' : stateLabel[state]}{r.status !== 'finished' && r.status !== 'started' && <> · {r.status.replace('_', ' ')}</>}{r.stage && <> · {r.stage}</>}
         </div>
         <h1 className="truncate text-2xl font-bold text-ink-50">{r.group ? `${r.group} · Race ${r.race_no}` : r.title}</h1>
         <div className="text-sm text-ink-400">{r.boats.length} boats · {r.course.length ? `${r.course.length} course points` : <span className="text-amber-300">no course yet</span>}{leader && <> · leader <b className="text-ink-200">{leader.sail}</b></>}</div>
@@ -105,7 +108,7 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
         <div className="text-[11px] uppercase tracking-wider text-ink-500">{toStart == null ? 'set a start' : toStart > 0 ? 'to start' : state === 'replay' ? 'started' : 'racing'}</div>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        {state !== 'replay' && r.status !== 'started' && (
+        {state !== 'replay' && state !== 'cancelled' && !running && r.status !== 'finished' && (
           <>
             <span className="text-xs text-ink-500">Start in</span>
             {[1, 3, 5, 10].map((m) => <Button key={m} size="sm" onClick={() => startIn(m)} title={`Set the start ${m} min from now`}>{m}′</Button>)}
@@ -113,15 +116,16 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
             <TwoStep variant="primary" onConfirm={startNow} title="Gun now: start = this second">Start now</TwoStep>
           </>
         )}
-        {r.status === 'started' && state === 'live' && (
+        {running && state === 'live' && (
           <>
             <TwoStep onConfirm={() => patch({ status: 'general_recall', actual_start: null }, 'General recall: set a new start.')}>General recall</TwoStep>
-            <TwoStep onConfirm={() => patch({ status: 'finished', ends_at: Date.now() + 5 * 60_000 }, 'Race finished. Tracking stops in 5 min.')}>Finish race</TwoStep>
+            <TwoStep onConfirm={() => patch({ status: 'finished', actual_start: start, ends_at: Date.now() + 5 * 60_000 }, 'Race finished.')}>Finish race</TwoStep>
           </>
         )}
-        {state !== 'replay' && <Button size="sm" variant="ghost" onClick={() => patch({ status: 'postponed' }, 'Postponed.')}>Postpone</Button>}
-        {state !== 'cancelled' && <TwoStep variant="secondary" onConfirm={() => patch({ status: 'abandoned' }, 'Abandoned.')}>Abandon</TwoStep>}
+        {state !== 'replay' && state !== 'cancelled' && !running && r.status !== 'postponed' && r.status !== 'finished' && <Button size="sm" variant="ghost" onClick={() => patch({ status: 'postponed' }, 'Postponed: set a new start when ready.')}>Postpone</Button>}
+        {state !== 'cancelled' && state !== 'replay' && <TwoStep variant="secondary" onConfirm={() => patch({ status: 'abandoned' }, 'Abandoned.')}>Abandon</TwoStep>}
         {state === 'cancelled' && <Button size="sm" onClick={() => patch({ status: 'scheduled' })}>Restore</Button>}
+        <CurrentRace r={r} />
         <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className="rounded-md bg-ink-800 px-3 py-2 text-sm font-medium text-ink-100 hover:bg-ink-700" title="2D player in a new tab (key P)">▶ Player</a>
         <Button size="sm" variant="ghost" title="A copy: next race number, same boats and course" onClick={() => act(() => api.post<{ id: number }>(`/api/racing/races/${r.id}/duplicate`), 'Next race created.').then((x: any) => x?.id && nav(`/racing/race/${x.id}`))}>+ Next race</Button>
         <Button size="sm" variant="ghost" className="text-red-300" onClick={async () => { if (await ask('Delete this race?', 'Its course, boats and messages are removed. Tracker positions stay.', 'Delete')) void act(() => api.del(`/api/racing/races/${r.id}`), 'Deleted.').then(() => nav('/racing')); }}>Delete</Button>
@@ -130,12 +134,90 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
   );
 }
 
+/**
+ * One press points the whole dashboard at this race: TRACKING GFX reads it, and the stage and the group racing now
+ * (Show control's team keys, tickers, results boards) follow.
+ */
+function CurrentRace({ r }: { r: RaceDetail }) {
+  const act = useAct();
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['tracking', 'config'], queryFn: () => api.get<{ config: { base: string; raceId: string } }>('/api/tracking'), refetchInterval: 5000 });
+  const on = !!q.data && /^\s*own\s*$/i.test(q.data.config.base) && q.data.config.raceId === String(r.id);
+  if (on) return <Badge tone="error" title="TRACKING GFX shows this race">● On TRACKING GFX</Badge>;
+  return (
+    <TwoStep title="TRACKING GFX reads this race; the stage and the group racing now follow" onConfirm={() => void act(async () => {
+      if (r.setId) { await api.put('/api/stage', { setId: r.setId }); await api.put('/api/stage/group', { fleetId: r.fleet_id }); }
+      await api.put('/api/tracking/config', { base: 'own', event: '', raceId: String(r.id) });
+      for (const k of ['tracking', 'stage', 'workbook', 'results', 'show', 'graphic-sets', 'schedule']) void qc.invalidateQueries({ queryKey: [k] });
+    }, 'TRACKING GFX shows this race.')}>Put on TRACKING GFX</TwoStep>
+  );
+}
+
 // ---------- control ----------
+
+interface Alert { key: string; tone: 'error' | 'warn'; text: string; fix?: { label: string; go: () => unknown } }
+
+/** What needs a hand before or during the race, worst first, with the button that settles it. */
+function Alerts({ r, live }: { r: RaceDetail; live?: Live }) {
+  const act = useAct();
+  const nav = useNavigate();
+  if (!live || live.race.state === 'replay' || live.race.state === 'cancelled') return null;
+  const go = (tab: TabKey) => () => nav(`/racing/race/${r.id}/${tab}`);
+  const out: Alert[] = [];
+  if (!r.course.length) out.push({ key: 'course', tone: 'error', text: 'No course: the ranking cannot start', fix: { label: 'Set course', go: go('course') } });
+  const lost = live.course.filter((c) => !c.a || (c.markBId != null && !c.b)).map((c) => c.label);
+  if (lost.length) out.push({ key: 'marks', tone: 'error', text: `No position: ${[...new Set(lost)].join(', ')}`, fix: { label: 'Buoys', go: () => nav('/racing/marks') } });
+  for (const a of live.actors) {
+    if (a.committeeStatus || a.status === 'finished') continue;
+    if (a.status === 'ocs') out.push({ key: `ocs${a.id}`, tone: 'error', text: `${a.sail} over the line at the start and has not come back`, fix: { label: 'Score OCS', go: () => act(() => api.put(`/api/racing/races/${r.id}/boats/${a.id}`, { committee_status: 'OCS' }), `${a.sail}: OCS.`) } });
+    const cfg = r.boats.find((b) => b.team_id === a.id);
+    if (cfg && !cfg.tracker1_id && !cfg.tracker2_id && !cfg.tracker3_id) out.push({ key: `none${a.id}`, tone: 'error', text: `${a.sail} has no tracker`, fix: { label: 'Choose', go: go('boats') } });
+    else if (a.ageS == null) out.push({ key: `mute${a.id}`, tone: 'warn', text: `${a.sail}: no signal yet`, fix: { label: 'Trackers', go: go('boats') } });
+    else if (a.ageS > 45) out.push({ key: `lost${a.id}`, tone: 'error', text: `${a.sail}: no signal for ${fmtAge(a.ageS)}`, fix: { label: 'Trackers', go: go('boats') } });
+    else if (a.onBackup) out.push({ key: `backup${a.id}`, tone: 'warn', text: `${a.sail} runs on backup tracker ${a.tracker}` });
+    if (a.battery != null && a.battery < 20) out.push({ key: `bat${a.id}`, tone: 'warn', text: `${a.sail}: tracker battery ${a.battery}%` });
+  }
+  const missing = r.groupTeams.filter((t) => !r.boats.some((b) => b.team_id === t.id));
+  if (missing.length) out.push({ key: 'missing', tone: 'warn', text: `Not in the race: ${missing.map((t) => t.code).join(', ')}`, fix: { label: 'Add', go: () => act(() => api.post(`/api/racing/races/${r.id}/boats/fill`), 'Added.') } });
+  if (!out.length) return <div className="card border-emerald-900/60 px-4 py-2 text-sm text-emerald-300">✓ Everything ready: course, buoys and trackers.</div>;
+  out.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === 'error' ? -1 : 1));
+  return (
+    <section className="card overflow-hidden" aria-label="Needs attention">
+      <h2 className="border-b border-ink-800 px-4 py-2 text-sm font-semibold">Needs attention ({out.length})</h2>
+      <ul className="divide-y divide-ink-800">
+        {out.map((x) => (
+          <li key={x.key} className="flex items-center gap-3 px-4 py-1.5 text-sm">
+            <span className={cx('h-2 w-2 shrink-0 rounded-full', x.tone === 'error' ? 'bg-red-400' : 'bg-amber-400')} />
+            <span className="text-ink-200">{x.text}</span>
+            {x.fix && <Button size="sm" className="ml-auto shrink-0" onClick={() => void x.fix!.go()}>{x.fix.label}</Button>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+const MAP_KEY = 'racing-map';
+/** The 2D player inside the race page. */
+function RaceMap({ id }: { id: number }) {
+  const [on, setOnState] = useState(() => { try { return localStorage.getItem(MAP_KEY) !== '0'; } catch { return true; } });
+  const setOn = (v: boolean) => { setOnState(v); try { localStorage.setItem(MAP_KEY, v ? '1' : '0'); } catch { /* storage unavailable */ } };
+  return (
+    <section className="card overflow-hidden">
+      <button onClick={() => setOn(!on)} aria-expanded={on} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm font-semibold hover:bg-ink-900"><span className={cx('text-ink-500 transition-transform', on && 'rotate-90')}>›</span>Map</button>
+      {on && <iframe key={id} title="Race map" src={`/player.html?race=${id}&embed=1`} allow="fullscreen" className="block h-[46vh] min-h-80 w-full border-0 border-t border-ink-800" />}
+    </section>
+  );
+}
 
 function ControlTab({ r, live }: { r: RaceDetail; live?: Live }) {
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
-      <Leaderboard live={live} />
+      <div className="min-w-0 space-y-4">
+        <Alerts r={r} live={live} />
+        <Leaderboard live={live} />
+        <RaceMap id={r.id} />
+      </div>
       <div className="space-y-4">
         <WindPanel r={r} live={live} />
         <MessagesPanel r={r} live={live} />
@@ -147,6 +229,7 @@ function ControlTab({ r, live }: { r: RaceDetail; live?: Live }) {
 function statusBadge(a: Actor) {
   if (a.committeeStatus) return <Badge tone="error">{a.committeeStatus}</Badge>;
   if (a.status === 'finished') return <Badge tone="ok">Finished</Badge>;
+  if (a.status === 'ocs') return <Badge tone="error">OCS</Badge>;
   if (a.status === 'racing') return <Badge tone="info">Racing</Badge>;
   return <Badge>{a.status.replace('_', ' ')}</Badge>;
 }
@@ -158,7 +241,7 @@ function Leaderboard({ live }: { live?: Live }) {
     <section className="card overflow-hidden">
       <h2 className="flex items-center gap-2 border-b border-ink-800 px-4 py-2 text-sm font-semibold">Live ranking <span className="text-xs font-normal text-ink-500">refreshes every 2 s</span></h2>
       {!live.actors.length ? <div className="p-6"><Empty title="No boats in this race">Open the Boats tab and fill them from the group.</Empty></div> : (
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto"><table className="w-full min-w-[680px] whitespace-nowrap text-sm [&_td+td]:pl-3 [&_th+th]:pl-3">
           <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500">
             <tr><th className="px-4 py-2">#</th><th>Boat</th><th>Status</th><th>Progress</th><th className="text-right">Next mark</th><th className="text-right">Gap</th><th className="text-right">Speed</th><th className="text-right">VMG</th><th className="px-4 text-right">Tracker</th></tr>
           </thead>
@@ -168,7 +251,7 @@ function Leaderboard({ live }: { live?: Live }) {
                 <td className="px-4 py-2 text-lg font-bold tabular-nums text-ink-50">{a.rank ?? '–'}</td>
                 <td><span className="mr-2 inline-block h-4 w-1.5 rounded-sm align-middle" style={{ background: a.color }} /><b className="text-ink-50">{a.sail}</b> <span className="text-ink-400">{a.name}</span>{a.penaltyS > 0 && <span className="ml-1 text-xs text-amber-300">+{a.penaltyS}s</span>}</td>
                 <td>{statusBadge(a)}</td>
-                <td className="w-40">
+                <td className="w-32">
                   <div className="h-1.5 rounded bg-ink-800"><div className="h-1.5 rounded bg-accent-400" style={{ width: `${legs ? Math.min(100, (a.passed / legs) * 100) : 0}%` }} /></div>
                   <div className="mt-0.5 text-[11px] text-ink-500">{a.passed}/{legs} marks</div>
                 </td>
@@ -185,7 +268,7 @@ function Leaderboard({ live }: { live?: Live }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
   );
@@ -205,15 +288,15 @@ function WindPanel({ r, live }: { r: RaceDetail; live?: Live }) {
   return (
     <section className="card p-4">
       <h2 className="mb-2 text-sm font-semibold">Wind from the committee boat</h2>
-      <div className="mb-3 flex items-center gap-3">
-        <div className="relative grid h-14 w-14 place-items-center rounded-full border border-ink-700">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
+        <div className="relative grid h-14 w-14 shrink-0 place-items-center rounded-full border border-ink-700">
           {last && <div className="absolute h-6 w-0.5 origin-bottom bg-accent-400" style={{ bottom: '50%', transform: `rotate(${last.dir + 180}deg)` }} />}
         </div>
-        <div>
-          <div className="text-2xl font-bold tabular-nums">{last ? `${last.dir}°` : '—'} <span className="text-base text-ink-400">{last?.kn != null ? `${last.kn} kn` : ''}</span></div>
+        <div className="min-w-0 flex-1">
+          <div className="whitespace-nowrap text-2xl font-bold tabular-nums">{last ? `${last.dir}°` : '—'} <span className="text-base text-ink-400">{last?.kn != null ? `${last.kn} kn` : ''}</span></div>
           <div className="text-xs text-ink-500">{last ? `reported ${fmtAge((Date.now() - last.t) / 1000)} ago` : 'Not reported: the wind is estimated from the boats.'}</div>
         </div>
-        {last && <div className="ml-auto flex gap-1">{[-10, -5, 5, 10].map((d) => <Button key={d} size="sm" variant="ghost" onClick={() => nudge(d)} title={`Shift ${d > 0 ? 'right' : 'left'} ${Math.abs(d)}°`}>{d > 0 ? `+${d}` : d}</Button>)}</div>}
+        {last && <div className="flex w-full justify-between gap-1">{[-10, -5, 5, 10].map((d) => <Button key={d} size="sm" variant="ghost" onClick={() => nudge(d)} title={`Shift ${d > 0 ? 'right' : 'left'} ${Math.abs(d)}°`}>{d > 0 ? `+${d}` : d}</Button>)}</div>}
       </div>
       <form onSubmit={send} className="flex gap-2">
         <input className="input !py-1 text-sm" type="number" min={0} max={359} placeholder="From °" value={dir} onChange={(e) => setDir(e.target.value)} />
@@ -269,13 +352,13 @@ function BoatsTab({ r }: { r: RaceDetail }) {
         <Button size="sm" className="ml-auto" onClick={() => act(() => api.post(`/api/racing/races/${r.id}/boats/fill`), 'Boats and trackers filled from the group.')}>Fill from group &amp; team trackers</Button>
       </div>
       {missing.length > 0 && <div className="border-b border-ink-800 bg-amber-950/30 px-4 py-2 text-sm text-amber-200">Not in this race: {missing.map((t) => t.code).join(', ')}. “Fill from group” adds them.</div>}
-      <table className="w-full text-sm">
+      <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-sm">
         <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500"><tr><th className="px-4 py-2">Boat</th><th>Tracker 1</th><th>Tracker 2</th><th>Tracker 3</th><th>Status</th><th>Penalty s</th><th>In race</th><th /></tr></thead>
         <tbody className="divide-y divide-ink-800">
           {r.boats.map((b) => (
             <tr key={b.team_id} className={cx('group hover:bg-ink-900/60', !b.active && 'opacity-50')}>
               <td className="px-4 py-1.5"><b className="text-ink-50">{b.code}</b> <span className="text-ink-400">{b.name}</span></td>
-              {(['tracker1_id', 'tracker2_id', 'tracker3_id'] as const).map((k) => <td key={k} className="pr-2"><TrackerSelect value={b[k]} trackers={trackers} onChange={(v) => set(b.team_id, { [k]: v })} /></td>)}
+              {(['tracker1_id', 'tracker2_id', 'tracker3_id'] as const).map((k) => <td key={k} className="pr-2"><TrackerSelect value={b[k]} trackers={realTrackers(trackers, b[k])} onChange={(v) => set(b.team_id, { [k]: v })} /></td>)}
               <td className="pr-2"><select className={cx('input !py-1 text-sm', b.committee_status && '!border-red-800 text-red-300')} value={b.committee_status ?? ''} onChange={(e) => set(b.team_id, { committee_status: e.target.value })}>{STATUSES.map((s) => <option key={s} value={s}>{s || '—'}</option>)}</select></td>
               <td className="pr-2"><input className="input !w-20 !py-1 text-sm" type="number" defaultValue={b.penalty_s || ''} onBlur={(e) => Number(e.target.value || 0) !== b.penalty_s && set(b.team_id, { penalty_s: Number(e.target.value || 0) })} /></td>
               <td><input type="checkbox" checked={!!b.active} onChange={(e) => set(b.team_id, { active: e.target.checked })} /></td>
@@ -283,12 +366,21 @@ function BoatsTab({ r }: { r: RaceDetail }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </section>
   );
 }
 
 // ---------- course ----------
+
+function MarkPick({ marks, v, onChange }: { marks: Mark[]; v: number | undefined; onChange: (x: number) => void }) {
+  return (
+    <select className="input !py-1 text-sm" value={v || ''} onChange={(e) => onChange(Number(e.target.value))}>
+      <option value="">choose…</option>
+      {marks.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+    </select>
+  );
+}
 
 function CourseTab({ r }: { r: RaceDetail }) {
   const act = useAct();
@@ -297,10 +389,11 @@ function CourseTab({ r }: { r: RaceDetail }) {
   const [tid, setTid] = useState('windward_leeward');
   const [laps, setLaps] = useState(2);
   const [rounding, setRounding] = useState('');
+  const [afterGate, setAfterGate] = useState(false);
   const [el, setEl] = useState<Record<string, number | [number, number]>>({});
   const [from, setFrom] = useState('');
   const t = tpl.data?.find((x) => x.id === tid);
-  const marks = r.marks;
+  const marks = r.marks.filter((m) => !m.name.startsWith('SIM ') || r.course.some((p) => p.mark_a_id === m.id || p.mark_b_id === m.id));
   const markName = (id: number | null) => marks.find((m) => m.id === id)?.name ?? '—';
   const others = useMemo(() => (ov.data?.stages ?? []).flatMap((s) => s.groups.flatMap((g) => g.races.filter((x) => x.hasCourse && x.id !== r.id).map((x) => ({ id: x.id, label: `${s.name} · ${g.name} · R${x.raceNo}` })))), [ov.data, r.id]);
 
@@ -310,12 +403,6 @@ function CourseTab({ r }: { r: RaceDetail }) {
     setEl((o) => ({ ...(s ? { start: [s.mark_a_id!, s.mark_b_id!] as [number, number] } : {}), ...(f ? { finish: [f.mark_a_id!, f.mark_b_id!] as [number, number] } : {}), ...o }));
   }, [r.course]);
 
-  const MarkPick = ({ v, onChange }: { v: number | undefined; onChange: (x: number) => void }) => (
-    <select className="input !py-1 text-sm" value={v ?? ''} onChange={(e) => onChange(Number(e.target.value))}>
-      <option value="">choose…</option>
-      {marks.map((m: Mark) => <option key={m.id} value={m.id}>{m.name}</option>)}
-    </select>
-  );
   return (
     <div className="grid gap-4 xl:grid-cols-2">
       <section className="card p-4">
@@ -344,8 +431,9 @@ function CourseTab({ r }: { r: RaceDetail }) {
           {tpl.data?.map((x) => <button key={x.id} onClick={() => setTid(x.id)} title={x.description} className={cx('rounded-md border px-3 py-1.5 text-sm', tid === x.id ? 'border-accent-400 bg-accent-500/15 text-accent-200' : 'border-ink-700 text-ink-300 hover:border-ink-500')}>{x.label}</button>)}
         </div>
         {t && <p className="mb-3 text-xs text-ink-500">{t.description}</p>}
-        <div className="mb-3 flex gap-3">
+        <div className="mb-3 flex flex-wrap gap-3">
           <label className="text-sm text-ink-400">Laps <input className="input !w-20 !py-1" type="number" min={1} max={20} value={laps} onChange={(e) => setLaps(Number(e.target.value))} /></label>
+          {t?.options.finishAfterGate && <label className="flex items-center gap-2 text-sm text-ink-400"><input type="checkbox" checked={afterGate} onChange={(e) => setAfterGate(e.target.checked)} /> finish after the last gate</label>}
           <label className="text-sm text-ink-400">Leave marks to <select className="input !py-1" value={rounding} onChange={(e) => setRounding(e.target.value)}><option value="">either side</option><option value="port">port</option><option value="starboard">starboard</option></select></label>
         </div>
         <div className="space-y-2">
@@ -354,13 +442,13 @@ function CourseTab({ r }: { r: RaceDetail }) {
               <span className="text-ink-300">{role.label}</span>
               {role.pair ? (
                 <div className="flex gap-1">
-                  {[0, 1].map((i) => <MarkPick key={i} v={(el[role.key] as [number, number] | undefined)?.[i]} onChange={(x) => setEl((o) => { const cur = (Array.isArray(o[role.key]) ? [...(o[role.key] as number[])] : [0, 0]) as [number, number]; cur[i] = x; return { ...o, [role.key]: cur }; })} />)}
+                  {[0, 1].map((i) => <MarkPick key={i} marks={marks} v={(el[role.key] as [number, number] | undefined)?.[i]} onChange={(x) => setEl((o) => { const cur = (Array.isArray(o[role.key]) ? [...(o[role.key] as number[])] : [0, 0]) as [number, number]; cur[i] = x; return { ...o, [role.key]: cur }; })} />)}
                 </div>
-              ) : <MarkPick v={el[role.key] as number | undefined} onChange={(x) => setEl((o) => ({ ...o, [role.key]: x }))} />}
+              ) : <MarkPick marks={marks} v={el[role.key] as number | undefined} onChange={(x) => setEl((o) => ({ ...o, [role.key]: x }))} />}
             </div>
           ))}
         </div>
-        <Button className="mt-4" variant="primary" onClick={() => act(() => api.post(`/api/racing/races/${r.id}/course/template`, { template: tid, laps, rounding: rounding || null, elements: el }), 'Course built.')}>Build course</Button>
+        <Button className="mt-4" variant="primary" onClick={() => act(() => api.post(`/api/racing/races/${r.id}/course/template`, { template: tid, laps, finishAfterGate: !!t?.options.finishAfterGate && afterGate, rounding: rounding || null, elements: el }), 'Course built.')}>Build course</Button>
       </section>
     </div>
   );
@@ -378,7 +466,7 @@ function ResultsTab({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
     <section className="card overflow-hidden">
       {dialog}
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-4 py-2">
-        <h2 className="text-sm font-semibold">Results</h2>
+        <h2 className="text-sm font-semibold">Results</h2><span className="hidden text-xs text-ink-500 lg:inline">Times from the gun. Click a time to correct it.</span>
         {r.results_sent_at ? <Badge tone="ok">Sent {fmtTime(r.results_sent_at, tz)}</Badge> : <Badge>Not sent yet</Badge>}
         <div className="ml-auto flex gap-2">
           <a className="rounded-md px-3 py-1 text-xs text-ink-300 hover:bg-ink-800" href={`/api/racing/races/${r.id}/results.csv`}>CSV</a>
@@ -386,7 +474,7 @@ function ResultsTab({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
           <Button size="sm" variant="primary" disabled={!r.fleet_id}
             title={r.fleet_id ? `Writes the points into vMix graphics → Results, ${r.group}, column R${r.race_no}` : 'Not in a group'}
             onClick={async () => { if (allDone || await ask('Not every boat has finished', 'Boats still racing get no points yet. Send anyway? You can send again later.', 'Send', false)) void act(() => api.post(`/api/racing/races/${r.id}/results`), `Results written to ${r.group} R${r.race_no}.`); }}>
-            Send to vMix results ({r.group} · R{r.race_no})
+            {r.fleet_id ? `Send to vMix results (${r.group} · R${r.race_no})` : 'Not in a group: no vMix results'}
           </Button>
         </div>
       </div>
@@ -402,14 +490,39 @@ function ResultsTab({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
                 <td><b>{a.sail}</b> <span className="text-ink-400">{a.name}</span></td>
                 <td>{statusBadge(a)}</td>
                 <td className="text-right tabular-nums">{fmtDur(a.elapsedS)}</td>
-                <td className="text-right tabular-nums">{a.penaltyS ? fmtDur((a.elapsedS ?? 0) + a.penaltyS) : '—'}</td>
-                {marks.map((m) => { const p = a.passings.find((x) => x.index === m.index); return <td key={m.index} className="px-2 text-right text-xs tabular-nums text-ink-400">{p ? fmtTime(p.at, tz) + ':' + String(new Date(p.at).getSeconds()).padStart(2, '0') : '—'}</td>; })}
+                <td className="text-right tabular-nums">{a.finishedAt && a.penaltyS ? fmtDur((a.elapsedS ?? 0) + a.penaltyS) : '—'}</td>
+                {marks.map((m) => <PassingCell key={m.index} raceId={r.id} a={a} index={m.index} start={live.race.startAt} />)}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
     </section>
+  );
+}
+
+/** Time at a course point, from the gun; a click corrects it (empty = back to the detected time). */
+function PassingCell({ raceId, a, index, start }: { raceId: number; a: Actor; index: number; start: string | null }) {
+  const act = useAct();
+  const toast = useToast();
+  const [edit, setEdit] = useState<string | null>(null);
+  const p = a.passings.find((x) => x.index === index);
+  const gun = start ? Date.parse(start) : null;
+  const shown = p && gun != null ? fmtDur((Date.parse(p.at) - gun) / 1000) : '';
+  const save = () => {
+    const v = (edit ?? '').trim();
+    setEdit(null);
+    if (gun == null || v === shown || (!v && !p?.edited)) return;
+    const s = v ? parseDur(v) : null;
+    if (v && s == null) { toast.error('A time from the gun, e.g. 12:22 or 1:02:03.'); return; }
+    void act(() => api.put(`/api/racing/races/${raceId}/passings`, { teamId: a.id, waypointNo: index + 1, at: s == null ? null : gun + s * 1000 }), s == null ? 'Back to the detected time.' : 'Time corrected.');
+  };
+  return (
+    <td className="px-2 text-right text-xs tabular-nums text-ink-300">
+      {edit != null
+        ? <input autoFocus className="input !w-20 !px-1.5 !py-0.5 text-right text-xs" value={edit} placeholder="mm:ss" onChange={(e) => setEdit(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEdit(null); }} />
+        : <button disabled={gun == null} onClick={() => setEdit(shown)} className={cx('rounded px-1.5 py-0.5 hover:bg-ink-800', p?.edited && 'font-semibold text-amber-300')} title={p?.edited ? 'Corrected by hand. Clear it to go back to the detected time.' : 'Click to correct'}>{shown || '—'}</button>}
+    </td>
   );
 }
 

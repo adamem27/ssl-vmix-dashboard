@@ -32,6 +32,7 @@ jobs:
           cp "$(command -v node)" out/app/node/bin/node
           cp vmix-sync/vmix-sync.mjs out/app/
           cp mac/launcher.sh "mac/SSL Dashboard.command" out/
+          echo "$GITHUB_SHA" > out/app/build.txt # the launcher compares it with the .txt published beside the package
           chmod +x out/launcher.sh "out/SSL Dashboard.command" out/app/node/bin/node
       - name: Smoke test
         run: |
@@ -48,7 +49,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd out && ditto -c -k --sequesterRsrc --keepParent . ../tmp.zip) && rm -f tmp.zip
           (cd out && zip -qry "../ssl-dashboard-mac-${{ matrix.arch }}.zip" .)
           gh release view mac-latest > /dev/null 2>&1 || gh release create mac-latest --title 'Mac package (latest)' --notes 'Built automatically from main. Download ssl-dashboard-mac-arm64.zip (Apple silicon) or -x64.zip (Intel), unzip, right-click "SSL Dashboard.command" → Open.' --latest=false || true
           gh release upload mac-latest "ssl-dashboard-mac-${{ matrix.arch }}.zip" --clobber
+          cp out/app/build.txt "ssl-dashboard-mac-${{ matrix.arch }}.txt" # after the package, so it never names a build that is not there yet
+          gh release upload mac-latest "ssl-dashboard-mac-${{ matrix.arch }}.txt" --clobber

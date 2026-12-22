@@ -62,14 +62,14 @@ export function TrackingMapPage({ standalone = false }: { standalone?: boolean }
   const d = q.data;
 
   return (
-    <div className={cx('flex gap-3', standalone ? 'h-screen bg-ink-950 p-3' : 'h-[calc(100vh-7rem)]')}>
-      <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-ink-800 bg-[#0b1a2b]" ref={box.ref}>
+    <div className={cx('flex flex-col gap-3 lg:flex-row', standalone ? 'min-h-screen bg-ink-950 p-3 lg:h-screen' : 'lg:h-[calc(100vh-7rem)]')}>
+      <div className="relative h-[55vh] min-w-0 shrink-0 overflow-hidden rounded-xl border border-ink-800 bg-[#0b1a2b] lg:h-auto lg:flex-1 lg:shrink" ref={box.ref}>
         {d && <MapCanvas d={d} w={box.w} h={box.h} windUp={windUp} lay={lay} pick={pick} />}
         {!d && <div className="grid h-full place-items-center text-sm text-ink-400">{q.error ? 'No map: the dashboard does not answer.' : 'Loading…'}</div>}
         {d && !d.marks.length && !d.boats.length && <div className="absolute inset-0 grid place-items-center text-sm text-ink-300">No race with a course or boats picked in Tracking GFX.</div>}
       </div>
       {/* race control (Adam, 11 Dec): what changes during a race is set here, beside the map; TRACKING GFX keeps the rest */}
-      <aside className="flex w-[460px] shrink-0 flex-col gap-3 overflow-y-auto pr-1">
+      <aside className="flex w-full shrink-0 flex-col lg:w-[460px] gap-3 overflow-y-auto pr-1">
         <section className="space-y-2 rounded-xl border border-ink-800 bg-ink-900/50 p-3">
           <div className="flex items-baseline gap-2">
             <div className="min-w-0 flex-1 truncate text-sm font-bold text-ink-50">{d?.raceName || 'No race'}</div>

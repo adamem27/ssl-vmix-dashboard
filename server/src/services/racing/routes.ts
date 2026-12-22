@@ -9,6 +9,8 @@ import { expand, groupRaces } from './importers/georacingExport.js';
 import { importGeoracing } from './importGeoracing.js';
 import { raceTitle } from './live.js';
 import * as m from './manage.js';
+import { autoResults, setAutoResults } from './raceday.js';
+import { tile } from './tiles.js';
 import type { Racing } from './service.js';
 
 const id = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw badRequest('Bad id.'); return n; };
@@ -19,7 +21,7 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   const changed = (raceId?: number) => live.invalidate(raceId);
 
   // ---------- overview, trackers, marks ----------
-  app.get('/api/racing/overview', async (req: any) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats }));
+  app.get('/api/racing/overview', async (req: any) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, autoResults: autoResults(db), simulating: racing.sim.running() }));
   app.get('/api/racing/templates', async () => TEMPLATES);
   app.get('/api/racing/races', async (req: any) => {
     const o = m.overview(db, live, req.query?.event || undefined);
@@ -40,6 +42,16 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   app.patch('/api/racing/marks/:id', async (req: any) => { m.saveMark(db, m.overview(db, live).event.id, { ...(req.body ?? {}), id: id(req.params.id) }); changed(); return { ok: true }; });
   app.delete('/api/racing/marks/:id', async (req: any) => { m.deleteMark(db, m.overview(db, live).event.id, id(req.params.id)); changed(); return { ok: true }; });
 
+  app.get('/tiles/:style/:z/:x/:y', async (req: any, reply) => {
+    const p = req.params, data = await tile(String(p.style), Number(p.z), Number(p.x), Number(String(p.y).replace(/\.png$/, '')));
+    if (!data) return reply.status(404).header('cache-control', 'no-store').send();
+    return reply.type(data[0] === 0xff ? 'image/jpeg' : 'image/png').header('cache-control', 'public, max-age=604800').send(data);
+  });
+
+  // ---------- race day ----------
+  app.put('/api/racing/auto-results', async (req: any) => { setAutoResults(db, !!req.body?.on); return { on: autoResults(db) }; });
+  app.post('/api/racing/rehearsal', async (req: any) => ({ id: racing.sim.start({ fleetId: req.body?.fleetId || null, startInS: Number(req.body?.startInS) || 60, laps: Number(req.body?.laps) || 1 }) }));
+
   // ---------- races ----------
   app.post('/api/racing/races', async (req: any) => {
     const b = req.body ?? {};
@@ -53,7 +65,7 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
     return { ...r, title: raceTitle({ name: r.name, group: f?.name, stage: null, race_no: r.race_no }), group: f?.name ?? null, stage: f?.stage ?? null, setId: f?.setId ?? null, groupTeams: teams, boats: m.raceBoats(db, r.id), course: m.coursePoints(db, r.id), marks: m.listMarks(db, r.event_id) };
   });
   app.patch('/api/racing/races/:id', async (req: any) => { const r = m.updateRace(db, id(req.params.id), req.body ?? {}); changed(r.id); return r; });
-  app.delete('/api/racing/races/:id', async (req: any) => { m.deleteRace(db, id(req.params.id)); changed(); return { ok: true }; });
+  app.delete('/api/racing/races/:id', async (req: any) => { racing.sim.stop(id(req.params.id)); m.deleteRace(db, id(req.params.id)); changed(); return { ok: true }; });
   app.post('/api/racing/races/:id/duplicate', async (req: any) => ({ id: m.duplicateRace(db, id(req.params.id)) }));
 
   app.post('/api/racing/races/:id/boats/fill', async (req: any) => {

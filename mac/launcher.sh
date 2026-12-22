@@ -18,18 +18,16 @@ fail() { echo; echo "ERROR: $*"; read -r -p "Take a photo of this window, then p
 xattr -dr com.apple.quarantine "$ROOT" 2>/dev/null
 
 update() {
-  local json id url current
-  json="$(curl -fsSL --max-time 15 -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$REPO/releases/tags/$TAG" 2>/dev/null)" || { say "Update check skipped (offline?). Starting the current version."; return; }
-  [ -x "$NODE" ] || NODE_JS="$(command -v node)"
-  read -r id url < <(printf '%s' "$json" | "${NODE_JS:-$NODE}" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const a=(JSON.parse(s).assets||[]).find(x=>x.name===process.argv[1]);console.log(a?`${a.id} ${a.browser_download_url}`:"")})' "$ASSET" 2>/dev/null)
-  [ -n "$id" ] || { say "No build published yet."; return; }
-  current="$(cat "$APP/version.txt" 2>/dev/null)"
-  [ "$current" = "$id" ] && { say "Up to date."; return; }
+  local latest url="https://github.com/$REPO/releases/download/$TAG"
+  # a small text file next to the package names its build; the package itself (about 90 MB) is fetched only when it differs
+  latest="$(curl -fsSL --max-time 15 "$url/${ASSET%.zip}.txt" 2>/dev/null | tr -d '[:space:]')"
+  [ -n "$latest" ] || { say "Update check skipped (offline?). Starting the current version."; return; }
+  [ "$(cat "$APP/build.txt" 2>/dev/null)" = "$latest" ] && { say "Up to date."; return; }
   say "Downloading the new version..."
   rm -rf "$ROOT/update.tmp" && mkdir -p "$ROOT/update.tmp"
-  if curl -fL --max-time 600 -o "$ROOT/update.zip" "$url" && ditto -x -k "$ROOT/update.zip" "$ROOT/update.tmp"; then
+  if curl -fL --max-time 600 -o "$ROOT/update.zip" "$url/$ASSET" && ditto -x -k "$ROOT/update.zip" "$ROOT/update.tmp" && [ -f "$ROOT/update.tmp/app/app.cjs" ] && [ -x "$ROOT/update.tmp/app/node/bin/node" ]; then
     rm -rf "$ROOT/app.old"; [ -d "$APP" ] && mv "$APP" "$ROOT/app.old"
-    mv "$ROOT/update.tmp/app" "$APP" && echo "$id" > "$APP/version.txt"
+    mv "$ROOT/update.tmp/app" "$APP"
     # a new launcher for the next start (a rename: this running copy stays intact)
     [ -f "$ROOT/update.tmp/launcher.sh" ] && cp "$ROOT/update.tmp/launcher.sh" "$ROOT/launcher.sh.tmp" && chmod +x "$ROOT/launcher.sh.tmp" && mv "$ROOT/launcher.sh.tmp" "$ROOT/launcher.sh"
     xattr -dr com.apple.quarantine "$APP" 2>/dev/null
@@ -41,11 +39,25 @@ update() {
   rm -rf "$ROOT/update.tmp" "$ROOT/update.zip"
 }
 
+# A dashboard left running from an earlier start of this folder: its window's launcher and its server. Nothing else is touched.
+stop_previous() {
+  ps -axww -o pid=,ppid=,command= | while read -r pid ppid cmd; do
+    [ "$pid" = "$$" ] || [ "$ppid" = "$$" ] && continue
+    case "$cmd" in *"$ROOT/launcher.sh"*|*"$APP/app.cjs"*) kill "$pid" 2>/dev/null ;; esac
+  done
+}
+busy() { lsof -nP -i tcp:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+
+stop_previous
 [ "$SSL_NO_UPDATE" = "1" ] || update
 [ -x "$NODE" ] || fail "The app is missing in $APP. Connect to the internet and start again."
 
-# a dashboard left running from an earlier start
-lsof -ti tcp:"$PORT" -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null
+for i in 1 2 3 4 5; do busy "$PORT" || break; sleep 1; done
+if busy "$PORT"; then
+  taken="$PORT"
+  while busy "$PORT"; do PORT=$((PORT + 1)); done
+  say "Port $taken is used by another program, so the dashboard runs on $PORT."
+fi
 
 export DATA_DIR="$ROOT/data" PORT HOST="${HOST:-0.0.0.0}" NODE_ENV=production TRACK_PORT="${TRACK_PORT:-5004}"
 mkdir -p "$DATA_DIR"

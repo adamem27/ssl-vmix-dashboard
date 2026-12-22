@@ -94,8 +94,8 @@ export function TrackingPage() {
 
       <TopBar v={v} save={save} vmixOk={show.data?.vmix.ok} />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
-        <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="min-w-0 space-y-4">
           <RaceCard v={v} save={save} onRefresh={async () => {
             try { const r = await api.post<TrackingView>('/api/tracking/refresh'); qc.setQueryData(['tracking'], r); toast.ok('Race times read again from GeoRacing'); } catch (e) { toast.error(e); }
           }} />
@@ -104,7 +104,7 @@ export function TrackingPage() {
               <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Graphics</h2>
               <span className="text-xs text-ink-500">IN / OUT on the overlay set on the right</span>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
               {v.graphics.map((g) => (
                 <GraphicTile key={g.id} g={g} show={onAir.get(g.id)} onToggle={async () => {
                   try { await api.post(`/api/show/do?a=${encodeURIComponent(`show:${g.id}`)}`); } catch (e) { toast.error(e); } finally { show.refetch(); }
@@ -118,7 +118,7 @@ export function TrackingPage() {
             </div>
           </section>
         </div>
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <RaceControlLink v={v} />
           <OutputCard v={v} save={save} />
           <MoreTabs v={v} save={save} refresh={refresh} />
@@ -234,7 +234,7 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
         )}
       </div>
 
-      <div className="grid gap-1.5" role="radiogroup" aria-label="Race">
+      <div className="grid grid-cols-1 gap-1.5" role="radiogroup" aria-label="Race">
         <RaceRow selected={!c.raceId} onClick={() => save({ raceId: '' })} title="Automatic"
           sub={`the race running now, then the next one 10 min before its start${r && !c.raceId ? ` (now: ${r.name})` : ''}`} />
         {shown.map((x) => {

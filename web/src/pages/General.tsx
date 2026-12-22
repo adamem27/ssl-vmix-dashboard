@@ -163,7 +163,7 @@ function SchedulePanel() {
       </div>
     }>
       {items.error ? <ErrorBox error={items.error} /> : (
-        <table className="w-full table-fixed text-sm">
+        <table className="w-full table-fixed text-sm max-md:block max-md:overflow-x-auto">
           <thead className="text-left text-[10px] uppercase tracking-wide text-ink-500">
             <tr><th className="w-12 px-1 py-1" title="The next race: highlighted on the board">Next</th><th className={`w-24 px-1 py-1 ${showTime ? '' : 'line-through opacity-50'}`}>Time</th><th className="px-1 py-1">Race</th><th className="w-56 px-1 py-1">Group</th><th className="w-20 px-1 py-1 text-center" title="A race called off: greyed out on the board">Off</th><th className="w-10" /></tr>
           </thead>
@@ -252,7 +252,7 @@ function PeoplePanel() {
   return (
     <Panel title="People" right={<Button size="sm" onClick={addSet}>+ 3 commentators</Button>}>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : (
-        <table className="w-full table-fixed text-sm">
+        <table className="w-full table-fixed text-sm max-md:block max-md:overflow-x-auto">
           <thead className="text-left text-[10px] uppercase tracking-wide text-ink-500">
             <tr><th className="w-14 px-1 py-1">Photo</th><th className="px-1 py-1">Name</th><th className="px-1 py-1">Surname</th><th className="w-52 px-1 py-1">Role</th><th className="w-20" /><th className="w-8" /></tr>
           </thead>

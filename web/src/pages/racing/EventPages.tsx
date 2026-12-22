@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
 import { Badge, Button, cx, Empty, ErrorBox, Loading, useConfirm, useToast } from '../../components/ui';
-import { fmtAge, fmtTime, Mark, Overview, stateLabel, stateTone, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { fmtAge, fmtTime, Mark, Overview, realTrackers, stateLabel, stateTone, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
 
 function Page({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -41,20 +41,23 @@ export function RaceBoardPage() {
   const [ov, fallback] = useOv();
   if (!ov) return <>{fallback}</>;
   const tz = ov.event.timezone;
-  const all = [...ov.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ ...r, group: g.name, stageName: s.name })))), ...ov.otherRaces.map((r) => ({ ...r, group: '', stageName: '' }))];
-  const live = all.filter((r) => r.state === 'live');
+  const every = [...ov.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ ...r, group: g.name, stageName: s.name })))), ...ov.otherRaces.map((r) => ({ ...r, group: '', stageName: '' }))];
+  const all = every.filter((r) => !r.rehearsal);
+  const live = every.filter((r) => r.state === 'live');
   const next = all.filter((r) => r.state === 'upcoming').sort((a, b) => (a.startAt ?? Infinity) - (b.startAt ?? Infinity)).slice(0, 6);
-  const online = ov.trackers.filter(trackerFresh).length;
+  const real = realTrackers(ov.trackers), online = real.filter(trackerFresh).length;
   const teamsNoTracker = ov.teams.filter((t) => !t.trackers.some(Boolean)).length;
   return (
     <Page title="Race board" sub={<>{ov.event.name} · races are the groups of vMix graphics → Groups, boats are their teams</>}>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Stat label="Live now" value={live.length} tone={live.length ? 'live' : undefined} />
         <Stat label="Races" value={all.length} />
-        <Stat label="Trackers online" value={`${online} / ${ov.trackers.filter((t) => t.kind !== 'archive').length}`} tone={online ? 'ok' : undefined} />
+        <Stat label="Trackers online" value={`${online} / ${real.length}`} tone={online ? 'ok' : undefined} />
         <Stat label="Teams without tracker" value={teamsNoTracker} tone={teamsNoTracker ? 'warn' : 'ok'} />
         <Stat label="Buoys & boats" value={ov.marks.length} />
       </div>
+
+      <RaceDayTools ov={ov} />
 
       {(live.length > 0 || next.length > 0) && (
         <div className="grid gap-3 lg:grid-cols-3">
@@ -100,6 +103,37 @@ export function RaceBoardPage() {
   );
 }
 
+/** Rehearsal with simulated boats, and results that go to vMix by themselves. */
+function RaceDayTools({ ov }: { ov: Overview }) {
+  const act = useAct();
+  const nav = useNavigate();
+  const [fleetId, setFleetId] = useState('');
+  const [laps, setLaps] = useState(1);
+  const groups = ov.stages.flatMap((s) => s.groups.filter((g) => g.teams.length > 1).map((g) => ({ id: g.id, label: `${s.name} · ${g.name}` })));
+  const pick = fleetId || (groups.at(-1)?.id ?? '');
+  const start = () => act(() => api.post<{ id: number }>('/api/racing/rehearsal', { fleetId: pick || null, laps, startInS: 60 }), 'Rehearsal: start in 1 minute.').then((r: any) => r?.id && nav(`/racing/race/${r.id}`));
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      <section className="card flex flex-wrap items-center gap-2 px-4 py-3">
+        <div className="min-w-48 flex-1">
+          <div className="text-sm font-semibold text-ink-50">Rehearsal</div>
+          <p className="text-xs text-ink-400">Simulated boats sail a short live race: try the player, TRACKING GFX and the 3D feed without trackers.</p>
+        </div>
+        <select className="input !w-auto max-w-full !py-1 text-sm" value={pick} onChange={(e) => setFleetId(e.target.value)} aria-label="Group">{groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}</select>
+        <select className="input !w-auto !py-1 text-sm" value={laps} onChange={(e) => setLaps(Number(e.target.value))} aria-label="Laps"><option value={1}>1 lap, about 7 min</option><option value={2}>2 laps, about 14 min</option></select>
+        <Button size="sm" variant="primary" disabled={!groups.length} onClick={start}>Start in 1 min</Button>
+      </section>
+      <label className="card flex cursor-pointer items-center gap-3 px-4 py-3">
+        <input type="checkbox" className="h-5 w-5" checked={ov.autoResults} onChange={(e) => { const on = e.target.checked; void act(() => api.put('/api/racing/auto-results', { on }), on ? 'Results go to vMix by themselves.' : 'Results are sent by hand.'); }} />
+        <span>
+          <span className="block text-sm font-semibold text-ink-50">Send results to vMix by itself</span>
+          <span className="block text-xs text-ink-400">When every boat is in (or has a status), the race's points go into vMix graphics → Results.</span>
+        </span>
+      </label>
+    </div>
+  );
+}
+
 function AddRace({ fleetId }: { fleetId: string }) {
   const act = useAct();
   return <button onClick={() => act(() => api.post('/api/racing/races', { fleetId }), 'Race added.')} className="rounded-md border border-dashed border-ink-700 px-2 py-1 text-xs text-ink-500 hover:border-accent-400 hover:text-accent-300" title="Add the next race of this group">+</button>;
@@ -113,7 +147,7 @@ export function TrackerSelect({ value, trackers, onChange, className, allowEmpty
     <select className={cx('input !py-1 text-sm', cur && (trackerFresh(cur) ? '!border-emerald-800' : ''), className)} value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
       title={cur ? `${cur.key} · last fix ${fmtAge(cur.ageS)} ago${cur.battery != null ? ` · battery ${cur.battery}%` : ''}` : 'No tracker'}>
       {allowEmpty && <option value="">—</option>}
-      {trackers.map((t) => <option key={t.id} value={t.id}>{trackerFresh(t) ? '● ' : ''}{trackerName(t)}{t.team ? ` (${t.team})` : t.mark ? ` (${t.mark})` : ''}</option>)}
+      {trackers.map((t) => <option key={t.id} value={t.id}>{trackerFresh(t) ? '● ' : ''}{trackerName(t)}{t.team ? ` (${t.team.code})` : t.mark ? ` (${t.mark})` : ''}</option>)}
     </select>
   );
 }
@@ -136,30 +170,29 @@ export function TeamsTrackersPage() {
   const [showArchive, setShowArchive] = useState(false);
   if (!ov) return <>{fallback}</>;
   const byId = new Map(ov.trackers.map((t) => [t.id, t]));
-  const usable = ov.trackers.filter((t) => showArchive || t.kind !== 'archive');
   const teams = ov.teams.filter((t) => !q || `${t.code} ${t.name}`.toLowerCase().includes(q.toLowerCase()));
   const setSlot = (teamId: string, slot: number, trackerId: number | null) => act(() => api.put(`/api/racing/teams/${teamId}/trackers/${slot}`, { trackerId }));
   return (
     <Page title="Teams & trackers" sub="Up to 3 trackers per boat (main and backups). New races of a group take these automatically; a race's own boats can differ (race → Boats)."
       actions={<label className="flex items-center gap-2 text-sm text-ink-400"><input type="checkbox" checked={showArchive} onChange={(e) => setShowArchive(e.target.checked)} /> show imported archive trackers</label>}>
-      <div className="grid gap-4 xl:grid-cols-[1fr_420px]">
-        <section className="card overflow-hidden">
+      <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
+        <section className="card min-w-0 overflow-hidden">
           <div className="flex items-center gap-2 border-b border-ink-800 px-4 py-2">
             <h2 className="text-sm font-semibold">Teams ({ov.teams.length})</h2>
             <input className="input ml-auto !w-48 !py-1 text-sm" placeholder="Find team…" value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm">
             <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500"><tr><th className="px-4 py-2">Team</th><th className="px-2">Tracker 1 (main)</th><th className="px-2">Tracker 2</th><th className="px-2">Tracker 3</th><th className="px-2">Signal</th></tr></thead>
             <tbody className="divide-y divide-ink-800">
               {teams.map((t) => (
                 <tr key={t.id} className="hover:bg-ink-900/60">
                   <td className="px-4 py-1.5"><span className="mr-2 inline-block h-3 w-1.5 rounded-sm align-middle" style={{ background: t.color }} /><b className="text-ink-50">{t.code}</b> <span className="text-ink-400">{t.name}</span></td>
-                  {[0, 1, 2].map((i) => <td key={i} className="px-2 py-1"><TrackerSelect value={t.trackers[i] ?? null} trackers={usable} onChange={(v) => setSlot(t.id, i + 1, v)} /></td>)}
+                  {[0, 1, 2].map((i) => <td key={i} className="px-2 py-1"><TrackerSelect value={t.trackers[i] ?? null} trackers={showArchive ? ov.trackers : realTrackers(ov.trackers, t.trackers[i])} onChange={(v) => setSlot(t.id, i + 1, v)} /></td>)}
                   <td className="px-2"><TrackerDot t={byId.get(t.trackers.find(Boolean) ?? -1)} /></td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </section>
         <TrackerList ov={ov} />
       </div>
@@ -171,7 +204,7 @@ function TrackerList({ ov }: { ov: Overview }) {
   const act = useAct();
   const [key, setKey] = useState('');
   const [label, setLabel] = useState('');
-  const live = ov.trackers.filter((t) => t.kind !== 'archive');
+  const live = realTrackers(ov.trackers);
   return (
     <section className="card h-fit overflow-hidden">
       <h2 className="border-b border-ink-800 px-4 py-2 text-sm font-semibold">Trackers ({live.length})</h2>
@@ -185,7 +218,7 @@ function TrackerList({ ov }: { ov: Overview }) {
         {live.map((t) => (
           <li key={t.id} className="flex items-center gap-2 px-4 py-1.5 text-sm">
             <InlineText value={t.label} placeholder={t.key} onSave={(v) => act(() => api.patch(`/api/racing/trackers/${t.id}`, { label: v }))} />
-            <span className="truncate text-xs text-ink-500">{t.team ?? t.mark ?? 'free'}</span>
+            <span className="truncate text-xs text-ink-500">{t.team?.code ?? t.mark ?? 'free'}</span>
             <span className="ml-auto"><TrackerDot t={t} /></span>
           </li>
         ))}
@@ -224,15 +257,15 @@ export function MarksPage() {
           <Button size="sm" variant="primary" type="submit">Add</Button>
         </form>
         {!ov.marks.length ? <div className="p-6"><Empty title="No buoys yet">Add them here, or import a Georacing archive: its buoys come with it.</Empty></div> : (
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-sm">
             <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500"><tr><th className="px-4 py-2">Name</th><th className="px-2">Type</th><th className="px-2">Tracker</th><th className="px-2">Tracker 2</th><th className="px-2">Fixed position (lat, lon)</th><th className="px-2">Signal</th><th /></tr></thead>
             <tbody className="divide-y divide-ink-800">
               {ov.marks.map((m) => (
                 <tr key={m.id} className="group hover:bg-ink-900/60">
                   <td className="px-4 py-1"><InlineText value={m.name} onSave={(v) => save(m, { name: v })} className="font-semibold text-ink-50" /></td>
                   <td className="px-2"><select className="input !py-1 text-sm" value={m.role} onChange={(e) => save(m, { role: e.target.value })}>{ROLES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></td>
-                  <td className="px-2"><TrackerSelect value={m.tracker1_id} trackers={ov.trackers} onChange={(v) => save(m, { tracker1_id: v })} /></td>
-                  <td className="px-2"><TrackerSelect value={m.tracker2_id} trackers={ov.trackers} onChange={(v) => save(m, { tracker2_id: v })} /></td>
+                  <td className="px-2"><TrackerSelect value={m.tracker1_id} trackers={realTrackers(ov.trackers, m.tracker1_id)} onChange={(v) => save(m, { tracker1_id: v })} /></td>
+                  <td className="px-2"><TrackerSelect value={m.tracker2_id} trackers={realTrackers(ov.trackers, m.tracker2_id)} onChange={(v) => save(m, { tracker2_id: v })} /></td>
                   <td className="px-2"><InlineText value={m.lat != null && m.lon != null ? `${m.lat}, ${m.lon}` : ''} placeholder="from tracker"
                     onSave={(v) => { const [a, b] = v.split(/[,\s]+/).map(Number); return save(m, v ? { lat: a, lon: b } : { lat: null, lon: null }); }} /></td>
                   <td className="px-2"><TrackerDot t={byId.get(m.tracker1_id ?? -1)} /></td>
@@ -241,7 +274,7 @@ export function MarksPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
       </section>
     </Page>

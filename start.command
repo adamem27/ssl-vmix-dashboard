@@ -28,7 +28,7 @@ else
 fi
 
 # Stop a dashboard left running from an earlier start, so the new version can take the port.
-old=$(lsof -ti tcp:4310 2>/dev/null)
+old=$(lsof -ti tcp:4310 -sTCP:LISTEN 2>/dev/null | while read -r p; do ps -ww -o command= -p "$p" | grep -q "dist/index.js" && echo "$p"; done)
 [ -n "$old" ] && { echo "== Stopping the previous dashboard"; kill $old; sleep 1; }
 
 echo "== Starting on http://localhost:4310 (close this window to stop)"

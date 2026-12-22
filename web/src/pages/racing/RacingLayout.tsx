@@ -14,19 +14,22 @@ export function RacingLayout() {
   const [open, setOpenState] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) || '{}'); } catch { return {}; } });
   const setOpen = (id: string, v: boolean) => setOpenState((o) => { const n = { ...o, [id]: v }; try { localStorage.setItem(OPEN_KEY, JSON.stringify(n)); } catch { /* storage unavailable */ } return n; });
   const [filter, setFilter] = useState('');
+  // phone: the list of races folds away so the page itself is on top
+  const [list, setList] = useState(false);
+  useEffect(() => setList(false), [current]);
 
   // the stage of the race on screen is always open
   const currentStage = ov.data?.stages.find((s) => s.groups.some((g) => g.races.some((r) => r.id === current)))?.id;
 
   const receiver = ov.data?.receiver;
   const recvAge = receiver?.lastAt ? (Date.now() - receiver.lastAt) / 1000 : null;
-  const top = ({ isActive }: { isActive: boolean }) => cx('flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium',
+  const top = ({ isActive }: { isActive: boolean }) => cx('flex items-center justify-between whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium',
     isActive ? 'bg-accent-500/15 text-accent-300' : 'text-ink-300 hover:bg-ink-900 hover:text-ink-50');
 
   return (
     <div className="mx-auto flex max-w-[2000px] flex-col gap-4 px-4 py-4 md:flex-row lg:px-6">
       <nav aria-label="Tracking" className="md:sticky md:top-[64px] md:max-h-[calc(100dvh-80px)] md:w-72 md:shrink-0 md:overflow-y-auto">
-        <ul className="mb-3 space-y-0.5">
+        <ul className="mb-3 flex gap-1 overflow-x-auto md:block md:space-y-0.5">
           <li><NavLink end to="/racing" className={top}>Race board <Kbd k="B" /></NavLink></li>
           <li><NavLink to="/racing/teams" className={top}>Teams &amp; trackers <Kbd k="T" /></NavLink></li>
           <li><NavLink to="/racing/marks" className={top}>Buoys &amp; committee boat <Kbd k="M" /></NavLink></li>
@@ -35,9 +38,11 @@ export function RacingLayout() {
         {receiver && (
           <div className="mb-3 flex items-center gap-2 rounded-md bg-ink-900 px-3 py-1.5 text-xs text-ink-400" title={receiver.error || `Trackers send to port ${receiver.port}`}>
             <span className={cx('h-2 w-2 rounded-full', receiver.error ? 'bg-red-400' : recvAge != null && recvAge < 30 ? 'bg-emerald-400' : 'bg-ink-600')} />
-            {receiver.error ? 'Tracker receiver: error' : receiver.port ? `Receiver :${receiver.port} · ${recvAge == null ? 'no data yet' : `last ${fmtAge(recvAge)} ago`}` : 'Tracker receiver off'}
+            {receiver.error ? `Receiver: ${receiver.error}` : receiver.port ? `Receiver :${receiver.port} · ${recvAge == null ? 'no data yet' : `last ${fmtAge(recvAge)} ago`}` : 'Tracker receiver off'}
           </div>
         )}
+        <button onClick={() => setList(!list)} aria-expanded={list} className="mb-2 w-full rounded-md border border-ink-700 bg-ink-900 px-3 py-2 text-left text-sm font-semibold text-ink-200 md:hidden">{list ? '▾ Hide races' : '▸ Races'}</button>
+        <div className={cx(!list && 'hidden md:block')}>
         <input className="input mb-2 !py-1.5 text-sm" placeholder="Find group or race…  /" value={filter} onChange={(e) => setFilter(e.target.value)} id="racing-filter" />
         {ov.isLoading && <Loading />}
         {ov.error && <ErrorBox error={ov.error} onRetry={() => ov.refetch()} />}
@@ -68,6 +73,7 @@ export function RacingLayout() {
             {ov.data.otherRaces.map((r) => <RaceRow key={r.id} r={r} label={r.name} current={current} tz={ov.data!.event.timezone} />)}
           </section>
         )}
+        </div>
       </nav>
       <main className="min-w-0 flex-1"><Shortcuts /><Outlet /></main>
     </div>
@@ -75,7 +81,7 @@ export function RacingLayout() {
 }
 
 function Kbd({ k }: { k: string }) {
-  return <kbd className="rounded border border-ink-700 px-1 text-[10px] text-ink-500">{k}</kbd>;
+  return <kbd className="hidden rounded md:inline border border-ink-700 px-1 text-[10px] text-ink-500">{k}</kbd>;
 }
 
 /** Keys anywhere in the section: B/T/M/I pages, / find. */
@@ -117,7 +123,7 @@ function GroupRow({ g, current, tz }: { g: Group; current: number; tz: string })
         <span className="text-sm font-semibold text-ink-100">{g.name}</span>
         <span className="truncate text-[11px] text-ink-500">{g.teams.map((t) => t.code).join(' ')}</span>
         <button onClick={add} title="Add the group's next race (teams, their trackers and the last course are filled in)"
-          className="ml-auto hidden shrink-0 rounded bg-ink-800 px-1.5 text-xs text-ink-300 hover:bg-accent-500 hover:text-white group-hover/g:block">+ race</button>
+          className="ml-auto shrink-0 rounded bg-ink-800 px-1.5 text-xs text-ink-300 hover:bg-accent-500 hover:text-white md:hidden md:group-hover/g:block">+ race</button>
       </div>
       {g.races.map((r) => <RaceRow key={r.id} r={r} label={`Race ${r.raceNo}`} current={current} tz={tz} />)}
     </div>

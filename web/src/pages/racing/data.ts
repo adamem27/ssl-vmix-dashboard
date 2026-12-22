@@ -8,13 +8,15 @@ export interface RaceItem {
   id: number; name: string; fleetId: string | null; setId: string | null; stage: string | null; raceNo: number;
   status: string; state: RaceState; startAt: number | null; scheduledStart: number | null; actualStart: number | null;
   boats: number; noTracker: number; hasCourse: boolean; resultsSentAt: string | null;
+  /** simulated boats (Race board → Rehearsal) */
+  rehearsal: boolean;
 }
 export interface TeamRef { id: string; code: string; name: string }
 export interface Group { id: string; name: string; teams: TeamRef[]; races: RaceItem[] }
 export interface Stage { id: string; name: string; groups: Group[] }
 export interface Tracker {
   id: number; key: string; label: string; kind: string; notes: string; battery: number | null; lastFixAt: number | null; ageS: number | null;
-  lat: number | null; lon: number | null; team: string | null; mark: string | null;
+  lat: number | null; lon: number | null; team: { teamId: string; code: string; slot: number } | null; mark: string | null;
 }
 export interface Mark { id: number; name: string; role: string; tracker1_id: number | null; tracker2_id: number | null; lat: number | null; lon: number | null; sort: number }
 export interface Overview {
@@ -26,6 +28,9 @@ export interface Overview {
   marks: Mark[];
   live: number[];
   receiver: { messages: number; fixes: number; lastAt: number; port: number | null; error: string };
+  /** a finished race writes its points into vMix graphics → Results by itself */
+  autoResults: boolean;
+  simulating: number[];
 }
 
 export interface Boat {
@@ -44,23 +49,23 @@ export interface Actor {
   id: string; name: string; sail: string; color: string; committeeStatus: string | null; penaltyS: number; rank: number | null; status: string;
   passed: number; next: string | null; distToNextM: number | null; gapS: number | null; elapsedS: number | null; finishedAt: string | null;
   speedKn: number | null; course: number | null; ageS: number | null; tracker: number | null; onBackup: boolean; battery: number | null; vmgKn: number | null; leg: number | null;
-  passings: { index: number; at: string }[];
+  passings: { index: number; at: string; edited: boolean }[];
 }
 export interface Live {
   race: { id: number; name: string; group: string | null; stage: string | null; state: RaceState; status: string; startAt: string | null };
   now: string;
-  course: { index: number; label: string; shortName: string; kind: string }[];
+  course: { index: number; label: string; shortName: string; kind: string; a: unknown; b: unknown; markBId: number | null }[];
   actors: Actor[];
   wind: { t: number; dir: number; kn: number | null; gust: number | null; note: string }[];
   messages: { id: number; t: number; body: string; level: string; pinned: boolean }[];
 }
-export interface Template { id: string; label: string; description: string; roles: { key: string; label: string; pair?: boolean }[] }
+export interface Template { id: string; label: string; description: string; roles: { key: string; label: string; pair?: boolean }[]; options: { laps: boolean; finishAfterGate: boolean } }
 
 export const useOverview = () =>
   useQuery({ queryKey: ['racing', 'overview'], queryFn: () => api.get<Overview>('/api/racing/overview'), refetchInterval: 5000 });
 
 export const useRace = (id: number) =>
-  useQuery({ queryKey: ['racing', 'race', id], queryFn: () => api.get<RaceDetail>(`/api/racing/races/${id}`), enabled: id > 0 });
+  useQuery({ queryKey: ['racing', 'race', id], queryFn: () => api.get<RaceDetail>(`/api/racing/races/${id}`), refetchInterval: 5000, enabled: id > 0 });
 
 export const useLive = (id: number, every = 2000) =>
   useQuery({ queryKey: ['racing', 'live', id], queryFn: () => api.get<Live>(`/api/racing/races/${id}/live`), refetchInterval: every, enabled: id > 0 });
@@ -113,3 +118,14 @@ export function toLocalInput(ms: number | null) {
 }
 export const trackerName = (t: Tracker | undefined) => (t ? t.label || t.key : '—');
 export const trackerFresh = (t: Tracker | undefined) => !!t && t.ageS != null && t.ageS < 60;
+
+/** Trackers to offer in a list: real ones, plus the one already chosen (archive and simulated ones only then). */
+export const realTrackers = (all: Tracker[], ...chosen: (number | null | undefined)[]) =>
+  all.filter((t) => (t.kind !== 'archive' && t.kind !== 'sim') || chosen.includes(t.id));
+
+/** “12:22”, “1:02:03” or plain seconds → seconds; null when it is not a time. */
+export function parseDur(v: string): number | null {
+  const p = v.trim().split(':');
+  if (!p.length || p.length > 3 || p.some((x) => !/^\d+(\.\d+)?$/.test(x))) return null;
+  return p.reduce((s, x) => s * 60 + Number(x), 0);
+}
