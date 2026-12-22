@@ -1,8 +1,14 @@
 {
-  "version": "1.0.378",
-  "commit": "1218838",
-  "date": "2026-12-22T20:57:48Z",
+  "version": "1.0.379",
+  "commit": "3839302",
+  "date": "2026-12-22T23:08:13Z",
   "changes": [
+    {
+      "version": "1.0.379",
+      "commit": "3839302",
+      "date": "2026-12-22T23:08:13Z",
+      "text": "Mac package: build the Apple silicon one on macos-15 (#93)"
+    },
     {
       "version": "1.0.378",
       "commit": "1218838",
@@ -476,12 +482,6 @@
       "commit": "6c0a7a0",
       "date": "2026-12-02T19:53:14Z",
       "text": "Results line: hide the Rectangle1 layer itself (visibility switches), colour as the fallback"
-    },
-    {
-      "version": "1.0.299",
-      "commit": "69ca488",
-      "date": "2026-12-02T19:39:51Z",
-      "text": "Results: per-group switch for the line between the top two and the bottom two on the overall title"
     }
   ]
 }
