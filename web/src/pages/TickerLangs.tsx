@@ -60,7 +60,7 @@ export function TickerLangsPanel() {
           {test.steps.map((x, i) => <div key={i} className={x.ok ? 'text-emerald-400' : 'text-red-400'}>{x.ok ? '✓' : '✗'} {x.step}: {x.detail} <span className="text-ink-500">({x.ms} ms)</span></div>)}
         </div>}
 
-        <table className="w-full max-w-5xl text-xs">
+        <table className="w-full max-w-5xl text-xs max-md:block max-md:overflow-x-auto">
           <thead className="text-left text-ink-400"><tr><th className="py-1">Slot</th><th>On</th><th>Language</th><th>vMix address</th><th>Input (number or name)</th><th>Field (empty = by itself)</th><th>Status</th></tr></thead>
           <tbody>
             {slots.map((s, i) => {
@@ -92,7 +92,7 @@ export function TickerLangsPanel() {
         <div>
           <div className="mb-1 text-xs font-semibold text-ink-300">On the ticker now</div>
           {!d.messages.length ? <div className="text-xs text-ink-500">No ticker text in vMix yet.</div>
-            : <table className="w-full max-w-5xl text-xs">
+            : <table className="w-full max-w-5xl text-xs max-md:block max-md:overflow-x-auto">
               <thead className="text-left text-ink-400"><tr><th className="py-1">English</th>{langs.map((l) => <th key={l}>{langName(l)}</th>)}</tr></thead>
               <tbody>
                 {d.messages.map((m) => (

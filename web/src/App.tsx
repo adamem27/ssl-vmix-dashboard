@@ -56,23 +56,23 @@ function VmixPcBadge() {
 function TopBar() {
   const meta = useMeta();
   const tab = ({ isActive }: { isActive: boolean }) =>
-    cx('relative px-4 py-3 text-sm font-semibold tracking-wide transition-colors',
+    cx('relative whitespace-nowrap px-3 py-3 text-sm sm:px-4 font-semibold tracking-wide transition-colors',
       isActive ? 'text-ink-50 after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded after:bg-accent-400' : 'text-ink-400 hover:text-ink-100');
   return (
     <header className="sticky top-0 z-40 border-b border-ink-800 bg-ink-950/95 backdrop-blur">
-      <div className="mx-auto flex max-w-[1800px] items-center gap-6 px-4 lg:px-6">
-        <div className="flex items-center gap-2 py-3">
+      <div className="mx-auto flex max-w-[1800px] flex-wrap items-center gap-x-4 px-4 lg:px-6 2xl:flex-nowrap 2xl:gap-x-6">
+        <div className="flex items-center gap-2 py-3" title={meta.data ? `Event: ${meta.data.event.name} · ${meta.data.event.timezone}` : undefined}>
           <span className="grid h-7 w-7 place-items-center rounded bg-accent-500 text-xs font-black text-white">SSL</span>
-          <span className="hidden text-sm font-semibold text-ink-200 sm:inline">Regatta · broadcast</span>
+          <span className="hidden whitespace-nowrap text-sm font-semibold text-ink-200 2xl:inline">Regatta · broadcast</span>
         </div>
-        <nav className="flex" aria-label="Modules">
+        <nav className="flex min-w-0 max-w-full overflow-x-auto" aria-label="Modules">
           <NavLink to="/vmix" className={tab}>vMix graphics</NavLink>
           <NavLink to="/racing" className={tab}>Tracking</NavLink>
           <NavLink to="/commentator" className={tab}>Commentator</NavLink>
           <NavLink to="/draw" end className={tab}>DRAW</NavLink>
         </nav>
-        <div className="ml-auto"><StagePicker /></div>
-        <div className="truncate text-xs text-ink-400" title="Active event">
+        <div className="py-1 md:ml-auto"><StagePicker /></div>
+        <div className="hidden truncate text-xs 2xl:block text-ink-400" title="Active event">
           {meta.data && <>Event: <span className="font-medium text-ink-200">{meta.data.event.name}</span> · {meta.data.event.timezone}</>}
         </div>
         <CommentatorLinkButton />

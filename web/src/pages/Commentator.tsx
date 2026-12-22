@@ -161,7 +161,7 @@ export function CommentatorPage({ live = false }: { live?: boolean }) {
               Results
             </button>
           )}
-          <div className="mb-1.5 ml-auto flex shrink-0 items-center gap-2 text-sm">
+          <div className="mb-1.5 ml-auto flex flex-wrap items-center md:shrink-0 md:flex-nowrap gap-2 text-sm">
             <select className="input w-auto py-1 text-sm" value={activeSet} onChange={(e) => { setSetId(e.target.value); setFleetId(''); setFocus(null); }} aria-label="Stage" title="Stage">
               {(sets.data ?? []).map((st) => <option key={st.id} value={st.id}>{st.name}{x?.stage?.id === st.id ? ' (current)' : ''}</option>)}
             </select>

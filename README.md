@@ -70,7 +70,7 @@ Bieżąca baza i katalog plików są przed odtworzeniem zachowywane z sufiksem `
 
 ## Mac bez instalowania czegokolwiek
 
-Paczka `ssl-dashboard-mac-arm64.zip` (Apple silicon, M1 i nowsze) albo `-x64.zip` (Intel) z wydania [mac-latest](https://github.com/adamem27/ssl-vmix-dashboard/releases/tag/mac-latest): rozpakuj, kliknij prawym na „SSL Dashboard.command” → Otwórz (za pierwszym razem). Ma w środku własny Node, sama się aktualizuje przy starcie i otwiera przeglądarkę na zakładce Tracking. Dane są w folderze `data` obok i aktualizacje ich nie ruszają. Trackery wysyłają na adres tego Maca, port 5004.
+Paczka `ssl-dashboard-mac-arm64.zip` (Apple silicon, M1 i nowsze) albo `-x64.zip` (Intel) z wydania [mac-latest](https://github.com/adamem27/ssl-vmix-dashboard/releases/tag/mac-latest): rozpakuj, kliknij prawym na „SSL Dashboard.command” → Otwórz (za pierwszym razem). Ma w środku własny Node, sama się aktualizuje przy starcie (pobiera paczkę tylko, gdy jest nowsza) i otwiera przeglądarkę na zakładce Tracking. Dane są w folderze `data` obok i aktualizacje ich nie ruszają. Trackery wysyłają na adres tego Maca, port 5004. Gdy port 4310 zajmuje inny program, dashboard startuje na następnym wolnym (adres jest w oknie).
 
 ## Komputer z vMixem (Windows) bez instalowania czegokolwiek
 
@@ -261,7 +261,12 @@ Własny system trackingu jest częścią dashboardu: te same eventy, etapy, grup
 - **Wyścig = grupa z etapu** (vMix graphics → Groups), łodzie = drużyny tej grupy. „+ race” przy grupie (w menu po lewej, po najechaniu) dodaje kolejny wyścig z drużynami, ich trackerami i kursem z poprzedniego wyścigu; „+ race all” przy etapie robi to dla każdej grupy.
 - **Teams & trackers**: do 3 trackerów na drużynę (główny i zapasowe, automatyczne przełączanie). **Buoys & committee boat**: boje i łódź komisji z trackerem albo stałą pozycją.
 - **Ekran wyścigu**: Control (start za 1/3/5/10 min, start teraz, general recall, koniec, wiatr, komunikaty, ranking na żywo), Boats & trackers, Course (szablony kursów), Results („Send to vMix results” wpisuje punkty do vMix graphics → Results, w kolumnę numeru wyścigu), Analytics (wiatr, start, legi, zwroty). Klawisze: 1–5 zakładki, P player, B/T/M/I strony, / szukaj.
-- **Player 2D**: `/player.html?race=ID` (pełny ekran, replay, do vMix Browser).
+- **Próba generalna** (Race board → Rehearsal): symulowane łodzie wybranej grupy płyną krótki wyścig na żywo, więc player, TRACKING GFX i feed 3D można sprawdzić bez trackerów. Taki wyścig nie trafia do wyników i można go usunąć.
+- **Needs attention** (ekran wyścigu): lista tego, czego brakuje przed startem (kurs, pozycje boi, trackery, słaba bateria), z przyciskiem do poprawki; po starcie pokazuje falstart i pozwala wpisać OCS.
+- **Put on TRACKING GFX**: jeden przycisk ustawia ten wyścig w TRACKING GFX oraz etap i grupę „Racing” w całym dashboardzie.
+- Wyścig sam przechodzi w „started” o godzinie startu i sam się kończy, gdy wszystkie łodzie są na mecie albo mają status. Race board → **Send results to vMix by itself** (domyślnie wyłączone) wpisuje wtedy punkty do Results.
+- **Poprawianie czasów**: Results → kliknij czas przy znaku, wpisz np. `12:00`, Enter. Puste pole przywraca czas z trackera.
+- **Player 2D**: `/player.html?race=ID` (pełny ekran, replay, do vMix Browser); bez `race` otwiera wyścig na żywo albo ostatni. Podkład mapy pobiera serwer dashboardu (OpenStreetMap, Esri), więc potrzebuje internetu; bez niego player działa na jednolitym tle.
 - **TRACKING GFX** czyta te wyścigi: vMix graphics → Tracking GFX → Setup → Data source „This dashboard's tracking”.
 - **Trackery** (Queclink) wysyłają na port TCP/UDP `TRACK_PORT` (domyślnie 5004; `0` wyłącza). Adres serwera w trackerze = adres tego komputera.
 - **Feed 3D (Unreal)**: `ws://<host>/feed/v1?race=ID` – opis w [docs/FEED-3D.md](docs/FEED-3D.md). API w stylu Georacing: `/gr?event=own&data=races`.
