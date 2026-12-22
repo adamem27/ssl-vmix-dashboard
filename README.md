@@ -68,6 +68,10 @@ npm run restore -- backups/2026-06-11-08-30-00
 
 Bieżąca baza i katalog plików są przed odtworzeniem zachowywane z sufiksem `.before-restore-<data>`. Ręcznie wystarczy też skopiować plik `ssl-vmix.sqlite` i katalog `assets` przy zatrzymanym serwerze.
 
+## Mac bez instalowania czegokolwiek
+
+Paczka `ssl-dashboard-mac-arm64.zip` (Apple silicon, M1 i nowsze) albo `-x64.zip` (Intel) z wydania [mac-latest](https://github.com/adamem27/ssl-vmix-dashboard/releases/tag/mac-latest): rozpakuj, kliknij prawym na „SSL Dashboard.command” → Otwórz (za pierwszym razem). Ma w środku własny Node, sama się aktualizuje przy starcie i otwiera przeglądarkę na zakładce Tracking. Dane są w folderze `data` obok i aktualizacje ich nie ruszają. Trackery wysyłają na adres tego Maca, port 5004.
+
 ## Komputer z vMixem (Windows) bez instalowania czegokolwiek
 
 Paczka `ssl-dashboard-windows.zip` (GitHub → Releases → "Windows package (latest)") ma w środku przenośny Node i gotową aplikację. GitHub Actions buduje ją i testuje na Windows po każdej zmianie na `main`.
