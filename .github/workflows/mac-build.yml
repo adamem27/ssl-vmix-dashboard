@@ -1,0 +1,54 @@
+# Builds the self-updating Mac package (portable Node + prebuilt app) after every push to main
+# and publishes it as an asset of the "mac-latest" release, where the launcher looks for updates.
+name: mac package
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: mac-package
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-14, arch: arm64 } # Apple silicon (M1 and newer)
+          - { runner: macos-13, arch: x64 }   # Intel Macs
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # full history: the build number counts the commits
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Assemble package
+        run: |
+          node scripts/build-deploy.mjs out/app
+          (cd out/app && npm install --omit=dev --no-audit --no-fund)
+          mkdir -p out/app/node/bin
+          cp "$(command -v node)" out/app/node/bin/node
+          cp vmix-sync/vmix-sync.mjs out/app/
+          cp mac/launcher.sh "mac/SSL Dashboard.command" out/
+          chmod +x out/launcher.sh "out/SSL Dashboard.command" out/app/node/bin/node
+      - name: Smoke test
+        run: |
+          export DATA_DIR="$RUNNER_TEMP/data" PORT=4310 TRACK_PORT=0
+          out/app/node/bin/node out/app/app.cjs & pid=$!
+          ok=
+          for i in $(seq 1 30); do sleep 1; if curl -fs http://127.0.0.1:4310/api/health > health.json; then ok=1; break; fi; done
+          curl -fs http://127.0.0.1:4310/api/racing/overview > /dev/null || ok=
+          curl -fs "http://127.0.0.1:4310/player.html" > /dev/null || ok=
+          kill $pid
+          [ -n "$ok" ] || { echo 'The dashboard did not start.'; exit 1; }
+          cat health.json
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && ditto -c -k --sequesterRsrc --keepParent . ../tmp.zip) && rm -f tmp.zip
+          (cd out && zip -qry "../ssl-dashboard-mac-${{ matrix.arch }}.zip" .)
+          gh release view mac-latest > /dev/null 2>&1 || gh release create mac-latest --title 'Mac package (latest)' --notes 'Built automatically from main. Download ssl-dashboard-mac-arm64.zip (Apple silicon) or -x64.zip (Intel), unzip, right-click "SSL Dashboard.command" → Open.' --latest=false || true
+          gh release upload mac-latest "ssl-dashboard-mac-${{ matrix.arch }}.zip" --clobber
