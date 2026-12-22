@@ -1,8 +1,14 @@
 {
-  "version": "1.0.377",
-  "commit": "2e5aa1d",
-  "date": "2026-12-22T18:43:58Z",
+  "version": "1.0.378",
+  "commit": "1218838",
+  "date": "2026-12-22T20:57:48Z",
   "changes": [
+    {
+      "version": "1.0.378",
+      "commit": "1218838",
+      "date": "2026-12-22T20:57:48Z",
+      "text": "Tracking jako kompaktowy moduł iframe na stronę SSL (#92)"
+    },
     {
       "version": "1.0.377",
       "commit": "2e5aa1d",
@@ -476,12 +482,6 @@
       "commit": "69ca488",
       "date": "2026-12-02T19:39:51Z",
       "text": "Results: per-group switch for the line between the top two and the bottom two on the overall title"
-    },
-    {
-      "version": "1.0.298",
-      "commit": "1929221",
-      "date": "2026-12-02T18:27:00Z",
-      "text": "Lower third sponsor tab: centring by the visual weight back for every team; BRA only (OCEAN PACT) centred by the logo's own box"
     }
   ]
 }

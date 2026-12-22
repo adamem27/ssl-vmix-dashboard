@@ -127,6 +127,8 @@ export class RaceEngine {
     }
     target(index, ref) {
         const w = this.cfg.waypoints[index];
+        if (!w)
+            return null; // no course set yet
         const a = this.xy(w.a(this.now), ref);
         const b = w.b ? this.xy(w.b(this.now), ref) : null;
         if (a && b)
@@ -184,7 +186,7 @@ export class RaceEngine {
                 status: done ? 'finished' : started ? 'racing' : tr.ocs ? 'ocs' : 'pre_start',
                 passedCount: tr.passed.length,
                 nextIndex: next,
-                nextLabel: next !== null ? wps[next].label ?? wps[next].kind : null,
+                nextLabel: next !== null && wps[next] ? wps[next].label ?? wps[next].kind : null,
                 distToNextM: tp && ref ? dist(project(tr.last, ref), tp) : null,
                 gapS: null,
                 // fleet race: from the gun (a late starter loses that time); no gun known (time trial): from the boat's own start

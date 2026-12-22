@@ -1,5 +1,6 @@
 // Map tiles for the 2D player, fetched here and kept for a while: the player needs only this server, and a room full
 // of players asks the tile servers once.
+import { raceMapTile } from './raceMap.js';
 const KEEP = 1500;
 const cache = new Map();
 const pending = new Map();
@@ -7,7 +8,7 @@ const upstream = (style, z, x, y) => (style === 'dark'
     ? `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/${z}/${y}/${x}`
     : style === 'sat' ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
         : `https://tile.openstreetmap.org/${z}/${x}/${y}.png`);
-export const TILE_STYLES = ['light', 'dark', 'sat'];
+export const TILE_STYLES = ['light', 'dark', 'sat', 'race'];
 /** The tile, or null when there is none (or no internet). */
 export function tile(style, z, x, y, get = fetch) {
     const n = 2 ** z;
@@ -28,7 +29,8 @@ export function tile(style, z, x, y, get = fetch) {
             const r = await get(upstream(style, z, x, y), { headers: { 'user-agent': 'ssl-vmix-dashboard/1.0' }, signal: AbortSignal.timeout(10_000) });
             if (!r.ok)
                 return null;
-            const data = Buffer.from(await r.arrayBuffer());
+            const raw = Buffer.from(await r.arrayBuffer());
+            const data = style === 'race' ? raceMapTile(raw) : raw;
             cache.set(key, data);
             if (cache.size > KEEP)
                 cache.delete(cache.keys().next().value);
