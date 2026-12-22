@@ -1,0 +1,230 @@
+// Real-time feed for 3D renderers (Unreal Engine, Unity, three.js) and other broadcast graphics engines.
+// One WebSocket per viewer: ws(s)://host/feed/v1?race=<id>[&mode=live|replay][&hz=10][&speed=1][&from=<iso>][&delay=2]
+// The renderer gets a `scene` once (participants, elements, course, coordinate origin), then `frame`s at a fixed rate
+// with every boat and element interpolated to that instant (smooth motion even from 1 Hz trackers), plus `event`s
+// (start, roundings, tacks, gybes, penalties, finishes, lead changes) and the wind. Positions come both as lat/lon and
+// as local metres (x east, y north) from the scene origin, so an engine can place them without any geodesy.
+// The same frames over HTTP: GET /api/racing/races/<id>/feed/scene and …/feed/frames?from=&to=&hz= (offline renders).
+// Boats are `b<team code>` (bESP), marks `e<mark id>`. Spec: docs/FEED-3D.md
+import type http from 'node:http';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { project, type LatLon } from './geo.js';
+import { raceState, raceTitle, type LiveRace, type LiveRaces } from './live.js';
+import { angSigned, indexAt, kinematics, MS_TO_KN, rad, stateAt, type KPt } from './analytics/kinematics.js';
+import { windAt } from './analytics/wind.js';
+import type { RaceAnalysis } from './analytics/race.js';
+
+export const FEED_SCHEMA = 'ssl-tracking-feed/1';
+
+interface Kin { k: KPt[]; rawLen: number }
+
+/** Per race state shared by all viewers: smoothed tracks, origin, analysis, events. */
+class FeedRace {
+  kin = new Map<string, Kin>();
+  origin: LatLon | null = null;
+  analysis: RaceAnalysis | null = null;
+  lastRefresh = 0;
+  constructor(public r: LiveRace, private live: LiveRaces) {}
+
+  /** b<team code> of a boat (team id). */
+  boat(teamId: string) { return `b${this.r.loaded.actors.find((a) => a.id === teamId)?.sail ?? teamId}`; }
+
+  refresh() {
+    if (Date.now() - this.lastRefresh < 1000) return;
+    this.lastRefresh = Date.now();
+    const fresh = this.live.get(this.r.raceId);
+    if (fresh) this.r = fresh;
+    const l = this.r.loaded;
+    if (!this.origin) {
+      const t = l.cfg.startAt ?? undefined;
+      this.origin = l.cfg.waypoints.map((w) => w.a(t)).find(Boolean) ?? [...this.r.full.values()].find((x) => x.length)?.[0] ?? null;
+    }
+    if (!this.origin) return;
+    for (const [id, raw] of this.r.full) {
+      const c = this.kin.get(id);
+      if (c && c.rawLen === raw.length) continue;
+      if (!c || !c.k.length || raw.length - c.rawLen > 600) { this.kin.set(id, { k: kinematics(raw, this.origin), rawLen: raw.length }); continue; }
+      // only the tail changed: recompute the last seconds and splice them in
+      const cut = c.k[c.k.length - 1].t - 8000;
+      const tail = kinematics(raw.filter((p) => p.t >= cut), this.origin);
+      const keepUntil = cut + 3000;
+      this.kin.set(id, { k: [...c.k.filter((p) => p.t < keepUntil), ...tail.filter((p) => p.t >= keepUntil)], rawLen: raw.length });
+    }
+    this.analysis = this.r.analyse();
+  }
+
+  scene() {
+    const l = this.r.loaded;
+    const elements = [...l.markNames].map(([id, name]) => ({ id: `e${id}`, name, tracked: (l.markKeys.get(id) ?? []).length > 0 }));
+    return {
+      type: 'scene', schema: FEED_SCHEMA,
+      race: { id: l.race.id, name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, raceNo: l.race.race_no, event: l.race.event_name, startAt: l.cfg.startAt ? new Date(l.cfg.startAt).toISOString() : null, upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144 },
+      origin: this.origin, frame: 'local tangent plane: x = metres east, y = metres north of origin; headings in degrees true, clockwise from north',
+      units: { distance: 'm', speed: 'm/s (and kn)', angle: 'deg', time: 'ms since epoch (UTC)' },
+      boats: l.actors.map((a) => ({ id: `b${a.sail}`, teamId: a.id, name: a.name, sail: a.sail, color: a.color, trackers: a.keys.length })),
+      elements,
+      course: l.wpRows.map((w, i) => ({ index: i, kind: w.kind, label: w.label, elements: [w.mark_a_id, w.mark_b_id].filter((x) => x != null).map((x) => `e${x}`), rounding: w.rounding ?? null })),
+    };
+  }
+
+  /** Everything at time t. */
+  frame(t: number, seq: number) {
+    const l = this.r.loaded, o = this.origin!;
+    const a = this.analysis;
+    const twd = a ? windAt(a.wind.series, t) : null;
+    const ti = a ? indexAt(a.timeline.t.map((x) => ({ t: x })), t) : -1;
+    const boats = l.actors.map((act) => {
+      const id = act.id;
+      const k = this.kin.get(act.id)?.k;
+      const s = k ? stateAt(k, t) : null;
+      if (!s) return { id: `b${act.sail}`, visible: false };
+      // rate of turn and a heading smoothed over ±2 s (COG of a boat under sail; no compass on the trackers)
+      const p0 = stateAt(k!, t - 1000), p1 = stateAt(k!, t + 1000);
+      const rot = p0 && p1 ? angSigned(p0.cog, p1.cog) / 2 : 0;
+      const tl = a && ti >= 0 ? a.timeline.boats[id] : null;
+      const rel = twd != null ? angSigned(s.cog, twd) : null; // > 0: wind from starboard
+      const passed = act && this.r.engine.tracks.get(act.id)?.passed.filter((p) => p.t <= t).length;
+      return {
+        id: `b${act.sail}`, visible: true, lat: r7(s.lat), lon: r7(s.lon), x: r2(s.x), y: r2(s.y), z: 0,
+        sog: r2(s.sog / MS_TO_KN), sogKn: r2(s.sog), cog: r1(s.cog), hdg: r1(s.cog), rot: r1(rot), heel: null, pitch: null,
+        twa: rel != null ? Math.round(Math.abs(rel)) : null, tack: rel == null ? null : rel > 0 ? 'starboard' : 'port',
+        vmgKn: twd != null ? r2(Math.abs(s.sog * Math.cos(rad(angSigned(twd, s.cog))))) : null,
+        rank: tl?.rank[ti] ?? null, dtg: tl?.dtgM[ti] ?? null, dbl: tl?.dblM[ti] ?? null, leg: passed ?? 0,
+        stale: k![Math.max(0, indexAt(k!, t))].t < t - 10_000,
+      };
+    });
+    const elements = [...l.markKeys.keys()].map((mid) => {
+      const p = l.markPos(mid)(t);
+      if (!p) return { id: `e${mid}`, visible: false };
+      const xy = project(p, o);
+      return { id: `e${mid}`, visible: true, lat: r7(p.lat), lon: r7(p.lon), x: r2(xy.x), y: r2(xy.y) };
+    });
+    const tws = this.r.extras.wind.length ? [...this.r.extras.wind].reverse().find((w) => w.t <= t)?.kn ?? null : null;
+    return { type: 'frame', seq, t, boats, elements, wind: twd != null ? { twd: r1(twd), tws, source: a!.wind.reported ? 'reported' : 'estimated' } : null };
+  }
+
+  /** Race events between (t0, t1]. */
+  events(t0: number, t1: number) {
+    const out: { type: 'event'; t: number; kind: string; boat: string | null; data: Record<string, unknown> }[] = [];
+    const l = this.r.loaded;
+    for (const act of l.actors) {
+      const tr = this.r.engine.tracks.get(act.id);
+      for (const p of tr?.passed ?? []) {
+        if (p.t <= t0 || p.t > t1) continue;
+        const w = l.wpRows[p.index];
+        const kind = p.index === 0 ? 'start' : p.index === l.wpRows.length - 1 ? 'finish' : 'rounding';
+        out.push({ type: 'event', t: Math.round(p.t), kind, boat: `b${act.sail}`, data: { index: p.index, label: w?.label ?? null } });
+      }
+    }
+    for (const b of this.analysis?.boats ?? []) {
+      for (const m of b.maneuvers) {
+        if (m.t <= t0 || m.t > t1 || !['tack', 'gybe', 'penalty'].includes(m.kind)) continue;
+        out.push({ type: 'event', t: m.t, kind: m.kind, boat: this.boat(b.id), data: { lossM: m.lossM, durationS: m.durationS, headingIn: m.headingIn, headingOut: m.headingOut, minSpeedKn: m.minSpeedKn } });
+      }
+    }
+    // lead changes from the rank time line
+    const tl = this.analysis?.timeline;
+    if (tl) {
+      let prev: string | null = null;
+      for (let i = 0; i < tl.t.length; i++) {
+        const lead = Object.entries(tl.boats).find(([, v]) => v.rank[i] === 1)?.[0] ?? null;
+        if (lead && prev && lead !== prev && tl.t[i] > t0 && tl.t[i] <= t1) out.push({ type: 'event', t: tl.t[i], kind: 'lead_change', boat: this.boat(lead), data: { previous: this.boat(prev) } });
+        if (lead) prev = lead;
+      }
+    }
+    return out.sort((x, y) => x.t - y.t);
+  }
+}
+
+const races = new Map<number, FeedRace>();
+function feedRace(live: LiveRaces, raceId: number): FeedRace | null {
+  let f = races.get(raceId);
+  if (!f) {
+    const r = live.get(raceId);
+    if (!r) return null;
+    races.set(raceId, (f = new FeedRace(r, live)));
+  }
+  f.refresh();
+  return f.origin ? f : null;
+}
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+const r7 = (x: number) => Math.round(x * 1e7) / 1e7;
+
+/** Span of the race data (for replay and the batch endpoint). */
+function span(f: FeedRace) {
+  let from = Infinity, to = -Infinity;
+  for (const raw of f.r.full.values()) if (raw.length) { from = Math.min(from, raw[0].t); to = Math.max(to, raw[raw.length - 1].t); }
+  return { from, to };
+}
+
+/** WebSocket /feed/v1 on the dashboard's HTTP server; `allowed` applies the dashboard's login to the upgrade. */
+export function attachFeed(server: http.Server, live: LiveRaces, allowed: (req: http.IncomingMessage) => boolean) {
+  const wss = new WebSocketServer({ noServer: true });
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    if (url.pathname !== '/feed/v1') return; // other upgrade handlers run on their own
+    if (!allowed(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); socket.destroy(); return; }
+    wss.handleUpgrade(req, socket, head, (ws) => { try { session(ws, url, live); } catch (e) { console.error('[feed3d]', e); ws.close(1011); } });
+  });
+  return wss;
+}
+
+function session(ws: WebSocket, url: URL, live: LiveRaces) {
+  const raceId = Number(url.searchParams.get('race'));
+  const f = feedRace(live, raceId);
+  if (!f) { ws.send(JSON.stringify({ type: 'error', message: 'race not found or no data' })); ws.close(); return; }
+  const hz = Math.max(1, Math.min(30, Number(url.searchParams.get('hz')) || 10));
+  const sp = span(f);
+  const replay = url.searchParams.get('mode') === 'replay' || raceState(f.r.loaded.race) === 'replay';
+  const delay = Math.max(0, Number(url.searchParams.get('delay') ?? 2)) * 1000; // live: render this far behind real time, so there is always a next fix to interpolate to
+  let speed = Math.max(0.1, Math.min(64, Number(url.searchParams.get('speed')) || 1));
+  let vt = parseT(url.searchParams.get('from')) ?? (f.r.loaded.cfg.startAt ? f.r.loaded.cfg.startAt - 120_000 : sp.from);
+  let paused = false;
+  let lastReal = Date.now();
+  let lastT = replay ? vt : Date.now() - delay;
+  let seq = 0;
+  const send = (m: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
+  send({ ...f.scene(), mode: replay ? 'replay' : 'live', hz, span: { from: sp.from, to: sp.to } });
+  // control messages from the renderer: {"type":"seek","t":...} {"type":"speed","value":4} {"type":"pause"} {"type":"play"}
+  ws.on('message', (buf) => {
+    try {
+      const m = JSON.parse(String(buf));
+      if (m.type === 'seek' && Number.isFinite(m.t)) { vt = m.t; lastT = vt; }
+      else if (m.type === 'speed' && Number.isFinite(m.value)) speed = Math.max(0.1, Math.min(64, m.value));
+      else if (m.type === 'pause') paused = true;
+      else if (m.type === 'play') paused = false;
+      else if (m.type === 'scene') send({ ...f.scene(), mode: replay ? 'replay' : 'live', hz });
+    } catch { /* ignore */ }
+  });
+  const timer = setInterval(() => {
+    const now = Date.now();
+    if (replay && !paused) vt = Math.min(sp.to, vt + (now - lastReal) * speed);
+    lastReal = now;
+    const t = replay ? vt : now - delay;
+    try { f.refresh(); } catch { /* keep the last state */ }
+    for (const e of f.events(lastT, t)) send(e);
+    lastT = t;
+    send(f.frame(t, seq++));
+  }, 1000 / hz);
+  ws.on('close', () => clearInterval(timer));
+}
+
+/** A time parameter: ms since epoch or an ISO date. */
+const parseT = (v: string | null) => (v == null || v === '' ? null : /^\d+$/.test(v) ? Number(v) : Date.parse(v));
+
+/** HTTP: scene and a batch of frames + events, for offline rendering or testing a renderer without a socket. */
+export function feedHttp(live: LiveRaces, raceId: number, what: 'scene' | 'frames', q: URLSearchParams) {
+  const f = feedRace(live, raceId);
+  if (!f) return null;
+  if (what === 'scene') return { ...f.scene(), span: span(f) };
+  const sp = span(f);
+  const hz = Math.max(0.1, Math.min(30, Number(q.get('hz')) || 1));
+  const from = parseT(q.get('from')) ?? f.r.loaded.cfg.startAt ?? sp.from;
+  const to = Math.min(parseT(q.get('to')) ?? sp.to, from + 3600_000); // at most an hour per request
+  const frames = [];
+  let seq = 0;
+  for (let t = from; t <= to && frames.length < 20_000; t += 1000 / hz) frames.push(f.frame(Math.round(t), seq++));
+  return { schema: FEED_SCHEMA, from, to, hz, frames, events: f.events(from - 1, to) };
+}

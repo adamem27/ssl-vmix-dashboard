@@ -12,7 +12,8 @@
     "seed:demo": "tsx src/cli/seedDemo.ts",
     "seed:goldcup": "tsx src/cli/seedGoldCup.ts",
     "backup": "tsx src/cli/backup.ts",
-    "restore": "tsx src/cli/restore.ts"
+    "restore": "tsx src/cli/restore.ts",
+    "import:georacing": "tsx src/cli/importGeoracing.ts"
   },
   "dependencies": {
     "@fastify/multipart": "^10.1.4",
@@ -21,14 +22,17 @@
     "better-sqlite3": "^13.0.3",
     "cheerio": "^1.2.0",
     "fastify": "^5.12.7",
+    "fflate": "^0.8.4",
     "jpeg-js": "^0.4.4",
     "pngjs": "^7.0.0",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.5",
     "@types/pngjs": "^6.0.5",
+    "@types/ws": "^8.18.2",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"

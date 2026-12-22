@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { LowerThirds } from './services/lowerthirds.js';
 import { Show } from './services/show.js';
 import { TrackingEngine } from './services/tracking/engine.js';
+import { Racing } from './services/racing/service.js';
 import { openDb } from './db/db.js';
 import { buildApp } from './app.js';
 import { SyncService } from './services/sync.js';
@@ -25,7 +26,10 @@ const matchboard = new MatchboardExporter({ db, assetsDir: config.assetsDir }, (
 const lowerThirds = new LowerThirds({ db, assetsDir: config.assetsDir }, undefined, (m) => console.warn(m));
 const show = new Show({ db, assetsDir: config.assetsDir }, lowerThirds, undefined, (m) => console.warn(m));
 const tracking = new TrackingEngine({ db, assetsDir: config.assetsDir }, show, { dataDir: config.dataDir });
-const app = await buildApp({ tracking, siteDir: path.join(config.dataDir, 'commentator-site'), db, generator, matchboard, lowerThirds, show, assetsDir: config.assetsDir, sync, workbook, webDist: config.webDist, dbPath: config.dbPath, maxUploadBytes: config.maxUploadBytes, password: config.password });
+// race tracking: trackers send to TRACK_PORT (TCP + UDP, default 5004; 0 = no receiver)
+const trackPort = Number(process.env.TRACK_PORT ?? 5004);
+const racing = new Racing(db, { trackPort: trackPort || null, trackHost: process.env.TRACK_HOST ?? '0.0.0.0', upstream: process.env.TRACK_UPSTREAM || undefined, log: (m) => console.log(m) });
+const app = await buildApp({ racing, tracking, siteDir: path.join(config.dataDir, 'commentator-site'), db, generator, matchboard, lowerThirds, show, assetsDir: config.assetsDir, sync, workbook, webDist: config.webDist, dbPath: config.dbPath, maxUploadBytes: config.maxUploadBytes, password: config.password });
 
 const preset = applyGoldCupOnStart({ db, assetsDir: config.assetsDir });
 if (preset) app.log.info(`SSL Gold Cup data applied: ${JSON.stringify(preset)}`);
@@ -47,6 +51,7 @@ workbook.start();
 generator.start();
 lowerThirds.start();
 show.start();
+racing.start();
 tracking.start(); // polls GeoRacing only once switched on (TRACKING GFX tab)
 // a new Matchboard PNG goes straight into the vMix titles showing it (vMix may be off: nothing then)
 matchboard.onWrite = () => { void show.reloadMatchboard().catch(() => {}); };
@@ -62,6 +67,7 @@ app.log.info(`Dashboard: http://${config.host === '0.0.0.0' ? 'localhost' : conf
 const shutdown = async () => {
   sync.stop();
   tracking.stop();
+  racing.stop();
   stopRanking();
   workbook.stop();
   generator.stop();

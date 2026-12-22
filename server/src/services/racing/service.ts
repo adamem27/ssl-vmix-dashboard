@@ -1,0 +1,77 @@
+// The race tracking service of the dashboard: live races (ranking, analysis, tracks), the tracker receiver (Queclink
+// @Track over TCP/UDP) and the Georacing-compatible API that TRACKING GFX can read as its source ("Own tracking").
+import { nowIso, type DB } from '../../db/db.js';
+import { georacingCompat } from './compat.js';
+import { startIngest } from './ingest.js';
+import { LiveRaces } from './live.js';
+import { ensureTracker, insertFixes } from './manage.js';
+import type { TrackMessage } from './parser.js';
+import { setOwnSource } from '../tracking/source.js';
+
+export interface RacingOptions {
+  /** port the trackers send to (TCP and UDP); null = no receiver */
+  trackPort?: number | null;
+  trackHost?: string;
+  /** host:port of the trackers' previous server: every message is passed on there too ("tee") */
+  upstream?: string;
+  sendSack?: boolean;
+  log?: (m: string) => void;
+}
+
+const KMH_TO_KN = 1 / 1.852;
+const RAW_KEEP = 200_000;
+
+export class Racing {
+  readonly live: LiveRaces;
+  private ingest: ReturnType<typeof startIngest> | null = null;
+  private pruneTimer: NodeJS.Timeout | null = null;
+  /** what the receiver has seen (Trackers page) */
+  stats = { messages: 0, fixes: 0, lastAt: 0, port: null as number | null, error: '' };
+
+  constructor(private db: DB, private opts: RacingOptions = {}) {
+    this.live = new LiveRaces(db);
+    // TRACKING GFX reads our races without HTTP when its base URL is "own"
+    setOwnSource((q) => georacingCompat(db, this.live, q));
+  }
+
+  start() {
+    const port = this.opts.trackPort;
+    if (port) {
+      const up = this.opts.upstream ? /^([^:]+):(\d+)$/.exec(this.opts.upstream) : null;
+      try {
+        this.ingest = startIngest({
+          port, host: this.opts.trackHost, sendSack: this.opts.sendSack ?? true, log: this.opts.log,
+          upstream: up ? { host: up[1], port: Number(up[2]) } : undefined,
+          onMessage: async (msg, raw, transport, remote) => this.store(msg, raw, `${transport} ${remote}`),
+        });
+        this.stats.port = port;
+      } catch (e) { this.stats.error = String((e as Error).message); }
+    }
+    this.pruneTimer = setInterval(() => this.prune(), 3600_000);
+    this.pruneTimer.unref();
+  }
+
+  stop() {
+    this.ingest?.stop();
+    if (this.pruneTimer) clearInterval(this.pruneTimer);
+    this.live.stop();
+  }
+
+  /** One tracker message: kept raw, and its fixes stored under the tracker (created on first contact). */
+  store(msg: TrackMessage | null, raw: string, remote = '') {
+    const t = Date.now();
+    this.db.prepare('INSERT INTO trk_raw (received_at, tracker_key, remote, message) VALUES (?, ?, ?, ?)').run(t, msg?.imei ?? null, remote, raw.slice(0, 2000));
+    this.stats.messages++;
+    this.stats.lastAt = t;
+    if (!msg?.imei) return;
+    const id = ensureTracker(this.db, msg.imei, { label: msg.deviceName || '', kind: 'queclink' });
+    const fixes = msg.fixes.map((f) => ({ t: f.time.getTime(), lat: f.lat, lon: f.lon, sogKn: f.speedKmh == null ? null : f.speedKmh * KMH_TO_KN, cog: f.course, battery: msg.batteryPercent }));
+    if (fixes.length) this.stats.fixes += insertFixes(this.db, id, fixes, t);
+    else if (msg.batteryPercent != null) this.db.prepare('UPDATE trk_trackers SET last_battery = ?, updated_at = ? WHERE id = ?').run(msg.batteryPercent, nowIso(), id);
+  }
+
+  private prune() {
+    const max = (this.db.prepare('SELECT MAX(id) AS m FROM trk_raw').get() as { m: number | null }).m;
+    if (max && max > RAW_KEEP) this.db.prepare('DELETE FROM trk_raw WHERE id <= ?').run(max - RAW_KEEP);
+  }
+}
