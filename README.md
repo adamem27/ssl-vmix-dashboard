@@ -250,6 +250,19 @@ Zakładka **Lower thirds** to te same klawisze co na Stream Decku: kraj wybiera 
 
 Zestaw flot (runda) należy do wydarzenia; drużyna może być w jednym miejscu danego zestawu, a różne zestawy dzielą te same drużyny inaczej. Flota ma cztery uporządkowane miejsca (ograniczenie także w bazie). Niepełna flota jest oznaczona jako niekompletna. Upuszczenie na zajęte miejsce otwiera wybór: jawna zamiana albo wolne miejsce. Alternatywy dla przeciągania: listy wyboru w pustych miejscach, ↑ ↓, przeniesienie do innej floty, ✕. Przeciąganie działa też z klawiatury (Tab do drużyny, spacja, strzałki, spacja).
 
+## Tracking (zakładka Tracking)
+
+Własny system trackingu jest częścią dashboardu: te same eventy, etapy, grupy i drużyny co w vMix graphics.
+
+- **Wyścig = grupa z etapu** (vMix graphics → Groups), łodzie = drużyny tej grupy. „+ race” przy grupie (w menu po lewej, po najechaniu) dodaje kolejny wyścig z drużynami, ich trackerami i kursem z poprzedniego wyścigu; „+ race all” przy etapie robi to dla każdej grupy.
+- **Teams & trackers**: do 3 trackerów na drużynę (główny i zapasowe, automatyczne przełączanie). **Buoys & committee boat**: boje i łódź komisji z trackerem albo stałą pozycją.
+- **Ekran wyścigu**: Control (start za 1/3/5/10 min, start teraz, general recall, koniec, wiatr, komunikaty, ranking na żywo), Boats & trackers, Course (szablony kursów), Results („Send to vMix results” wpisuje punkty do vMix graphics → Results, w kolumnę numeru wyścigu), Analytics (wiatr, start, legi, zwroty). Klawisze: 1–5 zakładki, P player, B/T/M/I strony, / szukaj.
+- **Player 2D**: `/player.html?race=ID` (pełny ekran, replay, do vMix Browser).
+- **TRACKING GFX** czyta te wyścigi: vMix graphics → Tracking GFX → Setup → Data source „This dashboard's tracking”.
+- **Trackery** (Queclink) wysyłają na port TCP/UDP `TRACK_PORT` (domyślnie 5004; `0` wyłącza). Adres serwera w trackerze = adres tego komputera.
+- **Feed 3D (Unreal)**: `ws://<host>/feed/v1?race=ID` – opis w [docs/FEED-3D.md](docs/FEED-3D.md). API w stylu Georacing: `/gr?event=own&data=races`.
+- **Import archiwum Georacing**: Tracking → Import & outputs (przeciągnij zip) albo `npm run import:georacing -w server -- <plik.zip>`. Wyścigi trafiają do istniejących etapów i grup („Race 2 - Group D” → grupa D, wyścig 2), łodzie do drużyn po kodzie kraju. Ponowny import niczego nie dubluje.
+
 ## Architektura
 
 ```

@@ -24,6 +24,9 @@ import { DrawPage } from './pages/Draw';
 import { DrawOutputPage } from './pages/DrawOutput';
 import { TrackingPage } from './pages/Tracking';
 import { TrackingMapPage } from './pages/TrackingMap';
+import { RacingLayout } from './pages/racing/RacingLayout';
+import { ImportOutputsPage, MarksPage, RaceBoardPage, TeamsTrackersPage } from './pages/racing/EventPages';
+import { RacePage } from './pages/racing/RacePage';
 
 export function useMeta() {
   return useQuery({ queryKey: ['meta'], queryFn: () => api.get<Meta>('/api/meta'), staleTime: 60_000 });
@@ -64,6 +67,7 @@ function TopBar() {
         </div>
         <nav className="flex" aria-label="Modules">
           <NavLink to="/vmix" className={tab}>vMix graphics</NavLink>
+          <NavLink to="/racing" className={tab}>Tracking</NavLink>
           <NavLink to="/commentator" className={tab}>Commentator</NavLink>
           <NavLink to="/draw" end className={tab}>DRAW</NavLink>
         </nav>
@@ -205,6 +209,14 @@ function MainApp() {
           <Route path="generator" element={<GeneratorPage />} />
           <Route path="gtzip" element={<GtzipGeneratorPage />} />
           <Route path="editor" element={<GraphicsEditorPage />} />
+        </Route>
+        <Route path="/racing" element={<RacingLayout />}>
+          <Route index element={<RaceBoardPage />} />
+          <Route path="teams" element={<TeamsTrackersPage />} />
+          <Route path="marks" element={<MarksPage />} />
+          <Route path="import" element={<ImportOutputsPage />} />
+          <Route path="race/:raceId" element={<RacePage />} />
+          <Route path="race/:raceId/:tab" element={<RacePage />} />
         </Route>
         <Route path="/commentator" element={<CommentatorPage />} />
         <Route path="/draw" element={<DrawPage />} />

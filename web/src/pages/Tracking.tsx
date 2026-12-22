@@ -857,8 +857,16 @@ function SetupPanel({ v, save, onToken }: { v: TrackingView; save: Save; onToken
   const sendToken = async () => {
     try { await api.put('/api/tracking/token', { token }); setToken(''); toast.ok('Token saved'); onToken(); } catch (e) { toast.error(e); }
   };
+  const own = /^\s*own\s*$/i.test(c.base);
   return (
     <div className="space-y-3">
+      <Field label="Data source" hint={own ? 'Races of the Tracking section (top menu): our own trackers or imported archives.' : 'Live data from GeoRacing (needs the token and the event id).'}>
+        <div className="flex gap-1">
+          <Button size="sm" variant={own ? 'primary' : 'secondary'} onClick={() => !own && save({ base: 'own', event: '', raceId: '' })}>This dashboard's tracking</Button>
+          <Button size="sm" variant={!own ? 'primary' : 'secondary'} onClick={() => own && save({ base: 'https://apiv3.georacing.com/', raceId: '' })}>GeoRacing</Button>
+        </div>
+      </Field>
+      {!own && <>
       <Field label="GeoRacing token" hint={v.hasToken ? 'A token is saved (it is never shown again). Type a new one to replace it.' : 'No token yet: live data needs one.'}>
         <div className="flex gap-2">
           <input type="password" autoComplete="off" className={INPUT} value={token} onChange={(e) => setToken(e.target.value)} placeholder={v.hasToken ? '••••••••' : 'paste the token'} />
@@ -868,6 +876,7 @@ function SetupPanel({ v, save, onToken }: { v: TrackingView; save: Save; onToken
       <Field label="GeoRacing event id">
         <input className={INPUT} value={event} onChange={(e) => setEvent(e.target.value)} onBlur={() => event.trim() !== c.event && save({ event: event.trim() })} />
       </Field>
+      </>}
       <Field label="NO DATA after (s)" hint="A boat without GPS for longer shows NO DATA instead of its distance.">
         <input type="number" min={5} max={600} className={INPUT} defaultValue={c.staleAfterS} key={c.staleAfterS}
           onBlur={(e) => { const n = Number(e.target.value); if (n >= 5 && n <= 600 && n !== c.staleAfterS) save({ staleAfterS: n }); }} />

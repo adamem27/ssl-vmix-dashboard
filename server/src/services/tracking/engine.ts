@@ -15,7 +15,7 @@ import { currentStage } from '../workbookSheets.js';
 import { getResults, pointsOf } from '../results.js';
 import { groupLabel } from '../groups.js';
 import { TrackingFeed, FeedSnapshot } from './feed.js';
-import { liveSource, recordingSource, ReplayClock, simSource, TrackingSource } from './source.js';
+import { isOwnBase, liveSource, ownSource, recordingSource, ReplayClock, simSource, TrackingSource } from './source.js';
 import { syntheticRace, Scenario, SCENARIOS } from './synthetic.js';
 import { trackingMap } from './map.js';
 import { loadArchiveRace, listArchiveRaces } from './archive.js';
@@ -172,6 +172,7 @@ export class TrackingEngine {
 
   private liveSource(): TrackingSource {
     const c = this.config;
+    if (isOwnBase(c.base)) return ownSource(c.event);
     return liveSource({ base: c.base, token: getSetting(this.ctx.db, TOKEN), event: c.event });
   }
 

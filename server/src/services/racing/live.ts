@@ -1,0 +1,414 @@
+// Live race service: loads a race (its course, marks, boats and trackers) and its positions from the database, keeps
+// one RaceEngine per race up to date (incrementally, at most once a second) and serves ranking snapshots, tracks and
+// the whole-race analysis. Boats are the dashboard's teams; a race belongs to a group (fleet) of a stage.
+import type { DB } from '../../db/db.js';
+import { nationColours } from '../nationColours.js';
+import { Failover, STALE_MS } from './failover.js';
+import { SpikeFilter } from './filter.js';
+import { RaceEngine, type Fix, type RaceConfig, type Waypoint } from './engine.js';
+import { project, type LatLon } from './geo.js';
+import { PositionHistory } from './history.js';
+import { analyseRace, type RaceAnalysis } from './analytics/race.js';
+import type { RawPt } from './analytics/kinematics.js';
+
+export interface RaceRow {
+  id: number; event_id: string; fleet_id: string | null; race_no: number; name: string;
+  scheduled_start: number | null; actual_start: number | null; status: string; available_from: number | null; ends_at: number | null;
+  circle_m: number; upwind_angle: number; downwind_angle: number; results_sent_at: string | null; notes: string;
+}
+export interface PointRow {
+  id: number; race_id: number; seq: number; kind: 'start_line' | 'mark' | 'gate' | 'finish_line' | 'extra_mark';
+  mark_a_id: number | null; mark_b_id: number | null; label: string; short_name: string; rounding: 'port' | 'starboard' | null;
+  circle_m: number | null; direction: string | null; show_layline: number; split_visible: number;
+}
+
+interface Actor {
+  id: string; // team id
+  name: string;
+  sail: string; // team code
+  color: string;
+  keys: string[]; // tracker ids as strings, priority order
+  status: string | null;
+  penaltyS: number;
+  penaltyNote: string | null;
+}
+
+interface Loaded {
+  race: RaceRow & { event_name: string; group: string | null; stage: string | null };
+  cfg: RaceConfig;
+  wpRows: PointRow[]; // points that take part in the race (everything except display-only extra marks)
+  extraRows: PointRow[];
+  actors: Actor[];
+  markKeys: Map<number, string[]>; // mark id -> tracker keys
+  fixedMarks: Map<number, LatLon | null>;
+  markNames: Map<number, string>;
+  markPos: (id: number | null) => (t?: number) => LatLon | null;
+  hash: string;
+}
+
+const WINDOW_BEFORE_START_MS = 30 * 60_000;
+const inList = (n: number) => Array(n).fill('?').join(',');
+
+export function raceStartMs(r: Pick<RaceRow, 'actual_start' | 'scheduled_start'>) { return r.actual_start ?? r.scheduled_start ?? null; }
+
+/** The state a viewer sees: upcoming, live, replay (over) or cancelled. */
+export function raceState(r: Pick<RaceRow, 'actual_start' | 'scheduled_start' | 'available_from' | 'ends_at' | 'status'>, now = Date.now()) {
+  const start = raceStartMs(r);
+  const available = r.available_from ?? (start ? start - WINDOW_BEFORE_START_MS : null);
+  const end = r.ends_at ?? (start ? start + 6 * 3600_000 : null);
+  if (r.status === 'abandoned') return 'cancelled';
+  if (available && now < available) return 'upcoming';
+  if (end && now > end) return 'replay';
+  return 'live';
+}
+
+export function teamColour(db: DB, code: string) { return nationColours(db, code)[0] ?? '#8e8e93'; }
+
+function loadRace(db: DB, raceId: number, hist: PositionHistory): Loaded | null {
+  const race = db.prepare(`SELECT r.*, e.name AS event_name, f.name AS "group", s.name AS stage
+    FROM trk_races r JOIN events e ON e.id = r.event_id LEFT JOIN fleets f ON f.id = r.fleet_id LEFT JOIN fleet_sets s ON s.id = f.fleet_set_id
+    WHERE r.id = ?`).get(raceId) as Loaded['race'] | undefined;
+  if (!race) return null;
+  const allRows = db.prepare('SELECT * FROM trk_course_points WHERE race_id = ? ORDER BY seq, id').all(raceId) as PointRow[];
+  const wpRows = allRows.filter((w) => w.kind !== 'extra_mark');
+  const extraRows = allRows.filter((w) => w.kind === 'extra_mark');
+  const markIds = [...new Set(allRows.flatMap((w) => [w.mark_a_id, w.mark_b_id]).filter((x): x is number => x != null))];
+  const marks = markIds.length
+    ? db.prepare(`SELECT id, name, lat, lon, tracker1_id AS k0, tracker2_id AS k1 FROM trk_marks WHERE id IN (${inList(markIds.length)})`).all(...markIds) as { id: number; name: string; lat: number | null; lon: number | null; k0: number | null; k1: number | null }[]
+    : [];
+  const markKeys = new Map<number, string[]>();
+  const fixedMarks = new Map<number, LatLon | null>();
+  const markNames = new Map<number, string>();
+  for (const m of marks) {
+    markKeys.set(m.id, [m.k0, m.k1].filter((x): x is number => x != null).map(String));
+    fixedMarks.set(m.id, m.lat != null && m.lon != null ? { lat: m.lat, lon: m.lon } : null);
+    markNames.set(m.id, m.name);
+  }
+  const parts = db.prepare(`SELECT b.team_id, b.committee_status, b.penalty_s, b.penalty_note, b.tracker1_id, b.tracker2_id, b.tracker3_id, t.name, t.code, t.nickname
+    FROM trk_race_boats b JOIN teams t ON t.id = b.team_id WHERE b.race_id = ? AND b.active = 1 ORDER BY t.code`).all(raceId) as any[];
+  const actors: Actor[] = parts.map((p) => ({
+    id: p.team_id,
+    name: p.name,
+    sail: p.code,
+    color: teamColour(db, p.code),
+    keys: [p.tracker1_id, p.tracker2_id, p.tracker3_id].filter((x) => x != null).map(String),
+    status: p.committee_status ?? null,
+    penaltyS: Number(p.penalty_s ?? 0),
+    penaltyNote: p.penalty_note ?? null,
+  }));
+
+  const pos = (id: number | null) => (t?: number): LatLon | null => {
+    if (id == null) return null;
+    // where the mark was at time t (marks move); first tracker unless stale and a backup is fresher; else the fixed position
+    return hist.pick(markKeys.get(id) ?? [], t, STALE_MS) ?? fixedMarks.get(id) ?? null;
+  };
+  const waypoints: Waypoint[] = wpRows.map((w) => ({
+    seq: w.seq,
+    kind: w.kind as Waypoint['kind'],
+    label: w.label,
+    rounding: w.rounding ?? null,
+    circleM: w.circle_m ?? null,
+    direction: (w.direction as Waypoint['direction']) ?? null,
+    a: pos(w.mark_a_id),
+    b: w.mark_b_id != null ? pos(w.mark_b_id) : undefined,
+  }));
+  const ovRows = db.prepare('SELECT team_id, waypoint_no, at FROM trk_passing_overrides WHERE race_id = ?').all(raceId) as { team_id: string; waypoint_no: number; at: number }[];
+  const overrides = new Map<string, Map<number, number>>();
+  for (const o of ovRows) {
+    if (!overrides.has(o.team_id)) overrides.set(o.team_id, new Map());
+    overrides.get(o.team_id)!.set(o.waypoint_no - 1, o.at);
+  }
+  const cfg: RaceConfig = { startAt: raceStartMs(race), circleM: race.circle_m ?? 45, waypoints, overrides };
+  const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, allRows, [...markKeys], [...fixedMarks], actors.map((a) => [a.id, a.keys, a.status, a.penaltyS, a.penaltyNote]), ovRows]);
+  return { race, cfg, wpRows, extraRows, markPos: pos, actors, markKeys, fixedMarks, markNames, hash };
+}
+
+/** Committee decisions on top of the live ranking: DNS/DNF/DSQ/DNC/RET leave the ranking, penalties are added to finished times. */
+export function applyOfficial(actors: { rank: number | null; status: string; committeeStatus: string | null; penaltyS: number; elapsedS: number | null; finishedAt: string | null; correctedS: number | null }[]) {
+  const out = actors.filter((a) => a.committeeStatus);
+  for (const a of out) a.rank = null;
+  const fin = actors.filter((a) => !a.committeeStatus && a.finishedAt && a.elapsedS != null);
+  for (const a of fin) a.correctedS = a.elapsedS! + a.penaltyS;
+  const racing = actors.filter((a) => !a.committeeStatus && !a.finishedAt && a.rank != null).sort((x, y) => x.rank! - y.rank!);
+  fin.sort((x, y) => x.correctedS! - y.correctedS!);
+  [...fin, ...racing].forEach((a, i) => (a.rank = i + 1));
+}
+
+export class LiveRace {
+  loaded!: Loaded;
+  engine!: RaceEngine;
+  latest = new Map<string, Fix>();
+  markHist = new PositionHistory(); // tracked marks, every fix (the engine asks where a mark was at a time)
+  keyToActor = new Map<string, string>();
+  filters = new Map<string, SpikeFilter>();
+  failover = new Map<string, Failover>();
+  battery = new Map<string, number>();
+  trLabel = new Map<string, string>();
+  full = new Map<string, RawPt[]>(); // actor id -> every accepted fix (analytics)
+  analysis: { at: number; data: RaceAnalysis } | null = null;
+  tracks = new Map<string, number[][]>(); // actor id -> [t, lat, lon, kn, course], at least ~2 s apart (trails, replay)
+  allKeys: string[] = [];
+  markKeySet = new Set<string>();
+  lastReceived = 0;
+  lastUpdate = 0;
+  lastConfig = 0;
+  extras: { at: number; wind: { t: number; dir: number; kn: number | null; gust: number | null; note: string }[]; messages: { id: number; t: number; body: string; level: string; pinned: boolean }[] } = { at: 0, wind: [], messages: [] };
+  lastAccess = Date.now();
+
+  constructor(private db: DB, public raceId: number) {}
+
+  /** Wind direction (from) now: the latest committee report, else the axis of the first leg of the course. */
+  windNow(): number | null {
+    const w = this.extras.wind, now = Date.now();
+    if (w.length) {
+      let cur = w[0];
+      for (const r of w) if (r.t <= now) cur = r; else break;
+      return cur.dir;
+    }
+    const wps = this.loaded?.cfg.waypoints;
+    if (!wps || wps.length < 2) return null;
+    const mid = (wp: Waypoint) => { const a = wp.a(), b = wp.b?.(); return a && b ? { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 } : a; };
+    const a = mid(wps[0]), b = mid(wps[1]);
+    if (!a || !b) return null;
+    const d = project(b, a);
+    return Math.round((((Math.atan2(d.x, d.y) * 180) / Math.PI) + 360) % 360);
+  }
+
+  /** Brings the race up to date; false when the race does not exist. */
+  update(): boolean {
+    this.lastAccess = Date.now();
+    if (this.loaded && Date.now() - this.lastUpdate < 1000) return true;
+    const now = Date.now();
+    let rebuilt = false;
+    if (!this.loaded || now - this.lastConfig > 15_000) {
+      const l = loadRace(this.db, this.raceId, this.markHist);
+      this.lastConfig = now;
+      if (!l) return false;
+      if (!this.loaded || l.hash !== this.loaded.hash) {
+        this.loaded = l;
+        l.cfg.windFrom = () => this.windNow();
+        this.engine = new RaceEngine(l.cfg);
+        this.keyToActor = new Map(l.actors.flatMap((a) => a.keys.map((k) => [k, a.id] as const)));
+        this.allKeys = [...new Set([...this.keyToActor.keys(), ...[...l.markKeys.values()].flat()])];
+        this.failover = new Map(l.actors.map((a) => [a.id, new Failover(a.keys)]));
+        this.filters = new Map(l.actors.map((a) => [a.id, new SpikeFilter()]));
+        this.lastReceived = 0;
+        this.latest = new Map();
+        this.tracks = new Map();
+        this.full = new Map();
+        this.analysis = null;
+        this.markHist.clear();
+        this.markKeySet = new Set([...l.markKeys.values()].flat());
+        rebuilt = true;
+      } else {
+        this.loaded.race = l.race; // status, notes … (no effect on the engine)
+      }
+    }
+    this.loadExtras();
+    if (!this.allKeys.length) { this.lastUpdate = now; return true; }
+    const r = this.loaded.race;
+    const startMs = this.loaded.cfg.startAt;
+    const from = r.available_from ?? (startMs ? startMs - WINDOW_BEFORE_START_MS : now - 3 * 3600_000);
+    const to = r.ends_at ?? (startMs ? startMs + 6 * 3600_000 : now + 3600_000);
+    const ids = this.allKeys.map(Number);
+    const first = rebuilt || this.lastReceived === 0;
+    const t0 = Date.now();
+    const rows = (first
+      ? this.db.prepare(`SELECT tracker_id, t, lat, lon, sog_kn, cog FROM trk_positions WHERE tracker_id IN (${inList(ids.length)}) AND t >= ? AND t <= ? ORDER BY t`).all(...ids, from, to)
+      : this.db.prepare(`SELECT tracker_id, t, lat, lon, sog_kn, cog FROM trk_positions WHERE tracker_id IN (${inList(ids.length)}) AND received_at > ? AND t >= ? AND t <= ? ORDER BY t`).all(...ids, this.lastReceived - 2000, from, to)
+    ) as { tracker_id: number; t: number; lat: number; lon: number; sog_kn: number | null; cog: number | null }[];
+    this.lastReceived = t0;
+    const parsed = rows.map((x) => ({ key: String(x.tracker_id), fix: { t: x.t, lat: x.lat, lon: x.lon, speedKn: x.sog_kn ?? undefined, course: x.cog ?? undefined } as Fix }));
+    // marks first, so tracked marks have a position before boats are evaluated
+    for (const { key, fix } of parsed) {
+      const prev = this.latest.get(key);
+      if (prev && fix.t <= prev.t && !first) continue; // already seen (the received_at window overlaps by 2 s)
+      if (!prev || fix.t > prev.t) this.latest.set(key, fix);
+      if (this.markKeySet.has(key)) this.markHist.add(key, { t: fix.t, lat: fix.lat, lon: fix.lon });
+    }
+    for (const { key, fix } of parsed) {
+      const actor = this.keyToActor.get(key);
+      if (!actor) continue;
+      const fl0 = this.full.get(actor);
+      if (fl0 && fl0.length && fix.t <= fl0[fl0.length - 1].t) continue; // out of order or a repeat
+      if (this.failover.get(actor)?.accept(key, fix.t) === false) continue; // a better tracker of this boat is alive
+      if (this.filters.get(actor)?.accept(fix) === false) continue; // impossible jump or invalid coordinates
+      this.engine.ingest(actor, fix);
+      let fl = this.full.get(actor);
+      if (!fl) this.full.set(actor, (fl = []));
+      fl.push({ t: fix.t, lat: fix.lat, lon: fix.lon });
+      let tr = this.tracks.get(actor);
+      if (!tr) this.tracks.set(actor, (tr = []));
+      if (!tr.length || fix.t - tr[tr.length - 1][0] >= 1900) {
+        tr.push([fix.t, Math.round(fix.lat * 1e6) / 1e6, Math.round(fix.lon * 1e6) / 1e6, Math.round((fix.speedKn ?? 0) * 10) / 10, Math.round(fix.course ?? 0)]);
+      }
+    }
+    this.lastUpdate = Date.now();
+    return true;
+  }
+
+  private loadExtras() {
+    if (Date.now() - this.extras.at < 3000) return;
+    const id = this.raceId;
+    const w = this.db.prepare('SELECT at, direction, speed_kn, gust_kn, note FROM trk_wind WHERE race_id = ? ORDER BY at').all(id) as any[];
+    const m = this.db.prepare('SELECT id, visible_from, body, level, pinned FROM trk_messages WHERE race_id = ? ORDER BY visible_from DESC, id DESC LIMIT 100').all(id) as any[];
+    const ids = this.allKeys.map(Number);
+    const tr = ids.length ? this.db.prepare(`SELECT id, key, label, last_battery FROM trk_trackers WHERE id IN (${inList(ids.length)})`).all(...ids) as any[] : [];
+    this.battery = new Map(tr.filter((r) => r.last_battery != null).map((r) => [String(r.id), Number(r.last_battery)]));
+    this.trLabel = new Map(tr.map((r) => [String(r.id), r.label || r.key]));
+    this.extras = {
+      at: Date.now(),
+      wind: w.map((r) => ({ t: r.at, dir: r.direction, kn: r.speed_kn, gust: r.gust_kn, note: r.note })),
+      messages: m.map((r) => ({ id: r.id, t: r.visible_from, body: r.body, level: r.level, pinned: !!r.pinned })),
+    };
+  }
+
+  tracksSince(since: number) {
+    const out: Record<string, number[][]> = {};
+    let until = since;
+    for (const [id, pts] of this.tracks) {
+      let i = pts.length;
+      while (i > 0 && pts[i - 1][0] > since) i--; // points are in time order
+      if (i < pts.length) out[id] = pts.slice(i);
+      if (pts.length) until = Math.max(until, pts[pts.length - 1][0]);
+    }
+    // tracked marks (5 s apart), so a replay can draw each buoy where it was at that moment
+    const marks: Record<string, number[][]> = {};
+    for (const [id, keys] of this.loaded?.markKeys ?? []) {
+      const key = keys.find((k) => this.markHist.has(k));
+      if (!key) continue;
+      const pts: number[][] = [];
+      for (const p of this.markHist.range(key, since + 1, Infinity)) if (!pts.length || p.t - pts[pts.length - 1][0] >= 5000) pts.push([p.t, +p.lat.toFixed(6), +p.lon.toFixed(6)]);
+      if (pts.length) marks[id] = pts; // the client skips points it already has
+    }
+    return { until, actors: out, marks };
+  }
+
+  /** Whole-race analysis (wind, start, legs, maneuvers, rank time line). Recomputed at most every 10 s. */
+  analyse(): RaceAnalysis {
+    const now = Date.now();
+    if (this.analysis && now - this.analysis.at < 10_000) return this.analysis.data;
+    const l = this.loaded;
+    const rows = new Map(this.engine.ranking(now).map((r) => [r.id, r]));
+    let from = Infinity, to = -Infinity;
+    for (const pts of this.full.values()) if (pts.length) { from = Math.min(from, pts[0].t); to = Math.max(to, pts[pts.length - 1].t); }
+    if (!Number.isFinite(from)) { from = now; to = now; }
+    const data = analyseRace({
+      startAt: l.cfg.startAt, from, to,
+      course: l.cfg.waypoints.map((w) => ({ kind: w.kind, label: w.label, a: w.a, b: w.b })),
+      boats: l.actors.map((a) => ({ id: a.id, name: a.name, track: this.full.get(a.id) ?? [], passings: rows.get(a.id)?.passings ?? [] })),
+      windReports: this.extras.wind.map((w) => ({ t: w.t, dir: w.dir, kn: w.kn })),
+    });
+    this.analysis = { at: now, data };
+    return data;
+  }
+
+  snapshot() {
+    const l = this.loaded;
+    const now = Date.now();
+    const rank = new Map(this.engine.ranking(now).map((r) => [r.id, r]));
+    const start = l.cfg.startAt;
+    const state = raceState(l.race, now);
+    const lastBoat = Math.max(0, ...l.actors.flatMap((a) => a.keys.map((k) => this.latest.get(k)?.t ?? 0)));
+    // once every boat has finished, freeze the marks at the last finish; a race that is over: at the end of the data
+    const fins = [...rank.values()].map((r) => (r.finishedAt != null ? Number(r.finishedAt) : NaN));
+    const allIn = fins.length > 0 && fins.every(Number.isFinite);
+    const tMarks = allIn ? Math.max(...fins) : state === 'replay' && lastBoat > 0 ? lastBoat : undefined;
+    // after the race, draw each mark where it was when the leader rounded it (RIBs move marks later on)
+    const firstPass = new Map<number, number>();
+    if (tMarks !== undefined) for (const r of rank.values()) for (const p of r.passings) if (!(firstPass.get(p.index)! <= p.t)) firstPass.set(p.index, p.t);
+    const course = l.wpRows.map((w, i) => {
+      const wp = l.cfg.waypoints[i];
+      const tWp = firstPass.get(i) ?? tMarks;
+      return { index: i, seq: w.seq, kind: w.kind, label: w.label, shortName: w.short_name || null, rounding: w.rounding ?? null, showLayline: !!w.show_layline, splitVisible: !!w.split_visible, hideOnTimeline: false, a: wp.a(tWp), b: wp.b ? wp.b(tWp) : null, markA: w.mark_a_id != null ? l.markNames.get(w.mark_a_id) ?? null : null, markAId: w.mark_a_id, markBId: w.mark_b_id };
+    });
+    const actors = l.actors.map((a) => {
+      const r = rank.get(a.id);
+      const fo = this.failover.get(a.id);
+      const ai = fo ? fo.active(now) : -1;
+      const lastFix = r?.last ?? a.keys.map((k) => this.latest.get(k)).filter((x): x is Fix => !!x).sort((x, y) => y.t - x.t)[0] ?? null;
+      return {
+        id: a.id,
+        name: a.name,
+        sail: a.sail,
+        color: a.color,
+        committeeStatus: a.status,
+        penaltyS: a.penaltyS,
+        penaltyNote: a.penaltyNote,
+        correctedS: null as number | null,
+        rank: r?.rank ?? null,
+        status: r ? r.status : lastFix ? 'pre_start' : 'no_data',
+        passed: r?.passedCount ?? 0,
+        next: r?.nextLabel ?? null,
+        distToNextM: r?.distToNextM != null ? Math.round(r.distToNextM) : null,
+        gapS: r?.gapS != null ? Math.round(r.gapS * 10) / 10 : null,
+        elapsedS: r?.elapsedS != null ? Math.round(r.elapsedS) : null,
+        finishedAt: r?.finishedAt ? new Date(r.finishedAt).toISOString() : null,
+        passings: (r?.passings ?? []).map((p) => ({ index: p.index, at: new Date(p.t).toISOString() })),
+        twa: r?.twa ?? null,
+        tack: r?.tack ?? null,
+        vmgKn: r?.vmgKn != null ? Math.round(r.vmgKn * 10) / 10 : null,
+        leg: r?.legType ?? null,
+        lat: lastFix?.lat ?? null,
+        lon: lastFix?.lon ?? null,
+        speedKn: lastFix?.speedKn != null ? Math.round(lastFix.speedKn * 10) / 10 : null,
+        course: lastFix?.course ?? null,
+        ageS: lastFix ? Math.round((now - lastFix.t) / 1000) : null,
+        trackers: a.keys.length,
+        tracker: ai >= 0 ? ai + 1 : null, // which of the boat's trackers is in use (1 = primary)
+        onBackup: ai > 0,
+        battery: ai >= 0 ? this.battery.get(a.keys[ai]) ?? null : null,
+        trackerInfo: a.keys.map((k, i) => { const seen = fo?.lastSeen(k) ?? null; return { n: i + 1, id: Number(k), label: this.trLabel.get(k) ?? k, ageS: seen != null ? Math.round((now - seen) / 1000) : null, battery: this.battery.get(k) ?? null, active: i === ai }; }),
+      };
+    });
+    applyOfficial(actors);
+    actors.sort((x, y) => (x.rank ?? 1e9) - (y.rank ?? 1e9));
+    return {
+      wind: this.extras.wind,
+      messages: this.extras.messages,
+      sponsors: [] as { name: string; logo: string | null; link: string | null }[],
+      race: {
+        id: l.race.id, eventId: l.race.event_id, eventName: l.race.event_name, eventLogo: null as string | null,
+        name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, fleetId: l.race.fleet_id, raceNo: l.race.race_no,
+        status: l.race.status, state, startAt: start ? new Date(start).toISOString() : null,
+        upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144,
+      },
+      now: new Date(now).toISOString(),
+      course,
+      extraMarks: l.extraRows.map((w) => ({ label: w.label, markAId: w.mark_a_id, markBId: w.mark_b_id, a: l.markPos(w.mark_a_id)(tMarks), b: l.markPos(w.mark_b_id)(tMarks) })),
+      actors,
+    };
+  }
+}
+
+/** “1/32 Finals · Group A · Race 2”, or the race's own name. */
+export function raceTitle(r: { name: string; group?: string | null; stage?: string | null; race_no: number }) {
+  if (r.name) return r.name;
+  return [r.stage, r.group ? groupName(r.group) : null, `Race ${r.race_no}`].filter(Boolean).join(' · ');
+}
+const groupName = (g: string) => (/^(?:QS|Q|R\d+|EF|QF|SF|GR|G)\s*([A-Z])$/i.exec(g.trim()) ? `Group ${g.trim().slice(-1).toUpperCase()}` : g);
+
+/** One LiveRace per race, kept while it is being looked at. */
+export class LiveRaces {
+  private races = new Map<number, LiveRace>();
+  private timer: NodeJS.Timeout;
+  constructor(private db: DB) {
+    this.timer = setInterval(() => { for (const [id, r] of this.races) if (Date.now() - r.lastAccess > 10 * 60_000) this.races.delete(id); }, 60_000);
+    this.timer.unref();
+  }
+  stop() { clearInterval(this.timer); }
+  /** After an edit: reload configuration and extras on the next request instead of waiting for the caches. */
+  invalidate(raceId?: number) {
+    for (const [id, r] of this.races) if (raceId == null || id === raceId) { r.lastConfig = 0; r.extras.at = 0; r.lastUpdate = 0; }
+  }
+  get(raceId: number): LiveRace | null {
+    let r = this.races.get(raceId);
+    if (!r) this.races.set(raceId, (r = new LiveRace(this.db, raceId)));
+    if (!r.update()) { this.races.delete(raceId); return null; }
+    return r;
+  }
+  snapshot(raceId: number) { return this.get(raceId)?.snapshot() ?? null; }
+  analysis(raceId: number) { return this.get(raceId)?.analyse() ?? null; }
+  tracks(raceId: number, since: number) { return this.get(raceId)?.tracksSince(since) ?? null; }
+}
+export type Snapshot = ReturnType<LiveRace['snapshot']>;

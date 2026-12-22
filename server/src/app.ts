@@ -26,6 +26,9 @@ import { GtzipService } from './services/gtzip/gtzip.js';
 import { registerGtzipRoutes } from './services/gtzip/routes.js';
 import { TrackingEngine } from './services/tracking/engine.js';
 import { registerTrackingRoutes } from './services/tracking/routes.js';
+import { Racing } from './services/racing/service.js';
+import { registerRacingRoutes } from './services/racing/routes.js';
+import { attachFeed } from './services/racing/feed3d.js';
 import { registerBroadcastRoutes } from './services/broadcastRoutes.js';
 import { LowerThirds } from './services/lowerthirds.js';
 import { Show } from './services/show.js';
@@ -48,7 +51,7 @@ import { SiteTarget, StaticSitePublisher } from './services/staticSite.js';
 import { assignDetails, ignoreDetails, importSailorDetails, unmatchedDetails } from './services/sailorDetails.js';
 import { CommentatorSnapshot, INTERNAL_KEY } from './services/commentatorSnapshot.js';
 
-export interface AppDeps { db: DB; assetsDir: string; sync: SyncService; workbook?: WorkbookWriter; webDist?: string; dbPath?: string; maxUploadBytes?: number; password?: string; generator?: pngGen.GeneratorExporter; matchboard?: mb.MatchboardExporter; lowerThirds?: LowerThirds; show?: Show; draw?: Draw; siteDir?: string; siteTarget?: (db: DB, folder: string) => SiteTarget; tracking?: TrackingEngine }
+export interface AppDeps { db: DB; assetsDir: string; sync: SyncService; workbook?: WorkbookWriter; webDist?: string; dbPath?: string; maxUploadBytes?: number; password?: string; generator?: pngGen.GeneratorExporter; matchboard?: mb.MatchboardExporter; lowerThirds?: LowerThirds; show?: Show; draw?: Draw; siteDir?: string; siteTarget?: (db: DB, folder: string) => SiteTarget; tracking?: TrackingEngine; racing?: Racing }
 
 const str = (max = 500) => z.string().max(max);
 const id = z.string().min(1).max(64);
@@ -87,6 +90,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // Unauthenticated requests never get a WWW-Authenticate challenge, so no browser popup and no 401 bursts.
   app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => done(null, Object.fromEntries(new URLSearchParams(body as string))));
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 40 * 1024 * 1024 }, (_req, body, done) => done(null, body));
+  // a Georacing export of a whole event (Tracking → Import) is a few hundred MB
+  app.addContentTypeParser('application/zip', { parseAs: 'buffer', bodyLimit: 600 * 1024 * 1024 }, (_req, body, done) => done(null, body));
   app.addHook('onRequest', async (req, reply) => {
     const [pathname, qs = ''] = req.url.split('?');
     if (pathname === '/api/health' || pathname === '/login') return;
@@ -572,6 +577,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const tracking = deps.tracking ?? new TrackingEngine(ctx, show);
   registerTrackingRoutes(app, ctx, tracking);
   (app as unknown as { tracking: TrackingEngine }).tracking = tracking;
+  // Race tracking (Tracking section): races of the groups, trackers, live ranking, analysis, player, 3D feed, /gr API
+  const racing = deps.racing ?? new Racing(db);
+  registerRacingRoutes(app, db, racing);
+  (app as unknown as { racing: Racing }).racing = racing;
+  attachFeed(app.server, racing.live, (req) => !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password));
   registerDrawRoutes(app, ctx, deps.draw ?? new Draw(ctx), fetch, matchboard);
   registerGtzipRoutes(app, new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts()));
 

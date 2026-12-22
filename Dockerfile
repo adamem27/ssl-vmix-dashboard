@@ -20,5 +20,5 @@ COPY --from=build /app/server/dist ./server/dist
 COPY --from=build /app/server/fixtures ./server/fixtures
 COPY --from=build /app/web/dist ./web/dist
 VOLUME /data
-EXPOSE 4310
+EXPOSE 4310 5004 5004/udp
 CMD ["node", "server/dist/index.js"]

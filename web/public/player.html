@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Race live</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>
+:root{
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --glass:rgba(255,255,255,.74);--glass-strong:rgba(255,255,255,.9);--stroke:rgba(255,255,255,.55);--hair:rgba(60,60,67,.14);
+  --fg:#1c1c1e;--fg2:#6c6c70;--fg3:#a1a1a6;--fill:rgba(120,120,128,.12);--fill2:rgba(120,120,128,.2);
+  --accent:#0a84ff;--green:#28b463;--red:#ff453a;--orange:#ff9f0a;
+  --shadow:0 12px 40px rgba(20,24,40,.18),0 1px 0 rgba(255,255,255,.4) inset;--r:20px;
+}
+:root[data-theme=dark]{
+  --glass:rgba(32,32,36,.68);--glass-strong:rgba(40,40,44,.92);--stroke:rgba(255,255,255,.1);--hair:rgba(255,255,255,.1);
+  --fg:#f5f5f7;--fg2:#a1a1a6;--fg3:#6c6c70;--fill:rgba(255,255,255,.08);--fill2:rgba(255,255,255,.14);
+  --shadow:0 14px 44px rgba(0,0,0,.5),0 1px 0 rgba(255,255,255,.06) inset;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#cfd8e3;color:var(--fg);font:13px/1.35 var(--font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+#map{position:fixed;inset:0}
+.glass{background:var(--glass);backdrop-filter:blur(26px) saturate(180%);-webkit-backdrop-filter:blur(26px) saturate(180%);border:1px solid var(--stroke);box-shadow:var(--shadow);border-radius:var(--r)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
+svg{display:block}
+/* side panel */
+#side{position:fixed;left:14px;top:14px;bottom:14px;width:372px;display:flex;flex-direction:column;overflow:hidden;z-index:5}
+#hd{padding:16px 18px 10px}
+#hd .ev{color:var(--fg2);font-size:12px;font-weight:500;display:flex;gap:6px;align-items:center}
+#hd .logo{display:block;max-height:34px;max-width:160px;object-fit:contain;margin:0 0 8px}
+#hd .ev select{appearance:none;border:0;background:var(--fill);color:var(--fg);border-radius:8px;padding:2px 8px;font:inherit;font-weight:600}
+#hd h1{margin:2px 0 0;font-size:24px;font-weight:700;letter-spacing:-.02em}
+.seg{display:flex;background:var(--fill);border-radius:10px;padding:2px;gap:2px}
+.seg button{flex:1;padding:5px 10px;border-radius:8px;font-weight:600;color:var(--fg2);transition:.15s;white-space:nowrap}
+.seg button.on{background:var(--glass-strong);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.18)}
+#tabs{margin:0 14px 8px}
+#search{margin:0 14px 8px;position:relative}
+#search input{width:100%;border:0;background:var(--fill);border-radius:10px;padding:7px 10px 7px 30px;font:inherit;color:var(--fg);outline:none}
+#search svg{position:absolute;left:9px;top:8px;color:var(--fg3)}
+#body{flex:1;overflow:auto;padding:0 8px 10px;scrollbar-width:thin}
+.row{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;padding:9px 10px;border-radius:14px;cursor:pointer;transition:background .12s}
+.row:hover{background:var(--fill)}.row.sel{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+.rk{text-align:center;font-weight:700;font-size:15px}.rk small{display:block;font-size:10px;font-weight:700;line-height:1}
+.up{color:var(--green)}.dn{color:var(--red)}
+.nm{min-width:0}.nm b{display:flex;gap:7px;align-items:center;font-weight:600;font-size:14px}
+.nm b span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sail{flex:none;min-width:26px;text-align:center;font-size:11px;font-weight:700;color:#fff;border-radius:7px;padding:1px 6px}
+.nm small{display:block;color:var(--fg2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gp{text-align:right}.gp b{font-size:14px;font-weight:700}.gp small{display:block;color:var(--fg2);font-size:12px}
+.chip{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.04em;padding:1px 6px;border-radius:6px;background:var(--fill2);color:var(--fg2)}
+.chip.ocs{background:rgba(255,69,58,.16);color:var(--red)}.chip.fin{background:rgba(40,180,99,.16);color:var(--green)}
+.empty{padding:30px 14px;text-align:center;color:var(--fg2)}
+table.sp{border-collapse:separate;border-spacing:0;width:100%;font-size:12px}
+table.sp th{position:sticky;top:0;background:var(--glass-strong);text-align:right;color:var(--fg2);font-weight:600;padding:6px 8px;white-space:nowrap}
+table.sp td{padding:7px 8px;text-align:right;border-top:1px solid var(--hair);white-space:nowrap}
+table.sp th:first-child,table.sp td:first-child{text-align:left;position:sticky;left:0;background:var(--glass-strong)}
+table.sp td.best{color:var(--green);font-weight:700}
+table.sp td small{display:block;color:var(--fg2)}
+.card{background:var(--fill);border-radius:14px;padding:12px 14px;margin:6px 6px 10px}
+.card h3{margin:0 0 6px;font-size:12px;color:var(--fg2);text-transform:uppercase;letter-spacing:.06em}
+.kv{display:flex;justify-content:space-between;padding:4px 0}.kv span{color:var(--fg2)}
+.btn{background:var(--accent);color:#fff;border-radius:10px;padding:7px 12px;font-weight:600}
+.btn.ghost{background:var(--fill);color:var(--fg)}
+/* header pill */
+#pill{position:fixed;top:14px;left:50%;transform:translateX(-50%);padding:8px 16px;display:flex;gap:10px;align-items:center;z-index:5;border-radius:999px;font-weight:600;white-space:nowrap}
+#pill .dot{width:8px;height:8px;border-radius:50%;background:var(--fg3)}
+#pill.live .dot{background:var(--red);box-shadow:0 0 0 0 rgba(255,69,58,.6);animation:pulse 1.6s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(255,69,58,0)}100%{box-shadow:0 0 0 0 rgba(255,69,58,0)}}
+#pill .clk{font-size:15px}
+/* controls */
+#ctl{position:fixed;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:6}
+.ib{width:40px;height:40px;display:grid;place-items:center;border-radius:14px;color:var(--fg)}
+.ib.on{color:var(--accent)}
+#pop{position:fixed;right:64px;top:14px;width:280px;padding:14px;z-index:7;display:none}
+#pop.open{display:block}
+#pop h4{margin:12px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--fg2)}#pop h4:first-child{margin-top:0}
+/* playback */
+#pb{position:fixed;left:400px;right:14px;bottom:14px;display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 14px;z-index:5;max-width:820px;margin:0 auto}
+#play{width:38px;height:38px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center}
+#scrub{position:relative;height:38px;display:flex;flex-direction:column;justify-content:center}
+#scrub input{width:100%;margin:0;accent-color:var(--accent);height:20px}
+#scrub .t{display:flex;justify-content:space-between;color:var(--fg2);font-size:11px;font-weight:600}
+#live{background:var(--fill);border-radius:999px;padding:6px 12px;font-weight:700;color:var(--fg2)}
+#live.on{background:var(--red);color:#fff}
+#spd{display:flex}
+/* inspector */
+#insp{position:fixed;right:14px;top:70px;width:310px;max-height:calc(100% - 200px);overflow:auto;padding:16px;z-index:5;display:none}
+#insp.open{display:block}
+#insp .top{display:flex;gap:12px;align-items:center}
+#insp .big{font-size:34px;font-weight:800;letter-spacing:-.03em;line-height:1}
+#insp h2{margin:0;font-size:18px;letter-spacing:-.01em}
+#insp .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+#insp .stat{background:var(--fill);border-radius:12px;padding:8px 10px}
+#insp .stat small{display:block;color:var(--fg2);font-size:11px}#insp .stat b{font-size:17px}
+#insp .x{position:absolute;right:10px;top:10px;color:var(--fg2)}
+/* map bits */
+.boat{display:flex;align-items:center;gap:5px;pointer-events:auto;cursor:pointer;transition:opacity .3s}
+.boat .ar{width:22px;height:22px;transition:transform .2s linear;filter:drop-shadow(0 1px 3px rgba(0,0,0,.45))}
+.boat .lb{font:700 11px var(--font);background:var(--glass-strong);color:var(--fg);padding:1px 6px;border-radius:7px;box-shadow:0 1px 4px rgba(0,0,0,.25);white-space:nowrap;display:none}
+body[data-lbl=sail] .boat .lb,body[data-lbl=name] .boat .lb{display:block}
+.boat.sel .lb{display:block;background:var(--accent);color:#fff}
+.mk{display:flex;align-items:center;gap:5px;pointer-events:none}
+.mk i{width:13px;height:13px;border-radius:4px;background:var(--orange);border:2px solid #fff;transform:rotate(45deg);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.mk.ex i{background:var(--fg3);width:10px;height:10px}
+.mk.ex span{font-weight:600;opacity:.75}
+.mk span{font:700 11px var(--font);background:var(--glass-strong);padding:1px 6px;border-radius:7px;color:var(--fg)}
+.maplibregl-ctrl-bottom-right{bottom:78px!important}
+.maplibregl-ctrl-attrib{background:var(--glass)!important;border-radius:8px 0 0 0;color:var(--fg2)}
+#wind{position:fixed;top:64px;left:50%;transform:translateX(-50%);padding:7px 14px 7px 10px;display:none;gap:10px;align-items:center;z-index:4;border-radius:999px;white-space:nowrap}
+#wind.on{display:flex}#wind svg{width:26px;height:26px;transition:transform .6s;color:var(--accent)}#wind b{font-size:15px}#wind small{color:var(--fg2);display:block;font-size:11px;line-height:1.1}
+#banners{position:fixed;top:112px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;z-index:4;align-items:center;width:min(560px,calc(100vw - 32px))}
+.banner{padding:10px 16px;border-radius:16px;font-weight:600;text-align:center;width:100%}
+.banner.danger{background:rgba(255,69,58,.92);color:#fff;border-color:transparent}.banner.warn{background:rgba(255,159,10,.94);color:#1c1c1e;border-color:transparent}.banner.note{color:var(--fg)}
+#toasts{position:fixed;right:14px;bottom:96px;display:flex;flex-direction:column;gap:8px;z-index:8;width:300px;pointer-events:none}
+.toast{padding:12px 14px;border-radius:16px;animation:tin .3s;pointer-events:auto}.toast b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);margin-bottom:2px}.toast.warning b{color:var(--orange)}.toast.important b{color:var(--red)}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}}
+#spons{border-top:1px solid var(--hair);padding:8px 14px 10px;display:none;align-items:center;gap:12px}#spons.on{display:flex}
+#spons small{color:var(--fg3);font-size:10px;text-transform:uppercase;letter-spacing:.08em;flex:none}
+#spons a{flex:1;display:flex;justify-content:center;align-items:center;height:34px;min-width:0}#spons img{max-height:34px;max-width:100%;object-fit:contain;transition:opacity .4s}
+:root[data-theme=dark] #spons img{background:rgba(255,255,255,.9);border-radius:6px;padding:3px 8px}
+.msg{padding:10px 12px;border-radius:14px;margin:4px 4px 8px;background:var(--fill)}.msg small{display:block;color:var(--fg2);margin-bottom:2px}
+.msg.warning{border-left:4px solid var(--orange)}.msg.important{border-left:4px solid var(--red)}
+#tabs button{padding:5px 6px}#tabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-left:4px;vertical-align:middle}
+body.embed #side,body.embed #pill{display:none}body.embed #pb{left:14px}body.embed #spons{position:fixed;left:14px;bottom:84px;border:0;padding:6px 10px;border-radius:14px;background:var(--glass)}
+@media(max-width:860px){
+  #side{left:8px;right:8px;top:auto;bottom:8px;width:auto;height:44%}
+  #pb{left:8px;right:8px;bottom:calc(44% + 16px);padding:8px 10px;gap:8px}
+  #pill{top:8px;padding:6px 12px}#ctl{top:8px;right:8px}#pop{right:56px;top:8px}
+  #insp{left:8px;right:8px;width:auto;top:56px;max-height:34%}
+  #wind{top:52px}#banners{top:100px}#toasts{left:8px;right:8px;width:auto;bottom:auto;top:150px}
+}
+</style></head><body data-lbl="sail">
+<div id="map"></div>
+
+<aside id="side" class="glass">
+  <div id="hd"><img id="evlogo" class="logo" alt="" hidden><div class="ev"><span id="evname">Event</span><select id="raceSel" hidden></select></div><h1 id="title">Loading…</h1></div>
+  <div id="tabs" class="seg"><button data-tab="lb" class="on">Leaderboard</button><button data-tab="sp">Splits</button><button data-tab="msg">Messages<span id="mdot"></span></button><button data-tab="an">Analysis</button><button data-tab="info">Info</button></div>
+  <div id="search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" placeholder="Search boat or number" autocomplete="off"></div>
+  <div id="body"></div>
+  <div id="spons"><small>Partners</small><a id="sponsA" target="_blank" rel="noopener noreferrer"><img id="sponsI" alt=""></a></div>
+</aside>
+<div id="wind" class="glass"></div><div id="banners"></div><div id="toasts"></div>
+
+<div id="pill" class="glass"><span class="dot"></span><span id="pstate">LIVE</span><span class="clk" id="clk">–</span></div>
+
+<div id="ctl">
+  <button class="ib glass" id="bset" title="Settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+  <button class="ib glass" id="bfit" title="Fit all"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="ib glass" id="bfull" title="Full screen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
+</div>
+<div id="pop" class="glass">
+  <h4>Map</h4><div class="seg" id="sMap"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button><button data-v="sat">Satellite</button></div>
+  <h4>Trails</h4><div class="seg" id="sTrail"><button data-v="0">Off</button><button data-v="2">2m</button><button data-v="5">5m</button><button data-v="15">15m</button><button data-v="all">All</button></div>
+  <h4>Boat labels</h4><div class="seg" id="sLbl"><button data-v="off">Off</button><button data-v="sail">Number</button><button data-v="name">Name</button></div>
+  <h4>Laylines</h4><div class="seg" id="sLay"><button data-v="on">On</button><button data-v="off">Off</button></div>
+  <h4>Speed unit</h4><div class="seg" id="sUnit"><button data-v="kn">kn</button><button data-v="kmh">km/h</button><button data-v="ms">m/s</button></div>
+  <h4>Appearance</h4><div class="seg" id="sTheme"><button data-v="auto">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div>
+</div>
+
+<div id="insp" class="glass"></div>
+
+<div id="pb" class="glass">
+  <button id="play" title="Play / pause (space)"></button>
+  <div id="scrub"><input id="rng" type="range" min="0" max="1000" value="1000"><div class="t"><span id="t0"></span><span id="t1"></span></div></div>
+  <div style="display:flex;gap:8px;align-items:center"><div class="seg" id="sSpd"><button data-v="1">1×</button><button data-v="4">4×</button><button data-v="16">16×</button><button data-v="64">64×</button></div><button id="live" class="on">LIVE</button></div>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const raceId = new URLSearchParams(location.search).get('race') || (location.pathname.match(/race\/(\d+)/) || [])[1];
+const qs = new URLSearchParams(location.search);
+if (qs.get('embed') === '1') document.body.classList.add('embed');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const store = { get: (k, d) => { try { return localStorage.getItem('rv.' + k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('rv.' + k, v); } catch {} } };
+
+// ---------- state ----------
+const S = {
+  snap: null, offset: 0, tracks: {}, tracksUntil: 0, markTracks: {}, an: null,
+  mode: 'live', playT: 0, playing: false, speed: 4,
+  selected: qs.get('boat') || null, follow: false,
+  tab: 'lb', query: '', rows: [], rankHist: [],
+  map: store.get('map', 'auto'), trail: store.get('trail', '5'), lbl: store.get('lbl', 'sail'), unit: store.get('unit', 'kn'), lay: store.get('lay', 'on'), seenMsgs: null, unread: 0, theme: store.get('theme', 'auto'),
+};
+const PALETTE = ['#ff453a', '#30d158', '#0a84ff', '#ff9f0a', '#bf5af2', '#64d2ff', '#ffd60a', '#ff375f', '#5e5ce6', '#32ade6', '#a2845e', '#8e8e93'];
+const colorOf = (a, i) => a.color || PALETTE[i % PALETTE.length];
+const nowT = () => Date.now() + S.offset;
+const curT = () => (S.mode === 'live' ? nowT() : S.playT);
+
+// ---------- formatting ----------
+const UNITS = { kn: [1, 'kn'], kmh: [1.852, 'km/h'], ms: [0.514444, 'm/s'] };
+const fmtSpeed = (kn) => (kn == null ? '–' : (kn * UNITS[S.unit][0]).toFixed(1)) + (kn == null ? '' : ' ' + UNITS[S.unit][1]);
+const pad = (n) => String(n).padStart(2, '0');
+function fmtDur(sec, sign) {
+  const neg = sec < 0, a = Math.abs(Math.round(sec)), h = Math.floor(a / 3600), m = Math.floor((a % 3600) / 60), s = a % 60;
+  return (neg ? '−' : sign ? '+' : '') + (h ? h + ':' + pad(m) : m) + ':' + pad(s);
+}
+const fmtGap = (s) => (s == null ? '' : s === 0 ? 'Leader' : '+' + (s >= 60 ? fmtDur(s) : Math.round(s) + 's'));
+const fmtDist = (m) => (m == null ? '' : m >= 1000 ? (m / 1000).toFixed(2) + ' km' : Math.round(m) + ' m');
+const fmtClock = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const hav = (a, b) => { const R = 6371008.8, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lon - a.lon) * r, x = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+
+// ---------- theme ----------
+const mq = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => (S.theme === 'auto' ? mq.matches : S.theme === 'dark');
+function applyTheme() { document.documentElement.dataset.theme = isDark() ? 'dark' : 'light'; applyBasemap(); }
+mq.addEventListener?.('change', applyTheme);
+
+// ---------- map ----------
+const BASE = {
+  light: ['/tiles/voyager/{z}/{x}/{y}.png', '© OpenStreetMap © CARTO'],
+  dark: ['/tiles/dark_all/{z}/{x}/{y}.png', '© OpenStreetMap © CARTO'],
+  sat: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'Imagery © Esri'],
+};
+const style = { version: 8, sources: {}, layers: [] };
+for (const [k, [url, attr]] of Object.entries(BASE)) { style.sources[k] = { type: 'raster', tiles: [url], tileSize: 256, attribution: attr, maxzoom: 19 }; style.layers.push({ id: 'b-' + k, type: 'raster', source: k, layout: { visibility: 'none' } }); }
+const map = new maplibregl.Map({ container: 'map', style, center: [0, 20], zoom: 2, attributionControl: { compact: true }, dragRotate: false, pitchWithRotate: false });
+map.touchZoomRotate.disableRotation();
+let mapReady = false;
+function applyBasemap() {
+  if (!mapReady) return;
+  const want = S.map === 'auto' ? (isDark() ? 'dark' : 'light') : S.map;
+  for (const k of Object.keys(BASE)) map.setLayoutProperty('b-' + k, 'visibility', k === want ? 'visible' : 'none');
+  document.body.dataset.sat = want === 'sat' ? '1' : '';
+}
+map.on('load', () => {
+  mapReady = true;
+  map.addSource('trails', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addSource('course', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addSource('lay', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'lay', type: 'line', source: 'lay', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['match', ['get', 'k'], 0, '#30d158', '#ff453a'], 'line-width': 1.8, 'line-opacity': 0.85, 'line-dasharray': [4, 3] } });
+  map.addLayer({ id: 'course-path', type: 'line', source: 'course', filter: ['==', ['get', 'k'], 'path'], paint: { 'line-color': '#ff9f0a', 'line-width': 1.5, 'line-opacity': 0.7, 'line-dasharray': [3, 3] } });
+  map.addLayer({ id: 'course-line', type: 'line', source: 'course', filter: ['==', ['get', 'k'], 'line'], layout: { 'line-cap': 'round' }, paint: { 'line-color': '#ff9f0a', 'line-width': 3.5 } });
+  map.addSource('mnv', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'trails', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['case', ['get', 's'], 4, 2.2], 'line-opacity': ['case', ['get', 's'], 0.95, 0.65] } });
+  map.addLayer({ id: 'mnv', type: 'circle', source: 'mnv', paint: { 'circle-radius': 5, 'circle-color': ['match', ['get', 'k'], 'tack', '#0a84ff', 'gybe', '#ff9f0a', 'penalty', '#ff453a', '#8e8e93'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+  applyBasemap(); drawCourse(); render(true);
+});
+map.on('dragstart', (e) => { if (e.originalEvent && S.follow) setFollow(false); });
+
+let courseMarkers = [], courseKey = '';
+function targetOf(w) { return w.a && w.b ? { lat: (w.a.lat + w.b.lat) / 2, lon: (w.a.lon + w.b.lon) / 2 } : w.a; }
+// tracked buoys move (laid, shifted for a course change, towed home): in a replay draw them where they were at that moment
+function markAt(id, t) {
+  const a = S.markTracks[id]; if (!a || !a.length || id == null) return null;
+  let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m][0] <= t) lo = m + 1; else hi = m; }
+  if (lo === 0) return { lat: a[0][1], lon: a[0][2] };
+  const p = a[lo - 1], n = a[lo];
+  if (n && n[0] - p[0] < 30000) { const f = (t - p[0]) / (n[0] - p[0]); return { lat: p[1] + (n[1] - p[1]) * f, lon: p[2] + (n[2] - p[2]) * f }; }
+  return { lat: p[1], lon: p[2] };
+}
+let cAtT = null, cAt = null;
+function courseAt(t) {
+  if (!S.snap) return [];
+  if (S.mode === 'live') return S.snap.course;
+  const k = Math.round(t / 1000);
+  if (cAt && cAtT === k && cAt.src === S.snap.course) return cAt.c;
+  const c = S.snap.course.map((w) => ({ ...w, a: markAt(w.markAId, t) ?? w.a, b: w.b ? markAt(w.markBId, t) ?? w.b : null }));
+  cAtT = k; cAt = { src: S.snap.course, c };
+  return c;
+}
+function extrasAt(t) { return (S.snap.extraMarks || []).map((x) => (S.mode === 'live' ? x : { ...x, a: markAt(x.markAId, t) ?? x.a, b: markAt(x.markBId, t) ?? x.b })); }
+let courseStruct = '', courseById = new Map();
+function drawCourse() {
+  if (!mapReady || !S.snap) return;
+  const t = curT(), course = courseAt(t), extras = extrasAt(t);
+  const key = JSON.stringify([course.map((w) => [w.a && [+w.a.lat.toFixed(5), +w.a.lon.toFixed(5)], w.b && [+w.b.lat.toFixed(5), +w.b.lon.toFixed(5)]]), extras.map((x) => [x.a && [+x.a.lat.toFixed(5), +x.a.lon.toFixed(5)], x.b && [+x.b.lat.toFixed(5), +x.b.lon.toFixed(5)]])]);
+  if (key === courseKey) return;
+  courseKey = key;
+  // one marker per buoy (start and finish share the pin and the committee boat); rebuilt only when the course changes
+  const items = [], seen = new Set();
+  const add = (p, id, label, cls) => { if (!p) return; const k = id != null ? 'm' + id : p.lat.toFixed(5) + p.lon.toFixed(5); if (seen.has(k)) return; seen.add(k); items.push({ k, p, label, cls }); };
+  for (const w of course) { add(w.a, w.markAId, w.label || w.markA, 'mk'); add(w.b, w.markBId, null, 'mk'); }
+  for (const x of extras) { add(x.a, x.markAId, x.label, 'mk ex'); add(x.b, x.markBId, null, 'mk ex'); }
+  const struct = JSON.stringify(items.map((x) => [x.k, x.label, x.cls]));
+  if (struct !== courseStruct) {
+    courseStruct = struct;
+    courseMarkers.forEach((m) => m.remove()); courseMarkers = []; courseById = new Map();
+    for (const x of items) {
+      const el = document.createElement('div'); el.className = x.cls; el.innerHTML = `<i></i>${x.label ? `<span>${esc(x.label)}</span>` : ''}`;
+      const m = new maplibregl.Marker({ element: el }).setLngLat([x.p.lon, x.p.lat]).addTo(map);
+      courseMarkers.push(m); courseById.set(x.k, m);
+    }
+  } else for (const x of items) courseById.get(x.k)?.setLngLat([x.p.lon, x.p.lat]);
+  const feats = [], path = [];
+  for (const w of course) {
+    if (w.a && w.b) feats.push({ type: 'Feature', properties: { k: 'line' }, geometry: { type: 'LineString', coordinates: [[w.a.lon, w.a.lat], [w.b.lon, w.b.lat]] } });
+    const tg = targetOf(w); if (tg) path.push([tg.lon, tg.lat]);
+  }
+  if (path.length > 1) feats.push({ type: 'Feature', properties: { k: 'path' }, geometry: { type: 'LineString', coordinates: path } });
+  map.getSource('course').setData({ type: 'FeatureCollection', features: feats });
+}
+
+// boats
+const boatEls = new Map(); // id -> {marker, el, from, to, t0}
+const ARROW = (c) => `<svg class="ar" viewBox="0 0 24 24"><path d="M12 2 20 21 12 17 4 21Z" fill="${c}" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+function ensureBoat(r) {
+  let b = boatEls.get(r.id);
+  if (!b) {
+    const el = document.createElement('div'); el.className = 'boat'; el.innerHTML = ARROW(r.color) + '<span class="lb"></span>';
+    el.onclick = (e) => { e.stopPropagation(); select(r.id); };
+    const marker = new maplibregl.Marker({ element: el, anchor: 'left', offset: [-11, 0] }).setLngLat([r.lon, r.lat]).addTo(map);
+    b = { marker, el, ar: el.querySelector('.ar'), lb: el.querySelector('.lb'), cur: [r.lon, r.lat], from: [r.lon, r.lat], to: [r.lon, r.lat], t0: performance.now() };
+    boatEls.set(r.id, b);
+  }
+  return b;
+}
+map.on('click', () => select(null));
+function animate(ts) {
+  for (const b of boatEls.values()) {
+    const k = Math.min(1, (ts - b.t0) / 1000);
+    b.cur = [b.from[0] + (b.to[0] - b.from[0]) * k, b.from[1] + (b.to[1] - b.from[1]) * k];
+    b.marker.setLngLat(b.cur);
+  }
+  if (S.follow && S.selected != null) { const b = boatEls.get(S.selected); if (b) map.jumpTo({ center: b.cur }); }
+  requestAnimationFrame(animate);
+}
+requestAnimationFrame(animate);
+
+// ---------- data ----------
+async function loadSnap() {
+  try {
+    const res = await fetch(`/api/racing/races/${raceId}/live`);
+    if (!res.ok) { $('title').textContent = 'Race not found'; return; }
+    const snap = await res.json();
+    S.offset = Date.parse(snap.now) - Date.now();
+    const first = !S.snap;
+    S.snap = snap;
+    if (first) init();
+    drawCourse(); render(false);
+  } catch (e) { console.error(e); }
+}
+let tracksBusy = false;
+async function loadTracks() {
+  if (tracksBusy) return; tracksBusy = true;
+  try {
+    const res = await fetch(`/api/racing/races/${raceId}/tracks?since=${S.tracksUntil}`);
+    if (!res.ok) return;
+    const d = await res.json();
+    for (const [id, pts] of Object.entries(d.actors)) (S.tracks[id] ??= []).push(...pts);
+    for (const [id, pts] of Object.entries(d.marks || {})) { const a = (S.markTracks[id] ??= []); const last = a.length ? a[a.length - 1][0] : -Infinity; for (const p of pts) if (p[0] > last) a.push(p); }
+    S.tracksUntil = d.until;
+    // a finished race opens at its start, ready to play (not at "now", days after it)
+    if (!S.replayInit && S.snap && S.snap.race.state !== 'live' && S.snap.race.state !== 'upcoming' && Object.keys(S.tracks).length) { S.replayInit = true; const r = range(); S.mode = 'replay'; S.playT = r.st ?? r.min; S.playing = false; render(true); }
+  } finally { tracksBusy = false; }
+}
+function init() {
+  const r = S.snap.race;
+  document.title = `${r.name} · ${r.eventName || 'Live'}`;
+  $('evname').textContent = r.eventName || 'Event';
+  { const lg = $('evlogo'), u = r.eventLogo; if (u && /^(\/media\/\d+|https:\/\/)/.test(u)) { if (lg.getAttribute('src') !== u) lg.src = u; lg.alt = r.eventName || ''; lg.hidden = false; } else lg.hidden = true; } $('title').textContent = r.name;
+  fetch(`/api/racing/races`).then((x) => x.json()).then((list) => {
+    if (list.length < 2) return;
+    const sel = $('raceSel'); sel.hidden = false;
+    sel.innerHTML = list.map((x) => `<option value="${x.id}" ${String(x.id) === String(r.id) ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    sel.onchange = () => { const u = new URLSearchParams(location.search); u.set('race', sel.value); u.delete('boat'); location.href = location.pathname + '?' + u; };
+  }).catch(() => {});
+}
+
+// ---------- view model ----------
+function trackAt(id, t) {
+  const pts = S.tracks[id]; if (!pts || !pts.length || t < pts[0][0]) return null;
+  let lo = 0, hi = pts.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pts[m][0] <= t) lo = m; else hi = m - 1; }
+  const a = pts[lo], b = pts[lo + 1];
+  if (b && b[0] - a[0] < 15000) { const f = (t - a[0]) / (b[0] - a[0]); return { t: a[0], lat: a[1] + (b[1] - a[1]) * f, lon: a[2] + (b[2] - a[2]) * f, kn: a[3] + (b[3] - a[3]) * f, course: a[4] }; }
+  return { t: a[0], lat: a[1], lon: a[2], kn: a[3], course: a[4] };
+}
+function liveRows() {
+  return S.snap.actors.map((a, i) => ({
+    id: a.id, name: a.name, sail: a.sail, color: colorOf(a, i), rank: a.rank, status: a.status, passed: a.passed, next: a.next,
+    distToNextM: a.distToNextM, leg: a.leg, twa: a.twa, tack: a.tack, vmg: a.vmgKn, gapS: a.gapS, elapsedS: a.elapsedS, cstatus: a.committeeStatus, penaltyS: a.penaltyS, penaltyNote: a.penaltyNote, correctedS: a.correctedS, lat: a.lat, lon: a.lon, kn: a.speedKn, course: a.course ?? 0, stale: a.ageS != null && a.ageS > 30,
+    passings: a.passings.map((p) => Date.parse(p.at)),
+  }));
+}
+function windRel(pos, tg, prevTg, course, kn, wind) {
+  const out = { dtg: pos && tg ? hav(pos, tg) : null, leg: null, twa: null, tack: null, vmg: null };
+  if (!pos || !tg || wind == null) return out;
+  const R = 6371008.8, xy = (p) => ({ x: (p.lon - pos.lon) * RAD * Math.cos(pos.lat * RAD) * R, y: (p.lat - pos.lat) * RAD * R });
+  const t = xy(tg), f = prevTg ? xy(prevTg) : { x: 0, y: 0 };
+  const brg = ((Math.atan2(t.x - f.x, t.y - f.y) / RAD) + 360) % 360;
+  const dd = Math.abs(((brg - wind + 540) % 360) - 180);
+  out.leg = dd <= 60 ? 'upwind' : dd >= 120 ? 'downwind' : 'reach';
+  const along = t.x * Math.sin(wind * RAD) + t.y * Math.cos(wind * RAD);
+  if (out.leg === 'upwind') out.dtg = Math.max(0, along); else if (out.leg === 'downwind') out.dtg = Math.max(0, -along);
+  if (course != null) {
+    const rel = ((wind - course + 540) % 360) - 180;
+    out.twa = Math.round(Math.abs(rel)); out.tack = rel > 0 ? 'starboard' : 'port';
+    if (kn != null) out.vmg = out.leg === 'upwind' ? kn * Math.cos(rel * RAD) : out.leg === 'downwind' ? -kn * Math.cos(rel * RAD) : null;
+  }
+  return out;
+}
+function replayRows(t) {
+  const course = courseAt(t), n = course.length, wind = windAt(t)?.dir ?? null;
+  const rows = S.snap.actors.map((a, i) => {
+    const ps = a.passings.map((p) => Date.parse(p.at)), passed = ps.filter((x) => x <= t).length, pos = trackAt(a.id, t);
+    const tg = passed < n ? targetOf(course[passed]) : null;
+    const wr = windRel(pos, tg, passed > 0 && passed < n ? targetOf(course[passed - 1]) : null, pos?.course, pos?.kn, wind);
+    return {
+      id: a.id, name: a.name, sail: a.sail, color: colorOf(a, i), rank: null, passed, passings: ps,
+      status: !pos ? 'no_data' : passed === n && n > 0 ? 'finished' : passed > 0 ? 'racing' : 'pre_start',
+      next: passed < n ? course[passed].label || course[passed].kind : null,
+      distToNextM: pos && tg ? hav(pos, tg) : null, dtg: wr.dtg, leg: wr.leg, twa: wr.twa, tack: wr.tack, vmg: wr.vmg, gapS: null, elapsedS: passed > 0 ? ((passed === n ? ps[n - 1] : t) - ps[0]) / 1000 : null, cstatus: a.committeeStatus, penaltyS: a.penaltyS, penaltyNote: a.penaltyNote, correctedS: a.correctedS,
+      lat: pos?.lat ?? null, lon: pos?.lon ?? null, kn: pos?.kn ?? null, course: pos?.course ?? 0, stale: pos ? t - pos.t > 30000 : false,
+    };
+  });
+  const started = rows.filter((r) => r.passed > 0).sort((x, y) => {
+    const fx = x.status === 'finished', fy = y.status === 'finished';
+    if (fx || fy) return fx && fy ? x.passings[n - 1] - y.passings[n - 1] : fx ? -1 : 1;
+    return x.passed !== y.passed ? y.passed - x.passed : (x.dtg ?? x.distToNextM ?? 1e12) - (y.dtg ?? y.distToNextM ?? 1e12);
+  });
+  let rk = 0; started.forEach((r) => (r.rank = r.cstatus ? null : ++rk));
+  const lead = started.find((r) => !r.cstatus);
+  if (lead) for (const r of started) { const c = Math.min(r.passed, lead.passed) - 1; if (c >= 0) r.gapS = Math.max(0, (r.passings[c] - lead.passings[c]) / 1000); }
+  return [...started, ...rows.filter((r) => r.passed === 0)];
+}
+function currentRows() { return S.snap ? (S.mode === 'live' ? liveRows() : replayRows(S.playT)) : []; }
+
+// ---------- wind, laylines ----------
+const RAD = Math.PI / 180;
+function bearing(a, b) { const y = Math.sin((b.lon - a.lon) * RAD) * Math.cos(b.lat * RAD), x = Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos((b.lon - a.lon) * RAD); return (Math.atan2(y, x) / RAD + 360) % 360; }
+function bearingPt(p, brg, d) { const R = 6371008.8, la = p.lat * RAD, lo = p.lon * RAD, b = brg * RAD, dd = d / R, la2 = Math.asin(Math.sin(la) * Math.cos(dd) + Math.cos(la) * Math.sin(dd) * Math.cos(b)), lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(dd) * Math.cos(la), Math.cos(dd) - Math.sin(la) * Math.sin(la2)); return { lat: la2 / RAD, lon: lo2 / RAD }; }
+function windAt(t) {
+  const w = S.snap.wind || [];
+  if (w.length) { let cur = w[0]; for (const r of w) if (r.t <= t) cur = r; else break; return { dir: cur.dir, kn: cur.kn, gust: cur.gust, t: cur.t, est: false }; }
+  const es = S.an?.wind && !S.an.wind.reported ? S.an.wind.series : null;
+  if (es?.length) { let cur = es[0]; for (const r of es) if (r.t <= t) cur = r; else break; return { dir: Math.round(cur.twd), kn: null, gust: null, t: cur.t, est: 'boats' }; }
+  const c = S.snap.course, a = c[0] && targetOf(c[0]), b = c[1] && targetOf(c[1]);
+  return a && b ? { dir: Math.round(bearing(a, b)), kn: null, gust: null, t: null, est: 'axis' } : null;
+}
+let layKey = '';
+function updateLaylines(wind) {
+  if (!mapReady) return;
+  const key = S.lay + '|' + (wind ? Math.round(wind.dir) : '') + '|' + courseKey + '|' + S.snap.race.upwindAngle + S.snap.race.downwindAngle;
+  if (key === layKey) return; layKey = key;
+  const feats = [];
+  if (S.lay === 'on' && wind) {
+    const c = courseAt(curT()), up = S.snap.race.upwindAngle, dn = S.snap.race.downwindAngle, twd = wind.dir, seen = new Set();
+    for (let i = 1; i < c.length; i++) {
+      const w = c[i]; if (w.kind === 'start_line' || w.kind === 'finish_line' || w.showLayline === false) continue;
+      const prev = targetOf(c[i - 1]), tg = targetOf(w); if (!prev || !tg) continue;
+      const cs = Math.cos((bearing(prev, tg) - twd) * RAD); if (Math.abs(cs) < 0.3) continue;
+      const len = Math.min(1500, Math.max(300, hav(prev, tg) * 1.2));
+      const dirs = cs > 0 ? [twd + 180 - up, twd + 180 + up] : [twd + (180 - dn), twd - (180 - dn)]; // first = starboard approach (green), second = port (red)
+      for (const m of w.a && w.b ? [w.a, w.b] : [w.a]) {
+        if (!m) continue;
+        dirs.forEach((brg, k) => { const id = m.lat.toFixed(5) + m.lon.toFixed(5) + k + (cs > 0); if (seen.has(id)) return; seen.add(id); const e = bearingPt(m, brg, len); feats.push({ type: 'Feature', properties: { k }, geometry: { type: 'LineString', coordinates: [[m.lon, m.lat], [e.lon, e.lat]] } }); });
+      }
+    }
+  }
+  map.getSource('lay').setData({ type: 'FeatureCollection', features: feats });
+}
+function renderWind(t) {
+  const w = windAt(t), el = $('wind');
+  el.classList.toggle('on', !!w);
+  updateLaylines(w);
+  if (!w) return;
+  const sp = w.kn != null ? `${(w.kn * UNITS[S.unit][0]).toFixed(0)} ${UNITS[S.unit][1]}${w.gust ? ' · G ' + (w.gust * UNITS[S.unit][0]).toFixed(0) : ''}` : '';
+  const html = `<svg viewBox="0 0 24 24" style="transform:rotate(${w.dir}deg)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 15l6 6 6-6"/></svg><div><b>${Math.round(w.dir)}° ${sp}</b><small>${w.est === 'boats' ? 'Estimated from boat headings' : w.est ? 'Estimated from course axis' : 'Wind from · updated ' + fmtClock(w.t)}</small></div>`;
+  if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
+}
+
+// ---------- messages, banners, sponsors ----------
+const msgsAt = (t) => (S.snap.messages || []).filter((m) => m.t <= t);
+function renderBanners(t) {
+  const out = [], st = S.snap.race.status;
+  const label = { postponed: 'Race postponed', general_recall: 'General recall', abandoned: 'Race abandoned' }[st];
+  if (label) out.push(`<div class="banner glass ${st === 'postponed' ? 'warn' : 'danger'}">${label}</div>`);
+  for (const m of msgsAt(t).filter((x) => x.pinned).slice(0, 2)) out.push(`<div class="banner glass ${m.level === 'important' ? 'danger' : m.level === 'warning' ? 'warn' : 'note'}">${esc(m.body)}</div>`);
+  const h = out.join(''); if ($('banners').dataset.h !== h) { $('banners').dataset.h = h; $('banners').innerHTML = h; }
+}
+function toast(m) {
+  const el = document.createElement('div'); el.className = 'toast glass ' + m.level;
+  el.innerHTML = `<b>${m.level === 'info' ? 'Committee' : m.level}</b>${esc(m.body)}`;
+  $('toasts').appendChild(el); setTimeout(() => el.remove(), 9000);
+}
+function checkMessages() {
+  const all = S.snap.messages || [];
+  if (S.seenMsgs === null) { S.seenMsgs = new Set(all.map((m) => m.id)); return; }
+  for (const m of all) if (!S.seenMsgs.has(m.id) && m.t <= nowT()) { S.seenMsgs.add(m.id); if (S.mode === 'live') { toast(m); if (S.tab !== 'msg') S.unread++; } }
+  $('mdot').innerHTML = S.unread ? '<i class="dot"></i>' : '';
+}
+function messagesHtml(t) {
+  const st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : null;
+  const list = msgsAt(t);
+  return list.length ? list.map((m) => `<div class="msg ${m.level}"><small>${st ? fmtDur((m.t - st) / 1000) + ' race time · ' : ''}${fmtClock(m.t)}</small>${esc(m.body)}</div>`).join('') : '<div class="empty">No messages from the committee</div>';
+}
+let sponsIdx = 0, sponsKey = '';
+const safeUrl = (u, rel) => (typeof u === 'string' && (/^https?:\/\//.test(u) || (rel && /^\/media\/\d+$/.test(u))) ? u : null);
+function renderSponsors() {
+  const list = (S.snap.sponsors || []).filter((x) => safeUrl(x.logo, true));
+  const key = JSON.stringify(list); $('spons').classList.toggle('on', list.length > 0);
+  if (key !== sponsKey) { sponsKey = key; sponsIdx = 0; }
+  if (list.length) { const s = list[sponsIdx % list.length], link = safeUrl(s.link, false); $('sponsI').src = safeUrl(s.logo, true); $('sponsI').alt = s.name; if (link) $('sponsA').href = link; else $('sponsA').removeAttribute('href'); }
+}
+setInterval(() => { sponsIdx++; renderSponsors(); }, 6000);
+
+// ---------- rendering ----------
+let lastBodyHtml = '', lastRender = 0;
+function render(force) {
+  if (!S.snap) return;
+  const now = performance.now();
+  if (!force && S.mode === 'replay' && now - lastRender < 120) return;
+  lastRender = now;
+  const t = curT();
+  const rows = currentRows();
+  // rank movement vs ~20 s ago (live only)
+  if (S.mode === 'live') {
+    S.rankHist.push({ t: Date.now(), m: new Map(rows.filter((r) => r.rank).map((r) => [r.id, r.rank])) });
+    while (S.rankHist.length > 1 && Date.now() - S.rankHist[1].t > 20000) S.rankHist.shift();
+    const old = S.rankHist[0]?.m;
+    for (const r of rows) r.delta = old && r.rank && old.get(r.id) ? old.get(r.id) - r.rank : 0;
+  }
+  S.rows = rows;
+  if (S.mode !== 'live') drawCourse();
+  renderManeuvers(t);
+  renderPill(t); renderBody(rows, t); renderBoats(rows, t); renderInspector(rows, t); renderTimeline(t); renderWind(t); renderBanners(t); checkMessages(); renderSponsors();
+}
+function renderPill(t) {
+  const st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : null;
+  const pill = $('pill'); pill.classList.toggle('live', S.mode === 'live' && S.snap.race.state === 'live');
+  $('pstate').textContent = S.mode === 'replay' ? 'REPLAY' : S.snap.race.state.toUpperCase();
+  $('clk').textContent = st ? (t < st ? 'Start in ' + fmtDur((st - t) / 1000) : 'Race time ' + fmtDur((t - st) / 1000)) : fmtClock(t);
+}
+function rowHtml(r) {
+  const sub = r.cstatus ? esc(r.cstatus === 'DNS' ? 'Did not start' : r.cstatus === 'DNF' ? 'Did not finish' : r.cstatus === 'DSQ' ? 'Disqualified' : r.cstatus === 'RET' ? 'Retired' : 'Did not compete') + (r.penaltyNote ? ' · ' + r.penaltyNote : '') : r.status === 'finished' && r.penaltyS ? `Finished · ${fmtDur(r.correctedS ?? r.elapsedS ?? 0)} (+${r.penaltyS}s${r.penaltyNote ? ' ' + esc(r.penaltyNote) : ''})` : r.status === 'racing' ? `${esc(r.next || '')}${r.distToNextM != null ? ' · ' + fmtDist(r.distToNextM) : ''}` : r.status === 'finished' ? 'Finished · ' + fmtDur(r.elapsedS ?? 0) : r.status === 'ocs' ? 'Over the line early' : r.status === 'no_data' ? 'No data' : 'Pre-start';
+  const chip = r.cstatus ? `<span class="chip ocs">${esc(r.cstatus)}</span>` : r.status === 'ocs' ? '<span class="chip ocs">OCS</span>' : r.status === 'finished' ? '<span class="chip fin">FIN</span>' : '';
+  const dl = r.delta > 0 ? `<small class="up">▲${r.delta}</small>` : r.delta < 0 ? `<small class="dn">▼${-r.delta}</small>` : '';
+  return `<div class="row ${S.selected === r.id ? 'sel' : ''}" data-id="${r.id}" style="${r.stale ? 'opacity:.55' : ''}"><div class="rk">${r.rank ?? '–'}${dl}</div><div class="nm"><b><span class="sail" style="background:${r.color}">${esc(r.sail || '·')}</span><span class="n">${esc(r.name)}</span>${chip}</b><small>${sub}</small></div><div class="gp"><b>${r.status === 'finished' ? '' : fmtGap(r.gapS)}</b><small>${fmtSpeed(r.kn)}</small></div></div>`;
+}
+function renderBody(rows, t) {
+  let html;
+  const q = S.query.trim().toLowerCase();
+  if (S.tab === 'lb') {
+    const list = q ? rows.filter((r) => (r.name + ' ' + (r.sail ?? '')).toLowerCase().includes(q)) : rows;
+    html = list.length ? list.map(rowHtml).join('') : '<div class="empty">No boats</div>';
+  } else if (S.tab === 'sp') html = splitsHtml(rows, q);
+  else if (S.tab === 'msg') html = messagesHtml(t);
+  else if (S.tab === 'an') html = analysisHtml(rows, t);
+  else html = infoHtml(rows, t);
+  if (html !== lastBodyHtml) { lastBodyHtml = html; $('body').innerHTML = html; }
+}
+function splitsHtml(rows, q) {
+  const course = S.snap.course.map((w, i) => ({ ...w, i })).filter((w) => w.splitVisible !== false), st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : null;
+  const list = rows.filter((r) => r.passed > 0 && (!q || (r.name + (r.sail ?? '')).toLowerCase().includes(q)));
+  if (!list.length) return '<div class="empty">No split times yet</div>';
+  const best = course.map((w) => Math.min(...list.map((r) => r.passings[w.i] ?? Infinity)));
+  const t0 = (r) => st ?? r.passings[0];
+  return `<table class="sp"><thead><tr><th>Boat</th>${course.map((w) => `<th>${esc(w.label || w.kind)}</th>`).join('')}</tr></thead><tbody>${
+    list.map((r) => `<tr data-id="${r.id}" style="cursor:pointer"><td><span class="sail" style="background:${r.color}">${esc(r.sail || '·')}</span> ${esc(r.name)}</td>${course.map((w, k) => {
+      const p = r.passings[w.i]; if (p == null) return '<td>–</td>';
+      const d = (p - best[k]) / 1000;
+      return `<td class="${d === 0 ? 'best' : ''}">${fmtDur((p - t0(r)) / 1000)}<small>${d === 0 ? '' : '+' + fmtDur(d)}</small></td>`;
+    }).join('')}</tr>`).join('')
+  }</tbody></table>`;
+}
+function legLengths() {
+  const c = S.snap.course, out = []; let tot = 0;
+  for (let i = 1; i < c.length; i++) { const a = targetOf(c[i - 1]), b = targetOf(c[i]); const d = a && b ? hav(a, b) : 0; out.push([c[i].label || c[i].kind, d]); tot += d; }
+  return { out, tot };
+}
+// ---------- analysis (wind estimated from the boats, maneuvers, start, legs) ----------
+async function loadAnalysis() {
+  try { const r = await fetch(`/api/racing/races/${raceId}/analytics`); if (r.ok) { S.an = await r.json(); lastBodyHtml = ''; } } catch {}
+}
+const anBoat = (id) => S.an?.boats.find((b) => String(b.id) === String(id));
+let mnvKey = '';
+function renderManeuvers(t) {
+  if (!mapReady) return;
+  const b = S.selected != null ? anBoat(S.selected) : null;
+  const list = b ? b.maneuvers.filter((m) => m.t <= t && ['tack', 'gybe', 'penalty'].includes(m.kind)) : [];
+  const key = (b?.id ?? '') + ':' + list.length;
+  if (key === mnvKey) return; mnvKey = key;
+  map.getSource('mnv').setData({ type: 'FeatureCollection', features: list.map((m) => ({ type: 'Feature', properties: { k: m.kind }, geometry: { type: 'Point', coordinates: [m.lon, m.lat] } })) });
+}
+function windSvg(t) {
+  const w = S.an?.wind; if (!w || w.series.length < 2) return '';
+  const s = w.series, t0 = s[0].t, t1 = s[s.length - 1].t, W = 300, H = 70;
+  const dev = (d) => ((d - w.median + 540) % 360) - 180, M = Math.max(10, ...s.map((p) => Math.abs(dev(p.twd))));
+  const X = (x) => ((x - t0) / (t1 - t0 || 1)) * W, Y = (d) => H / 2 - (dev(d) / M) * (H / 2 - 4);
+  const cx = t >= t0 && t <= t1 ? X(t) : null;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:70px;display:block"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--line, #8884)"/><path d="${s.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ',' + Y(p.twd).toFixed(1)).join('')}" fill="none" stroke="var(--accent, #0a84ff)" stroke-width="2"/>${cx != null ? `<line x1="${cx}" x2="${cx}" y1="0" y2="${H}" stroke="currentColor" stroke-opacity=".5" stroke-dasharray="3 3"/>` : ''}<text x="2" y="10" font-size="9" fill="currentColor" opacity=".6">veer +${Math.round(M)}°</text><text x="2" y="${H - 2}" font-size="9" fill="currentColor" opacity=".6">back −${Math.round(M)}°</text></svg>`;
+}
+function analysisHtml(rows, t) {
+  const a = S.an;
+  if (!a) return '<div class="empty">Analysis loads when the race has data.</div>';
+  const nm = (id) => { const r = rows.find((x) => String(x.id) === String(id)); return r ? `<span class="sail" style="background:${r.color}">${esc(r.sail || '·')}</span> ${esc(r.name)}` : esc(String(id)); };
+  const w = a.wind, st = a.start;
+  const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  let h = `<div class="card"><h3>Wind ${w.reported ? '· committee reports' : '· estimated from boat headings'}</h3>${windSvg(t)}${kv('Median', w.median != null ? w.median + '°' : '–')}${kv('Range', w.min != null ? `${w.min}° – ${w.max}°` : '–')}${kv('Shifts ≥ 6°', w.shifts.length)}${kv('Tacking / gybing angle', w.upwindTwa ? `${w.upwindTwa * 2}° / ${Math.round(360 - w.downwindTwa * 2)}°` : '–')}</div>`;
+  if (st) h += `<div class="card"><h3>Start</h3>${kv('Line', Math.round(st.lineLengthM) + ' m')}${st.favoured ? kv('Favoured end', `${st.favoured === 'A' ? 'pin' : 'committee'} by ${Math.round(st.advantageM)} m (${Math.abs(Math.round(st.biasDeg))}°)`) : kv('Bias', 'square')}
+    <table class="sp"><thead><tr><th>Boat</th><th>At gun</th><th>Speed</th><th>Late</th><th>M1</th></tr></thead><tbody>${[...st.boats].sort((x, y) => (x.rankAtFirstMark ?? 99) - (y.rankAtFirstMark ?? 99)).map((b) => `<tr><td>${nm(b.id)}</td><td>${b.ocs ? '<b style="color:var(--red)">OCS</b>' : b.distToLineM != null ? Math.round(b.distToLineM) + ' m' : '–'}</td><td>${b.sogAtGunKn != null ? b.sogAtGunKn.toFixed(1) : '–'}</td><td>${b.crossedAfterS != null ? b.crossedAfterS.toFixed(0) + ' s' : '–'}</td><td>${b.rankAtFirstMark ?? '–'}</td></tr>`).join('')}</tbody></table></div>`;
+  if (a.legs.length) h += `<div class="card"><h3>Legs · time and leg rank</h3><table class="sp"><thead><tr><th>Boat</th>${a.legs.map((l, i) => `<th title="${l.type} ${fmtDist(l.lengthM)}">${i + 1} ${l.type === 'upwind' ? '↑' : l.type === 'downwind' ? '↓' : '→'}</th>`).join('')}</tr></thead><tbody>${a.boats.map((b) => `<tr><td>${nm(b.id)}</td>${a.legs.map((_, i) => { const l = b.legs[i]; return `<td>${l && l.endT <= t ? `${fmtDur(l.timeS)}<small style="opacity:.6"> ${l.legRank ?? ''}</small>` : '–'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
+  h += `<div class="card"><h3>Maneuvers</h3><table class="sp"><thead><tr><th>Boat</th><th>Tacks</th><th>Gybes</th><th>Tack loss</th><th>Gybe loss</th><th>Max</th></tr></thead><tbody>${a.boats.map((b) => { const m = b.maneuvers.filter((x) => x.t <= t); return `<tr data-id="${b.id}" style="cursor:pointer"><td>${nm(b.id)}</td><td>${m.filter((x) => x.kind === 'tack').length}</td><td>${m.filter((x) => x.kind === 'gybe').length}</td><td>${b.totals.avgTackLossM != null ? b.totals.avgTackLossM + ' m' : '–'}</td><td>${b.totals.avgGybeLossM != null ? b.totals.avgGybeLossM + ' m' : '–'}</td><td>${fmtSpeed(b.totals.maxSogKn)}</td></tr>`; }).join('')}</tbody></table><div style="font-size:11px;opacity:.65;margin-top:6px">Loss = metres lost against the wind compared with sailing straight on. Select a boat to see its maneuvers on the map: <b style="color:#0a84ff">●</b> tack <b style="color:#ff9f0a">●</b> gybe <b style="color:#ff453a">●</b> penalty.</div></div>`;
+  return h;
+}
+function windHistoryHtml(t) {
+  const w = S.snap.wind || [];
+  if (!w.length) return '';
+  const cur = w.filter((r) => r.t <= t).pop();
+  const rows = w.map((r) => `<div class="kv" style="${r === cur ? 'font-weight:700;color:var(--accent)' : r.t > t ? 'opacity:.55' : ''}"><span>${new Date(r.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${r.t > t ? ' · planned' : ''}</span><b>${String(r.dir).padStart(3, '0')}°${r.kn != null ? ' · ' + r.kn + ' kn' : ''}${r.gust != null ? ' G ' + r.gust : ''}</b></div>`).join('');
+  return `<div class="card"><h3>Wind history</h3>${rows}</div>`;
+}
+function infoHtml(rows, t) {
+  const r = S.snap.race, st = r.startAt ? new Date(r.startAt) : null, legs = legLengths();
+  const moving = rows.filter((x) => x.kn != null && !x.stale);
+  const top = moving.slice().sort((a, b) => b.kn - a.kn)[0];
+  const url = location.origin + location.pathname + '?race=' + raceId;
+  return `<div class="card"><h3>Race</h3><div class="kv"><span>Event</span><b>${esc(r.eventName || '')}</b></div><div class="kv"><span>Start</span><b>${st ? st.toLocaleString() : '–'}</b></div><div class="kv"><span>Boats</span><b>${rows.length}</b></div><div class="kv"><span>Reporting</span><b>${moving.length}</b></div><div class="kv"><span>Results</span><b><a href="/api/racing/races/${r.id}/results.csv" download>Download CSV</a> · <a href="/api/racing/races/${r.id}/tracks.gpx" download>GPX tracks</a></b></div>${top ? `<div class="kv"><span>Fastest now</span><b>${esc(top.sail || top.name)} · ${fmtSpeed(top.kn)}</b></div>` : ''}</div>` +
+    windHistoryHtml(t) +
+    `<div class="card"><h3>Course · ${fmtDist(legs.tot)}</h3>${S.snap.course.map((w, i) => `<div class="kv"><span>${i + 1}. ${esc(w.label || w.kind)}</span><b>${i ? fmtDist(legs.out[i - 1][1]) : ''}</b></div>`).join('')}</div>` +
+    `<div class="card"><h3>Share</h3><div style="display:flex;gap:8px"><button class="btn" data-copy="${esc(url)}">Copy link</button><button class="btn ghost" data-copy="&lt;iframe src=&quot;${esc(url)}&amp;embed=1&quot; width=&quot;100%&quot; height=&quot;600&quot; style=&quot;border:0&quot;&gt;&lt;/iframe&gt;">Copy embed</button></div></div>` +
+    `<div class="card"><h3>Laylines</h3><div class="kv"><span><b style="color:var(--red)">- - -</b> Port approach</span><span><b style="color:var(--green)">- - -</b> Starboard approach</span></div><div class="kv"><span>Angles (up / down)</span><b>${S.snap.race.upwindAngle}° / ${S.snap.race.downwindAngle}°</b></div></div><div class="card"><h3>Keys</h3><div class="kv"><span>Play / pause</span><b>Space</b></div><div class="kv"><span>Back / forward 10 s</span><b>← →</b></div><div class="kv"><span>Back live</span><b>L</b></div><div class="kv"><span>Follow boat</span><b>F</b></div><div class="kv"><span>Deselect</span><b>Esc</b></div></div>`;
+}
+function renderBoats(rows, t) {
+  const trailMs = S.trail === 'all' ? Infinity : Number(S.trail) * 60000;
+  const feats = [];
+  for (const r of rows) {
+    const b = boatEls.get(r.id);
+    if (r.lat == null) { if (b) b.el.style.display = 'none'; continue; }
+    const bb = ensureBoat(r); bb.el.style.display = '';
+    if (bb.ar.dataset.c !== r.color) { bb.ar.dataset.c = r.color; bb.ar.querySelector('path').setAttribute('fill', r.color); }
+    bb.ar.style.transform = `rotate(${r.course}deg)`;
+    bb.lb.textContent = (r.rank ? r.rank + ' · ' : '') + (S.lbl === 'name' ? r.name : r.sail || r.name);
+    bb.el.classList.toggle('sel', S.selected === r.id);
+    bb.el.style.opacity = r.stale ? 0.45 : 1; bb.el.style.zIndex = S.selected === r.id ? 3 : r.rank ? 2 : 1;
+    if (S.mode === 'replay') { bb.from = bb.to = [r.lon, r.lat]; bb.cur = bb.from; bb.marker.setLngLat(bb.cur); }
+    else { bb.from = bb.cur; bb.to = [r.lon, r.lat]; bb.t0 = performance.now(); }
+    if (trailMs > 0 && (S.tracks[r.id] || []).length) {
+      const pts = S.tracks[r.id], coords = [];
+      for (let i = pts.length - 1; i >= 0; i--) { if (pts[i][0] > t) continue; if (t - pts[i][0] > trailMs) break; coords.push([pts[i][2], pts[i][1]]); }
+      coords.reverse(); coords.push([r.lon, r.lat]);
+      if (coords.length > 1) feats.push({ type: 'Feature', properties: { c: r.color, s: S.selected === r.id }, geometry: { type: 'LineString', coordinates: coords } });
+    }
+  }
+  if (mapReady) map.getSource('trails').setData({ type: 'FeatureCollection', features: feats });
+}
+function sparkline(id, t) {
+  const pts = (S.tracks[id] || []).filter((p) => p[0] <= t && t - p[0] <= 600000);
+  if (pts.length < 3) return '';
+  const max = Math.max(...pts.map((p) => p[3]), 1), w = 260, h = 44;
+  const d = pts.map((p, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(h - (p[3] / max) * (h - 4) - 2).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none"><polyline points="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+}
+function renderInspector(rows, t) {
+  const el = $('insp'), r = rows.find((x) => x.id === S.selected);
+  el.classList.toggle('open', !!r); if (!r) return;
+  const pts = (S.tracks[r.id] || []).filter((p) => p[0] <= t);
+  let dist = 0; for (let i = 1; i < pts.length; i++) dist += hav({ lat: pts[i - 1][1], lon: pts[i - 1][2] }, { lat: pts[i][1], lon: pts[i][2] });
+  const maxKn = pts.reduce((m, p) => Math.max(m, p[3]), 0);
+  const recent = pts.filter((p) => t - p[0] <= 300000), avg = recent.length ? recent.reduce((s, p) => s + p[3], 0) / recent.length : null;
+  const st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : r.passings[0];
+  const lead = rows.find((x) => x.rank === 1);
+  const splits = S.snap.course.map((w, i) => { const p = r.passings[i]; if (p == null || p > t) return ''; const d = lead && lead.passings[i] != null ? (p - lead.passings[i]) / 1000 : null; return `<div class="kv"><span>${esc(w.label || w.kind)}</span><b>${fmtDur((p - st) / 1000)}${d ? ` <span style="color:var(--fg2)">${fmtDur(d, true)}</span>` : ''}</b></div>`; }).join('');
+  const stat = (l, v) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`;
+  el.innerHTML = `<button class="x" id="ix"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="top"><div class="big" style="color:${r.color}">${r.rank ?? '–'}</div><div><h2>${esc(r.name)}</h2><span class="sail" style="background:${r.color}">${esc(r.sail || '')}</span> ${r.status === 'ocs' ? '<span class="chip ocs">OCS</span>' : r.status === 'finished' ? '<span class="chip fin">FIN</span>' : ''}</div></div>
+    <div class="grid">${stat('Speed', fmtSpeed(r.kn))}${stat('Heading', Math.round(r.course) + '°')}${stat('Next', esc(r.next || '–'))}${stat('To next', fmtDist(r.distToNextM) || '–')}${stat('Gap to leader', r.gapS == null ? '–' : fmtGap(r.gapS))}${stat('Race time', r.elapsedS != null ? fmtDur(r.elapsedS) : '–')}${stat('Top speed', fmtSpeed(maxKn || null))}${stat('Avg (5 min)', fmtSpeed(avg))}${r.twa != null ? stat('Wind angle', r.twa + '° ' + (r.tack === 'starboard' ? 'stbd' : 'port')) : ''}${r.vmg != null ? stat(r.leg === 'upwind' ? 'VMG upwind' : 'VMG downwind', fmtSpeed(r.vmg)) : ''}</div>
+    <div class="kv"><span>Distance sailed</span><b>${fmtDist(dist)}</b></div>
+    <div style="margin:8px 0 4px;color:var(--fg2);font-size:11px;text-transform:uppercase;letter-spacing:.06em">Speed · last 10 min</div>${sparkline(r.id, t)}
+    ${(() => { const b = anBoat(r.id); if (!b) return ''; const m = b.maneuvers.filter((x) => x.t <= t && ['tack', 'gybe', 'penalty'].includes(x.kind)); const last = m.slice(-3).reverse(); return `<div class="kv"><span>Tacks · gybes${m.some((x) => x.kind === 'penalty') ? ' · penalties' : ''}</span><b>${m.filter((x) => x.kind === 'tack').length} · ${m.filter((x) => x.kind === 'gybe').length}${m.some((x) => x.kind === 'penalty') ? ' · ' + m.filter((x) => x.kind === 'penalty').length : ''}</b></div>${last.map((x) => `<div class="kv" style="font-size:12px"><span>${fmtClock(x.t)} ${x.kind}</span><b>${x.speedInKn != null ? fmtSpeed(x.speedInKn) + ' → ' + fmtSpeed(x.minSpeedKn) : ''}${x.lossM != null ? ' · ' + x.lossM + ' m' : ''}</b></div>`).join('')}`; })()}
+    ${splits ? `<div style="margin:10px 0 2px;color:var(--fg2);font-size:11px;text-transform:uppercase;letter-spacing:.06em">Split times</div>${splits}` : ''}
+    <div style="display:flex;gap:8px;margin-top:12px"><button class="btn ${S.follow ? '' : 'ghost'}" id="ifollow" style="flex:1">${S.follow ? 'Following' : 'Follow'}</button><button class="btn ghost" id="ifocus" style="flex:1">Zoom to</button></div>`;
+  $('ix').onclick = () => select(null);
+  $('ifollow').onclick = () => setFollow(!S.follow);
+  $('ifocus').onclick = () => { const b = boatEls.get(r.id); if (b) map.easeTo({ center: b.cur, zoom: Math.max(map.getZoom(), 15) }); };
+}
+const PLAY = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>', PAUSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+function range() {
+  const st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : null;
+  let first = Infinity, last = 0;
+  for (const pts of Object.values(S.tracks)) if (pts.length) { first = Math.min(first, pts[0][0]); last = Math.max(last, pts[pts.length - 1][0]); }
+  const min = st ? Math.max(st - 5 * 60000, isFinite(first) ? first : st - 5 * 60000) : isFinite(first) ? first : nowT() - 600000;
+  const max = S.mode === 'live' || S.snap.race.state === 'live' ? nowT() : Math.max(last, min + 1000);
+  return { min, max: Math.max(max, min + 1000), st };
+}
+let scrubbing = false;
+function renderTimeline(t) {
+  $('play').innerHTML = S.mode === 'replay' && S.playing ? PAUSE : PLAY;
+  $('live').classList.toggle('on', S.mode === 'live');
+  document.querySelectorAll('#sSpd button').forEach((b) => b.classList.toggle('on', Number(b.dataset.v) === S.speed));
+  const { min, max, st } = range();
+  if (!scrubbing) $('rng').value = Math.round(((t - min) / (max - min)) * 1000);
+  $('t0').textContent = st ? fmtDur((min - st) / 1000) : fmtClock(min);
+  $('t1').textContent = S.mode === 'live' ? 'Live' : st ? fmtDur((max - st) / 1000) : fmtClock(max);
+}
+
+// ---------- actions ----------
+function select(id) { S.selected = id; if (id == null) setFollow(false); lastBodyHtml = ''; render(true); if (id != null && qs.get('boat') == null) {} }
+function setFollow(v) { S.follow = v; if (v && S.selected != null) { const b = boatEls.get(S.selected); if (b) map.easeTo({ center: b.cur, zoom: Math.max(map.getZoom(), 14.5), duration: 600 }); } render(true); }
+function goLive() { S.mode = 'live'; S.playing = false; render(true); }
+function enterReplay(t, play) {
+  if (S.mode === 'live') S.rankHist = [];
+  S.mode = 'replay'; S.playT = t; if (play !== undefined) S.playing = play; lastBodyHtml = ''; render(true);
+}
+$('play').onclick = () => { if (S.mode === 'live') enterReplay(nowT() - 60000, true); else { S.playing = !S.playing; render(true); } };
+$('live').onclick = goLive;
+$('rng').addEventListener('input', (e) => { scrubbing = true; const { min, max } = range(); enterReplay(min + (e.target.value / 1000) * (max - min)); });
+$('rng').addEventListener('change', () => { scrubbing = false; if (S.playT >= range().max - 1500 && S.snap.race.state === 'live') goLive(); });
+$('sSpd').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.speed = Number(b.dataset.v); render(true); };
+$('tabs').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.tab = b.dataset.tab; if (S.tab === 'msg') { S.unread = 0; $('mdot').innerHTML = ''; } document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b)); $('search').style.display = S.tab === 'info' || S.tab === 'msg' || S.tab === 'an' ? 'none' : ''; lastBodyHtml = ''; render(true); };
+$('q').oninput = (e) => { S.query = e.target.value; lastBodyHtml = ''; render(true); };
+$('body').onclick = (e) => {
+  const c = e.target.closest('[data-copy]'); if (c) { const v = c.dataset.copy.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'); navigator.clipboard?.writeText(v); c.textContent = 'Copied'; return; }
+  const r = e.target.closest('[data-id]'); if (!r) return;
+  const id = r.dataset.id; select(id);
+  const b = boatEls.get(id); if (b) map.easeTo({ center: b.cur, zoom: Math.max(map.getZoom(), 14.5), duration: 600 });
+};
+$('bfit').onclick = fitAll;
+function fitAll() {
+  const pts = (S.snap?.course ?? []).flatMap((w) => [w.a, w.b]).filter(Boolean).map((p) => [p.lon, p.lat]);
+  for (const r of S.rows) if (r.lat != null) pts.push([r.lon, r.lat]);
+  if (!pts.length) return;
+  const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach((p) => b.extend(p));
+  const wide = innerWidth > 860;
+  map.fitBounds(b, { padding: { top: 90, bottom: wide ? 110 : innerHeight * 0.5, left: wide ? 420 : 40, right: wide ? 80 : 40 }, maxZoom: 17, duration: 700 });
+}
+$('bfull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+$('bset').onclick = (e) => { e.stopPropagation(); $('pop').classList.toggle('open'); $('bset').classList.toggle('on'); };
+document.addEventListener('click', (e) => { if (!e.target.closest('#pop') && !e.target.closest('#bset')) { $('pop').classList.remove('open'); $('bset').classList.remove('on'); } });
+function bindSeg(id, key, after) {
+  const el = $(id), sync = () => el.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === String(S[key])));
+  el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S[key] = b.dataset.v; store.set(key, S[key]); sync(); after(); render(true); };
+  sync();
+}
+bindSeg('sMap', 'map', applyBasemap);
+bindSeg('sTrail', 'trail', () => {});
+bindSeg('sLbl', 'lbl', () => (document.body.dataset.lbl = S.lbl));
+bindSeg('sLay', 'lay', () => { layKey = ''; });
+bindSeg('sUnit', 'unit', () => { lastBodyHtml = ''; });
+bindSeg('sTheme', 'theme', applyTheme);
+document.body.dataset.lbl = S.lbl;
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' && e.target.type === 'text') { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.code === 'Space') { e.preventDefault(); $('play').click(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const d = (e.shiftKey ? 60000 : 10000) * (e.key === 'ArrowLeft' ? -1 : 1); enterReplay(curT() + d); }
+  else if (e.key === 'l' || e.key === 'L') goLive();
+  else if ((e.key === 'f' || e.key === 'F') && S.selected != null) setFollow(!S.follow);
+  else if (e.key === 'Escape') select(null);
+});
+
+// replay clock
+let lastFrame = performance.now();
+setInterval(() => {
+  const now = performance.now(), dt = now - lastFrame; lastFrame = now;
+  if (S.mode === 'replay' && S.playing) {
+    S.playT += dt * S.speed;
+    if (S.playT >= nowT() - 1000 && S.snap.race.state === 'live') goLive();
+    else if (S.playT >= range().max) { S.playing = false; S.playT = range().max; }
+    render(false);
+  }
+}, 100);
+
+applyTheme();
+loadSnap(); loadTracks().then(() => render(true)); loadAnalysis();
+setInterval(() => { if (S.mode === 'live' || !S.an) loadAnalysis(); }, 20000);
+setInterval(loadSnap, 1000);
+setInterval(loadTracks, 3000);
+let fitted = false;
+const fitWatch = setInterval(() => { if (S.snap && mapReady && S.rows.some((r) => r.lat != null)) { clearInterval(fitWatch); if (!fitted) { fitted = true; fitAll(); if (S.selected != null) select(S.selected); } } }, 500);
+</script></body></html>
