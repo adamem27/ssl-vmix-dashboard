@@ -392,6 +392,7 @@ export function raceTitle(r: { name: string; group?: string | null; stage?: stri
 }
 const groupName = (g: string) => (/^(?:QS|Q|R\d+|EF|QF|SF|GR|G)\s*([A-Z])$/i.exec(g.trim()) ? `Group ${g.trim().slice(-1).toUpperCase()}` : g);
 
+const MAX_LOADED = 16;
 /** One LiveRace per race, kept while it is being looked at. */
 export class LiveRaces {
   private races = new Map<number, LiveRace>();
@@ -407,9 +408,16 @@ export class LiveRaces {
   }
   get(raceId: number): LiveRace | null {
     let r = this.races.get(raceId);
-    if (!r) this.races.set(raceId, (r = new LiveRace(this.db, raceId)));
+    if (!r) { this.makeRoom(); this.races.set(raceId, (r = new LiveRace(this.db, raceId))); }
     if (!r.update()) { this.races.delete(raceId); return null; }
     return r;
+  }
+  /** A race holds all its positions: visitors opening one replay after another must not fill the memory. */
+  private makeRoom() {
+    while (this.races.size >= MAX_LOADED) {
+      const oldest = [...this.races].reduce((a, b) => (b[1].lastAccess < a[1].lastAccess ? b : a));
+      this.races.delete(oldest[0]);
+    }
   }
   snapshot(raceId: number) { return this.get(raceId)?.snapshot() ?? null; }
   analysis(raceId: number) { return this.get(raceId)?.analyse() ?? null; }

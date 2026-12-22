@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../api';
 import { Badge, Button, cx, Empty, ErrorBox, Loading, useConfirm, useToast } from '../../components/ui';
@@ -304,7 +304,13 @@ export function ImportOutputsPage() {
   };
   const origin = window.location.origin;
   const wsOrigin = origin.replace(/^http/, 'ws');
+  const [pub, setPub] = useState<boolean | null>(null);
+  useEffect(() => { void api.get<{ on: boolean }>('/api/racing/public-site').then((r) => setPub(r.on)).catch(() => {}); }, []);
+  const switchPub = async () => {
+    try { const r = await api.put<{ on: boolean }>('/api/racing/public-site', { on: !pub }); setPub(r.on); toast.ok(r.on ? 'The fans\' site is public.' : 'The fans\' site is closed.'); } catch (e) { toast.error(e); }
+  };
   const links: [string, string, string][] = [
+    ['Fans\' site', `${origin}/live`, 'Home, results and teams, with the 2D player for every race.'],
     ['2D player', `${origin}/player.html`, 'Full-screen map with replay, for a monitor or a vMix Browser input. Add ?race=ID.'],
     ['Georacing-style API', `${origin}/gr?event=own&data=races`, 'The same shape as apiv3.georacing.com: other tools and TRACKING GFX read it (data=races, actors, live&race=ID, ranks, splittimes).'],
     ['3D feed (Unreal)', `${wsOrigin}/feed/v1`, 'WebSocket: subscribe to a race, get the scene and 5 frames a second. HTTP version: /api/racing/races/ID/feed/scene and /frames.'],
@@ -330,6 +336,14 @@ export function ImportOutputsPage() {
           </ul>
         </section>
       )}
+      <section className="card flex flex-wrap items-center gap-4 px-4 py-4">
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-ink-50">Fans' site: {pub === null ? '…' : pub ? 'public' : 'only for people with the password'}</div>
+          <p className="text-sm text-ink-400">{pub ? 'Anyone with the link can watch races, results and teams. The rest of the dashboard still asks for the password.' : 'Visitors see the login page. Open it to let anyone watch races, results and teams; the rest of the dashboard stays behind the password.'}</p>
+        </div>
+        <a className="text-sm font-semibold text-accent-300 hover:underline" href="/live" target="_blank" rel="noreferrer">Preview</a>
+        <Button variant={pub ? 'ghost' : 'primary'} disabled={pub === null} onClick={() => void switchPub()}>{pub ? 'Close to the public' : 'Open to the public'}</Button>
+      </section>
       <section className="card divide-y divide-ink-800">
         {links.map(([l, url, d]) => (
           <div key={l} className="flex flex-wrap items-center gap-3 px-4 py-3">
