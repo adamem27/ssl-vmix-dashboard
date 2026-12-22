@@ -14,8 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-14, arch: arm64 } # Apple silicon (M1 and newer)
-          - { runner: macos-13, arch: x64 }   # Intel Macs
+          - { runner: macos-latest, arch: arm64 } # Apple silicon (M1 and newer)
+          - { runner: macos-15-intel, arch: x64 } # Intel Macs
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
