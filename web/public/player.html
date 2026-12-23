@@ -665,7 +665,7 @@ function windSvg(t) {
 // ---------- statistics for viewers: the race in words, places and gaps over time ----------
 const isHome = (r, t) => !r.cstatus && r.passings.length === S.snap.course.length && r.passings.at(-1) <= t;
 // over: everybody is home or out, or the finished race has been played to its end (a boat may never have finished)
-const raceOver = (rows, t) => rows.some((r) => isHome(r, t)) && (rows.every((r) => r.cstatus || isHome(r, t)) || (S.snap.race.state === 'finished' && t >= (S.an?.timeline?.t.at(-1) ?? Infinity) - 10_000));
+const raceOver = (rows, t) => rows.some((r) => isHome(r, t)) && (rows.every((r) => r.cstatus || isHome(r, t)) || (!['live', 'upcoming'].includes(S.snap.race.state) && t >= (S.an?.timeline?.t.at(-1) ?? Infinity) - 10_000));
 function storyHtml(rows, t) {
   if (hid('ranking') || !S.an || !raceOver(rows, t)) return '';
   const l = rows.filter((r) => r.rank).sort((x, y) => x.rank - y.rank), w = l[0], s = l[1] && isHome(l[1], t) ? l[1] : null; if (!w || !isHome(w, t)) return '';
