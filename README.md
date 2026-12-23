@@ -2,7 +2,9 @@
 
 Lokalna aplikacja dla operatora transmisji regat: drużyny i ich 11 slotów graficznych (PNG), baza zawodników, floty po cztery łódki oraz dzienne deklaracje załóg z synchronizacją ze strony organizatora. Dane trzymane są w SQLite i w lokalnym katalogu plików. Przygotowuje grunt pod późniejsze zasilanie grafik vMix (JSON / Google Sheets).
 
-Interfejs jest po angielsku. Zakładki: **vMix graphics** (dane i grafiki) i **Commentator** (podgląd dla komentatorów: zakładki flot, 4 składy obok siebie, po najechaniu na zawodnika popup ze zdjęciem, numerem, pozycją, kapitanem i wynikami; klawisze 1–9 przełączają floty).
+Interfejs jest po angielsku. Menu po lewej ma działy: **Tracking**, **On air**, **Teams & results**, **Graphics** i na dole Settings; ikoną obok nazwy eventu zwija się do samych ikon, a na telefonie wysuwa się z boku. **⌘K** (Ctrl+K) szuka strony, wyścigu albo drużyny. Przełącznik **Light / Dark / Auto** jest na dole menu (Auto = jak w systemie, wybór pamięta przeglądarka).
+
+**Commentator** (podgląd dla komentatorów: zakładki flot, 4 składy obok siebie, po najechaniu na zawodnika popup ze zdjęciem, numerem, pozycją, kapitanem i wynikami; klawisze 1–9 przełączają floty).
 
 Ekran startowy **Overview** to jedna tabela wszystkich drużyn: flaga, kod, nazwa, flota w wybranym zestawie, stan 11 grafik, liczba żeglarzy i deklaracja na wybrany dzień. Kliknięcie drużyny rozwija jej żeglarzy (zdjęcie, numer i pozycja z profilu, numer i pozycja z deklaracji dnia, najlepsze wyniki). Wyszukiwarka filtruje po drużynie i nazwisku, a dane odświeżają się co 30 s.
 
@@ -256,23 +258,23 @@ Zestaw flot (runda) należy do wydarzenia; drużyna może być w jednym miejscu 
 
 ## Tracking (zakładka Tracking)
 
-Własny system trackingu jest częścią dashboardu: te same eventy, etapy, grupy i drużyny co w vMix graphics.
+Własny system trackingu jest częścią dashboardu: te same eventy, etapy, grupy i drużyny co w reszcie dashboardu.
 
-- **Wyścig = grupa z etapu** (vMix graphics → Groups), łodzie = drużyny tej grupy. „+ nazwa grupy” na stronie **Races** (albo „+ race” w menu po lewej, po najechaniu) dodaje kolejny wyścig z drużynami, ich trackerami i kursem z poprzedniego wyścigu; „+ every group” przy etapie robi to dla każdej grupy. Strona Races pokazuje wszystkie wyścigi w tabelach (stan, start do edycji, sygnał, kurs, wyniki) i listę tego, co jeszcze trzeba przygotować.
-- **Teams & trackers**: do 3 trackerów na drużynę (główny i zapasowe, automatyczne przełączanie). **Buoys & committee boat**: boje i łódź komisji z trackerem albo stałą pozycją.
+- **Wyścig = grupa z etapu** (Teams & results → Groups), łodzie = drużyny tej grupy. **New race** albo „Add race” przy etapie na stronie **Races** dodaje kolejny wyścig z drużynami, ich trackerami i kursem z poprzedniego wyścigu; „Every group” w tym samym menu robi to dla każdej grupy. Strona Races pokazuje wyścigi w zwijanych tabelach pogrupowanych po etapie, dniu albo stanie (start do edycji, sygnał, kurs, wyniki); „Setup” to lista tego, co jeszcze trzeba przygotować.
+- **Trackers**: do 3 trackerów na drużynę (główny i zapasowe, automatyczne przełączanie). **Buoys & committee boat**: boje i łódź komisji z trackerem albo stałą pozycją.
 - **Live signals** (klawisz S): każda łódź i boja z każdym trackerem osobno, na żywo: ostatni GPS, pozycje na minutę, opóźnienie, bateria, dokładność GPS, zasięg GSM, prędkość, kurs, ostatni komunikat. Kliknięcie pokazuje surowe komunikaty, „Make main” zamienia główny tracker. Zasięg GSM trackery Queclink podają tylko w komunikacie statusu (GTINF).
-- **Ekran wyścigu**: Control (start za 1/3/5/10 min, start teraz, general recall, koniec, wiatr, komunikaty, ranking na żywo), Boats, Courses (szablony, kursy zapasowe), Trackers, Split times, Results („Send to vMix results” wpisuje punkty do vMix graphics → Results, w kolumnę numeru wyścigu), Analytics (wiatr, start, legi, zwroty). Klawisze: 1–7 zakładki, P player, B/S/T/M/I strony, / szukaj.
+- **Ekran wyścigu**: Control (start za 1/3/5/10 min, start teraz, general recall, koniec, wiatr, komunikaty, ranking na żywo), Boats, Courses (szablony, kursy zapasowe), Trackers, Split times, Results („Send to vMix results” wpisuje punkty do Teams & results → Results, w kolumnę numeru wyścigu), Analytics (wiatr, start, legi, zwroty). Klawisze: 1–7 zakładki, P player, B/S/T/M/I strony, / szukaj.
 - **Kursy zapasowe**: Courses → „Save as spare” albo „Copy”; „Use this course” przełącza jednym kliknięciem i przelicza ranking. Czasy poprawione ręcznie wracają razem ze swoim kursem, a „Next race” przejmuje całą listę.
 - **Split times**: kolor mówi, jak pewne jest każde przejście znaku (sure, by hand, unsure, doubtful, not counted). Kliknięcie pokazuje ten moment na mapie; czas można potwierdzić albo poprawić.
 - **What viewers see** (zakładka Control): włącza i wyłącza widzom ranking, splity, statystyki, kurs, nazwy znaków, laylines, ślady, etykiety i wiatr, dla jednego wyścigu albo wszystkich.
-- **Próba generalna** (Races → Rehearsal): symulowane łodzie wybranej grupy płyną krótki wyścig na żywo, więc player, TRACKING GFX i feed 3D można sprawdzić bez trackerów. Taki wyścig nie trafia do wyników i można go usunąć.
+- **Próba generalna** (Races → ⋯ → Rehearsal): symulowane łodzie wybranej grupy płyną krótki wyścig na żywo, więc player, TRACKING GFX i feed 3D można sprawdzić bez trackerów. Taki wyścig nie trafia do wyników i można go usunąć.
 - **Needs attention** (ekran wyścigu): lista tego, czego brakuje przed startem (kurs, pozycje boi, trackery, słaba bateria), z przyciskiem do poprawki; po starcie pokazuje falstart i pozwala wpisać OCS.
 - **Put on TRACKING GFX**: jeden przycisk ustawia ten wyścig w TRACKING GFX oraz etap i grupę „Racing” w całym dashboardzie.
-- Wyścig sam przechodzi w „started” o godzinie startu i sam się kończy, gdy wszystkie łodzie są na mecie albo mają status. Races → **Send results to vMix by itself** (domyślnie wyłączone) wpisuje wtedy punkty do Results.
+- Wyścig sam przechodzi w „started” o godzinie startu i sam się kończy, gdy wszystkie łodzie są na mecie albo mają status. Races → ⋯ → **Send results to vMix by itself** (domyślnie wyłączone) wpisuje wtedy punkty do Results.
 - **Poprawianie czasów**: Results → kliknij czas przy znaku, wpisz np. `12:00`, Enter. Puste pole przywraca czas z trackera.
 - **Player 2D**: `/player.html?race=ID` (pełny ekran, replay, do vMix Browser); bez `race` otwiera wyścig na żywo albo ostatni. Podkład mapy pobiera serwer dashboardu (OpenStreetMap, Esri), więc potrzebuje internetu; bez niego player działa na jednolitym tle. Stats: opis wyścigu, wykres miejsc i strat, czas prowadzenia. „Compare boats” porównuje 2–4 łodzie, a w ustawieniach mapy jest obrót do wiatru i pomiar odległości.
 - **Moduł na stronę www** (`/live`): mapa, ranking, powtórki i lista wyścigów w jednej ramce iframe. Kod do skopiowania: Tracking → Import & outputs. Pokazuje wyścig na żywo albo ostatni, `?race=ID` ustawia konkretny. Domyślnie wymaga hasła jak reszta; „Open to the public” otwiera go dla wszystkich (bez trackerów, baterii i prób generalnych), a panel dalej pyta o hasło.
-- **TRACKING GFX** czyta te wyścigi: vMix graphics → Tracking GFX → Setup → Data source „This dashboard's tracking”.
+- **TRACKING GFX** czyta te wyścigi: On air → Tracking GFX → Setup → Data source „This dashboard's tracking”.
 - **Trackery** (Queclink) wysyłają na port TCP/UDP `TRACK_PORT` (domyślnie 5004; `0` wyłącza). Adres serwera w trackerze = adres tego komputera.
 - **Feed 3D (Unreal)**: `ws://<host>/feed/v1?race=ID` – opis w [docs/FEED-3D.md](docs/FEED-3D.md). API w stylu Georacing: `/gr?event=own&data=races`.
 - **Import archiwum Georacing**: Tracking → Import & outputs (przeciągnij zip) albo `npm run import:georacing -w server -- <plik.zip>`. Wyścigi trafiają do istniejących etapów i grup („Race 2 - Group D” → grupa D, wyścig 2), łodzie do drużyn po kodzie kraju. Ponowny import niczego nie dubluje.

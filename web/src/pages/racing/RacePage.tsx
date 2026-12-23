@@ -3,10 +3,11 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Badge, Button, cx, Empty, ErrorBox, Loading, useConfirm, useToast } from '../../components/ui';
-import { InlineText, TrackerSelect } from './EventPages';
+import { Colour, Icon, Menu, Pill, Tabs } from '../../components/kit';
+import { InlineText, RaceState, TrackerSelect } from './EventPages';
 import { SignalTable } from './Signals';
 import {
-  Actor, fmtAge, fmtDur, fmtTime, Live, Mark, parseDur, PassingCheck, RaceCourse, RaceDetail, realTrackers, stateLabel, stateTone, Template, toLocalInput, useAct, useChecks, useLive, useOverview, useRace,
+  Actor, fmtAge, fmtDur, fmtTime, Live, Mark, parseDur, PassingCheck, RaceCourse, RaceDetail, realTrackers, Template, toLocalInput, useAct, useChecks, useLive, useOverview, useRace,
 } from './data';
 
 const TABS = [
@@ -15,7 +16,7 @@ const TABS = [
   { key: 'course', label: 'Courses', hint: 'The course in use and the spare ones' },
   { key: 'trackers', label: 'Trackers', hint: 'Signal, battery and last message of every boat and buoy' },
   { key: 'splits', label: 'Split times', hint: 'How sure each mark rounding is; confirm or correct it' },
-  { key: 'results', label: 'Results', hint: 'Places, times, send to vMix graphics' },
+  { key: 'results', label: 'Results', hint: 'Places, times, send to Results' },
   { key: 'analytics', label: 'Analytics', hint: 'Wind, start, legs, tacks and gybes' },
 ] as const;
 type TabKey = (typeof TABS)[number]['key'];
@@ -48,14 +49,7 @@ export function RacePage() {
   return (
     <div className="space-y-4">
       <RaceHeader r={r} live={live.data} tz={tz} />
-      <nav className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-ink-800" aria-label="Race">
-        {TABS.map((t, i) => (
-          <button key={t.key} onClick={() => nav(`/racing/race/${id}/${t.key}`)} title={`${t.hint} (key ${i + 1})`}
-            className={cx('relative shrink-0 whitespace-nowrap px-3 py-2 text-sm font-semibold sm:px-4', tab === t.key ? 'text-ink-50 after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:bg-accent-400' : 'text-ink-400 hover:text-ink-100')}>
-            {t.label} <span className="ml-1 hidden text-[10px] text-ink-600 md:inline">{i + 1}</span>
-          </button>
-        ))}
-      </nav>
+      <Tabs label="Race" value={tab as TabKey} onChange={(k) => nav(`/racing/race/${id}/${k}`)} items={TABS.map((t, i) => ({ key: t.key, label: t.label, hint: `${t.hint} (key ${i + 1})` }))} />
       {tab === 'control' && <ControlTab r={r} live={live.data} />}
       {tab === 'boats' && <BoatsTab r={r} />}
       {tab === 'course' && <CourseTab r={r} />}
@@ -72,7 +66,7 @@ export function RacePage() {
 function TwoStep({ children, onConfirm, variant = 'secondary', title }: { children: React.ReactNode; onConfirm: () => void; variant?: 'secondary' | 'danger' | 'primary'; title?: string }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 3000); return () => clearTimeout(t); }, [armed]);
-  return <Button variant={armed ? 'danger' : variant} title={title} onClick={() => { if (armed) { setArmed(false); onConfirm(); } else setArmed(true); }}>{armed ? 'Click again to confirm' : children}</Button>;
+  return <Button className="!h-8 !py-0" variant={armed ? 'danger' : variant} title={title} onClick={() => { if (armed) { setArmed(false); onConfirm(); } else setArmed(true); }}>{armed ? 'Click again to confirm' : children}</Button>;
 }
 
 function useNow(every = 500) {
@@ -96,45 +90,60 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
   const startIn = (min: number) => patch({ scheduled_start: Date.now() + min * 60_000, actual_start: null, status: 'scheduled', ends_at: null }, `Start at ${fmtTime(Date.now() + min * 60_000, tz)}.`);
   const startNow = () => patch({ actual_start: Date.now(), status: 'started', ends_at: null }, 'Started.');
   const leader = live?.actors.find((a) => a.rank === 1);
+  const over = state === 'replay' || state === 'cancelled' || r.status === 'finished';
+  const before = !over && !running;
+  const remove = async () => { if (await ask('Delete this race?', 'Its course, boats and messages are removed. Tracker positions stay.', 'Delete')) void act(() => api.del(`/api/racing/races/${r.id}`), 'Deleted.').then(() => nav('/racing')); };
+  const abandon = async () => { if (await ask('Abandon this race?', 'It stops here and gets no results. You can restore it later.', 'Abandon')) void patch({ status: 'abandoned' }, 'Abandoned.'); };
+  const facts = [r.stage, start && over && `started ${fmtTime(start, tz, true)}`, `${r.boats.length} boats`, leader && `${over ? 'won by' : 'leader'} ${leader.sail}`].filter(Boolean).join(' · ');
   return (
-    <header className="card flex flex-wrap items-center gap-4 px-5 py-4">
+    <header className="space-y-3">
       {dialog}
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 text-xs uppercase tracking-wider text-ink-400">
-          <span className={cx('h-2.5 w-2.5 rounded-full', stateTone[state])} />{state === 'live' && (toStart == null || toStart > 0) ? 'Before the start' : stateLabel[state]}{r.status !== 'finished' && r.status !== 'started' && <> · {r.status.replace('_', ' ')}</>}{r.stage && <> · {r.stage}</>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
+            <h1 className="truncate text-xl font-semibold text-ink-50">{r.group ? `${r.group} · Race ${r.race_no}` : r.title}</h1>
+            <RaceState state={state} />
+            {!over && ['postponed', 'general_recall'].includes(r.status) && <Pill tone="amber">{r.status === 'postponed' ? 'Postponed' : 'General recall'}</Pill>}
+          </div>
+          <p className="mt-0.5 text-sm text-ink-500">{facts}{!r.course.length && <span className="text-amber-300"> · no course yet</span>}</p>
         </div>
-        <h1 className="truncate text-2xl font-bold text-ink-50">{r.group ? `${r.group} · Race ${r.race_no}` : r.title}</h1>
-        <div className="text-sm text-ink-400">{r.boats.length} boats · {r.course.length ? `${r.course.length} course points` : <span className="text-amber-300">no course yet</span>}{leader && <> · leader <b className="text-ink-200">{leader.sail}</b></>}</div>
-      </div>
-      <div className="text-center" title={start ? `Start ${new Date(start).toLocaleString()}` : 'No start time'}>
-        <div className={cx('font-mono text-4xl font-bold tabular-nums', toStart != null && toStart > 0 && toStart < 300 ? 'text-amber-300' : state === 'live' ? 'text-red-300' : 'text-ink-100')}>
-          {toStart == null ? '--:--' : toStart > 0 ? `T−${fmtDur(toStart)}` : state === 'replay' ? fmtTime(start, tz) : `T+${fmtDur(-toStart)}`}
+        <div className="ml-auto flex items-center gap-2">
+          <CurrentRace r={r} />
+          <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-ink-700 px-3 text-sm font-medium text-ink-100 hover:bg-ink-800" title="2D player in a new tab (key P)"><Icon name="play" size={13} />Player</a>
+          <Menu items={[
+            { label: 'Create the next race', hint: 'same boats, course', onClick: () => void act(() => api.post<{ id: number }>(`/api/racing/races/${r.id}/duplicate`), 'Next race created.').then((x: any) => x?.id && nav(`/racing/race/${x.id}`)) },
+            state === 'cancelled' && { label: 'Restore', onClick: () => void patch({ status: 'scheduled' }) },
+            null,
+            !over && { label: 'Abandon', danger: true, onClick: () => void abandon() },
+            { label: 'Delete', danger: true, onClick: () => void remove() },
+          ]} />
         </div>
-        <div className="text-[11px] uppercase tracking-wider text-ink-500">{toStart == null ? 'set a start' : toStart > 0 ? 'to start' : state === 'replay' ? 'started' : 'racing'}</div>
       </div>
-      <div className="ml-auto flex flex-wrap items-center gap-2">
-        {state !== 'replay' && state !== 'cancelled' && !running && r.status !== 'finished' && (
-          <>
-            <span className="text-xs text-ink-500">Start in</span>
-            {[1, 3, 5, 10].map((m) => <Button key={m} size="sm" onClick={() => startIn(m)} title={`Set the start ${m} min from now`}>{m}′</Button>)}
-            <input type="datetime-local" className="input !w-48 !py-1 text-sm" value={toLocalInput(r.scheduled_start)} onChange={(e) => patch({ scheduled_start: e.target.value ? new Date(e.target.value).getTime() : null })} title="Scheduled start (your computer's time)" />
-            <TwoStep variant="primary" onConfirm={startNow} title="Gun now: start = this second">Start now</TwoStep>
-          </>
-        )}
-        {running && state === 'live' && (
-          <>
-            <TwoStep onConfirm={() => patch({ status: 'general_recall', actual_start: null }, 'General recall: set a new start.')}>General recall</TwoStep>
-            <TwoStep onConfirm={() => patch({ status: 'finished', actual_start: start, ends_at: Date.now() + 5 * 60_000 }, 'Race finished.')}>Finish race</TwoStep>
-          </>
-        )}
-        {state !== 'replay' && state !== 'cancelled' && !running && r.status !== 'postponed' && r.status !== 'finished' && <Button size="sm" variant="ghost" onClick={() => patch({ status: 'postponed' }, 'Postponed: set a new start when ready.')}>Postpone</Button>}
-        {state !== 'cancelled' && state !== 'replay' && <TwoStep variant="secondary" onConfirm={() => patch({ status: 'abandoned' }, 'Abandoned.')}>Abandon</TwoStep>}
-        {state === 'cancelled' && <Button size="sm" onClick={() => patch({ status: 'scheduled' })}>Restore</Button>}
-        <CurrentRace r={r} />
-        <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className="rounded-md bg-ink-800 px-3 py-2 text-sm font-medium text-ink-100 hover:bg-ink-700" title="2D player in a new tab (key P)">▶ Player</a>
-        <Button size="sm" variant="ghost" title="A copy: next race number, same boats and course" onClick={() => act(() => api.post<{ id: number }>(`/api/racing/races/${r.id}/duplicate`), 'Next race created.').then((x: any) => x?.id && nav(`/racing/race/${x.id}`))}>+ Next race</Button>
-        <Button size="sm" variant="ghost" className="text-red-300" onClick={async () => { if (await ask('Delete this race?', 'Its course, boats and messages are removed. Tracker positions stay.', 'Delete')) void act(() => api.del(`/api/racing/races/${r.id}`), 'Deleted.').then(() => nav('/racing')); }}>Delete</Button>
-      </div>
+      {!over && (
+        <div className="card flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5">
+          <div className={cx('font-mono text-3xl font-bold tabular-nums', toStart != null && toStart > 0 && toStart < 300 ? 'text-amber-300' : running ? 'text-red-300' : 'text-ink-50')} title={start ? `Start ${new Date(start).toLocaleString()}` : 'No start time'}>
+            {toStart == null ? '--:--' : toStart > 0 ? `−${fmtDur(toStart)}` : fmtDur(-toStart)}
+          </div>
+          <div className="text-sm text-ink-500">{toStart == null ? 'Set a start' : toStart > 0 ? `to the start at ${fmtTime(start, tz)}` : `racing since ${fmtTime(start, tz)}`}</div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {before && (
+              <>
+                <span className="text-sm text-ink-500">Start in</span>
+                <span className="inline-flex overflow-hidden rounded-md border border-ink-700">{[1, 3, 5, 10].map((m) => <button key={m} onClick={() => startIn(m)} title={`Set the start ${m} min from now`} className="h-8 border-l border-ink-700 px-2.5 text-sm font-medium text-ink-200 first:border-l-0 hover:bg-ink-800">{m} min</button>)}</span>
+                <input type="datetime-local" aria-label="Scheduled start" className="input !h-8 !w-48 !py-0" value={toLocalInput(r.scheduled_start)} onChange={(e) => patch({ scheduled_start: e.target.value ? new Date(e.target.value).getTime() : null })} title="Scheduled start (your computer's time)" />
+                {r.status !== 'postponed' && <Button size="sm" className="!h-8" onClick={() => patch({ status: 'postponed' }, 'Postponed: set a new start when ready.')}>Postpone</Button>}
+                <TwoStep variant="primary" onConfirm={startNow} title="Gun now: start = this second">Start now</TwoStep>
+              </>
+            )}
+            {running && (
+              <>
+                <TwoStep onConfirm={() => patch({ status: 'general_recall', actual_start: null }, 'General recall: set a new start.')}>General recall</TwoStep>
+                <TwoStep variant="primary" onConfirm={() => patch({ status: 'finished', actual_start: start, ends_at: Date.now() + 5 * 60_000 }, 'Race finished.')}>Finish race</TwoStep>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }
@@ -148,7 +157,7 @@ function CurrentRace({ r }: { r: RaceDetail }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['tracking', 'config'], queryFn: () => api.get<{ config: { base: string; raceId: string } }>('/api/tracking'), refetchInterval: 5000 });
   const on = !!q.data && /^\s*own\s*$/i.test(q.data.config.base) && q.data.config.raceId === String(r.id);
-  if (on) return <Badge tone="error" title="TRACKING GFX shows this race">● On TRACKING GFX</Badge>;
+  if (on) return <Pill tone="green" className="!h-8 !px-3" title="TRACKING GFX shows this race">On TRACKING GFX</Pill>;
   return (
     <TwoStep title="TRACKING GFX reads this race; the stage and the group racing now follow" onConfirm={() => void act(async () => {
       if (r.setId) { await api.put('/api/stage', { setId: r.setId }); await api.put('/api/stage/group', { fleetId: r.fleet_id }); }
@@ -193,7 +202,7 @@ function Alerts({ r, live }: { r: RaceDetail; live?: Live }) {
   out.sort((x, y) => (x.tone === y.tone ? 0 : x.tone === 'error' ? -1 : 1));
   return (
     <section className="card overflow-hidden" aria-label="Needs attention">
-      <h2 className="border-b border-ink-800 px-4 py-2 text-sm font-semibold">Needs attention ({out.length})</h2>
+      <h2 className="border-b border-ink-800 px-4 py-2.5 text-sm font-semibold">Needs attention ({out.length})</h2>
       <ul className="divide-y divide-ink-800">
         {out.map((x) => (
           <li key={x.key} className="flex items-center gap-3 px-4 py-1.5 text-sm">
@@ -221,6 +230,7 @@ function RaceMap({ id }: { id: number }) {
 }
 
 function ControlTab({ r, live }: { r: RaceDetail; live?: Live }) {
+  const done = live?.race.state === 'replay' || live?.race.state === 'cancelled'; // no wind or messages to enter any more
   return (
     <div className="grid gap-4 xl:grid-cols-[1fr_360px]">
       <div className="min-w-0 space-y-4">
@@ -229,9 +239,9 @@ function ControlTab({ r, live }: { r: RaceDetail; live?: Live }) {
         <RaceMap id={r.id} />
       </div>
       <div className="space-y-4">
-        <WindPanel r={r} live={live} />
+        {!done && <WindPanel r={r} live={live} />}
+        {!done && <MessagesPanel r={r} live={live} />}
         <ViewerPanel r={r} />
-        <MessagesPanel r={r} live={live} />
       </div>
     </div>
   );
@@ -248,34 +258,37 @@ function statusBadge(a: Actor) {
 function Leaderboard({ live }: { live?: Live }) {
   if (!live) return <div className="card"><Loading /></div>;
   const legs = live.course.filter((c) => c.kind !== 'extra_mark').length;
+  const done = live.race.state === 'replay'; // then only the outcome matters, not the progress and the signal
   return (
     <section className="card overflow-hidden">
-      <h2 className="flex items-center gap-2 border-b border-ink-800 px-4 py-2 text-sm font-semibold">Live ranking <span className="text-xs font-normal text-ink-500">refreshes every 2 s</span></h2>
+      <h2 className="flex items-center gap-2 border-b border-ink-800 px-4 py-2 text-sm font-semibold">{done ? 'Final ranking' : 'Live ranking'}</h2>
       {!live.actors.length ? <div className="p-6"><Empty title="No boats in this race">Open the Boats tab and fill them from the group.</Empty></div> : (
-        <div className="overflow-x-auto"><table className="w-full min-w-[680px] whitespace-nowrap text-sm [&_td+td]:pl-3 [&_th+th]:pl-3">
-          <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500">
-            <tr><th className="px-4 py-2">#</th><th>Boat</th><th>Status</th><th>Progress</th><th className="text-right">Next mark</th><th className="text-right">Gap</th><th className="text-right">Speed</th><th className="text-right">VMG</th><th className="px-4 text-right">Tracker</th></tr>
+        <div className="overflow-x-auto"><table className={cx('tbl', !done && 'min-w-[760px]')}>
+          <thead>
+            <tr><th>#</th><th>Boat</th><th>Status</th>{!done && <th>Progress</th>}<th className="num">{done ? 'Time' : 'Next mark'}</th><th className="num">Gap</th>{!done && <><th className="num">Speed</th><th className="num">VMG</th><th className="num">Tracker</th></>}</tr>
           </thead>
-          <tbody className="divide-y divide-ink-800">
+          <tbody>
             {live.actors.map((a) => (
-              <tr key={a.id} className="hover:bg-ink-900/60">
-                <td className="px-4 py-2 text-lg font-bold tabular-nums text-ink-50">{a.rank ?? '–'}</td>
-                <td><span className="mr-2 inline-block h-4 w-1.5 rounded-sm align-middle" style={{ background: a.color }} /><b className="text-ink-50">{a.sail}</b> <span className="text-ink-400">{a.name}</span>{a.penaltyS > 0 && <span className="ml-1 text-xs text-amber-300">+{a.penaltyS}s</span>}</td>
+              <tr key={a.id} >
+                <td className="font-semibold tabular-nums text-ink-50">{a.rank ?? '–'}</td>
+                <td><Colour c={a.color} /><b className="text-ink-50">{a.sail}</b> <span className="text-ink-400">{a.name}</span>{a.penaltyS > 0 && <span className="ml-1 text-xs text-amber-300">+{a.penaltyS}s</span>}</td>
                 <td>{statusBadge(a)}</td>
-                <td className="w-32">
+                {!done && <td className="w-32">
                   <div className="h-1.5 rounded bg-ink-800"><div className="h-1.5 rounded bg-accent-400" style={{ width: `${legs ? Math.min(100, (a.passed / legs) * 100) : 0}%` }} /></div>
                   <div className="mt-0.5 text-[11px] text-ink-500">{a.passed}/{legs} marks</div>
-                </td>
-                <td className="text-right text-xs text-ink-300">{a.next ? <>{a.next} <span className="text-ink-500">{a.distToNextM != null ? `${Math.round(a.distToNextM)} m` : ''}</span></> : a.finishedAt ? fmtDur(a.elapsedS) : '—'}</td>
-                <td className="text-right tabular-nums text-ink-300">{a.rank === 1 ? 'leader' : a.gapS != null ? `+${fmtDur(a.gapS)}` : '—'}</td>
-                <td className="text-right tabular-nums text-ink-200">{a.speedKn != null ? `${a.speedKn.toFixed(1)} kn` : '—'}</td>
-                <td className="text-right tabular-nums text-ink-400">{a.vmgKn != null ? a.vmgKn.toFixed(1) : '—'}</td>
-                <td className="px-4 text-right text-xs">
+                </td>}
+                <td className="num text-xs text-ink-300">{a.next ? <>{a.next} <span className="text-ink-500">{a.distToNextM != null ? `${Math.round(a.distToNextM)} m` : ''}</span></> : a.finishedAt ? fmtDur(a.elapsedS) : '—'}</td>
+                <td className="num text-ink-300">{a.rank === 1 ? 'leader' : a.gapS != null ? `+${fmtDur(a.gapS)}` : '—'}</td>
+                {!done && <>
+                <td className="num text-ink-200">{a.speedKn != null ? `${a.speedKn.toFixed(1)} kn` : '—'}</td>
+                <td className="num text-ink-400">{a.vmgKn != null ? a.vmgKn.toFixed(1) : '—'}</td>
+                <td className="num text-xs">
                   <span className={cx(a.ageS == null ? 'text-red-400' : a.ageS < 30 ? 'text-emerald-400' : a.ageS < 300 ? 'text-amber-300' : 'text-ink-500')} title="Age of the last position">
                     {a.tracker ? `T${a.tracker}` : 'no tracker'}{a.onBackup && ' (backup)'} · {fmtAge(a.ageS)}
                   </span>
                   {a.battery != null && <span className={cx('ml-1', a.battery < 20 ? 'text-red-400' : 'text-ink-500')}>{a.battery}%</span>}
                 </td>
+                </>}
               </tr>
             ))}
           </tbody>
@@ -381,21 +394,21 @@ function BoatsTab({ r }: { r: RaceDetail }) {
     <section className="card overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-4 py-2">
         <h2 className="text-sm font-semibold">Boats ({r.boats.length})</h2>
-        <span className="text-xs text-ink-500">From {r.group ?? 'no group'} in vMix graphics → Groups. Trackers come from Teams &amp; trackers; change them here for this race only.</span>
+        <span className="text-xs text-ink-500">From {r.group ?? 'no group'} in Teams &amp; results → Groups. Trackers come from Tracking → Trackers; change them here for this race only.</span>
         <Button size="sm" className="ml-auto" onClick={() => act(() => api.post(`/api/racing/races/${r.id}/boats/fill`), 'Boats and trackers filled from the group.')}>Fill from group &amp; team trackers</Button>
       </div>
       {missing.length > 0 && <div className="border-b border-ink-800 bg-amber-950/30 px-4 py-2 text-sm text-amber-200">Not in this race: {missing.map((t) => t.code).join(', ')}. “Fill from group” adds them.</div>}
-      <div className="overflow-x-auto"><table className="w-full min-w-[820px] text-sm">
-        <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500"><tr><th className="px-4 py-2">Boat</th><th>Tracker 1</th><th>Tracker 2</th><th>Tracker 3</th><th>Status</th><th>Penalty s</th><th>In race</th><th /></tr></thead>
-        <tbody className="divide-y divide-ink-800">
+      <div className="overflow-x-auto"><table className="tbl min-w-[900px]">
+        <thead><tr><th>Boat</th><th>Tracker 1</th><th>Tracker 2</th><th>Tracker 3</th><th>Status</th><th>Penalty s</th><th>In race</th><th /></tr></thead>
+        <tbody>
           {r.boats.map((b) => (
-            <tr key={b.team_id} className={cx('group hover:bg-ink-900/60', !b.active && 'opacity-50')}>
-              <td className="px-4 py-1.5"><b className="text-ink-50">{b.code}</b> <span className="text-ink-400">{b.name}</span></td>
-              {(['tracker1_id', 'tracker2_id', 'tracker3_id'] as const).map((k) => <td key={k} className="pr-2"><TrackerSelect value={b[k]} trackers={realTrackers(trackers, b[k])} onChange={(v) => set(b.team_id, { [k]: v })} /></td>)}
-              <td className="pr-2"><select className={cx('input !py-1 text-sm', b.committee_status && '!border-red-800 text-red-300')} value={b.committee_status ?? ''} onChange={(e) => set(b.team_id, { committee_status: e.target.value })}>{STATUSES.map((s) => <option key={s} value={s}>{s || '—'}</option>)}</select></td>
-              <td className="pr-2"><input className="input !w-20 !py-1 text-sm" type="number" defaultValue={b.penalty_s || ''} onBlur={(e) => Number(e.target.value || 0) !== b.penalty_s && set(b.team_id, { penalty_s: Number(e.target.value || 0) })} /></td>
+            <tr key={b.team_id} className={cx('group', !b.active && 'opacity-50')}>
+              <td><b className="text-ink-50">{b.code}</b> <span className="text-ink-400">{b.name}</span></td>
+              {(['tracker1_id', 'tracker2_id', 'tracker3_id'] as const).map((k) => <td key={k}><TrackerSelect value={b[k]} trackers={realTrackers(trackers, b[k])} onChange={(v) => set(b.team_id, { [k]: v })} /></td>)}
+              <td><select aria-label="Status" className={cx('cell', b.committee_status ? 'font-semibold text-red-300' : 'empty')} value={b.committee_status ?? ''} onChange={(e) => set(b.team_id, { committee_status: e.target.value })}>{STATUSES.map((s) => <option key={s} value={s}>{s || 'Racing'}</option>)}</select></td>
+              <td><input aria-label="Penalty in seconds" className="cell !w-20 tabular-nums" type="number" defaultValue={b.penalty_s || ''} onBlur={(e) => Number(e.target.value || 0) !== b.penalty_s && set(b.team_id, { penalty_s: Number(e.target.value || 0) })} /></td>
               <td><input type="checkbox" checked={!!b.active} onChange={(e) => set(b.team_id, { active: e.target.checked })} /></td>
-              <td className="pr-4 text-right"><button className="invisible text-xs text-red-300 group-hover:visible" onClick={() => act(() => api.del(`/api/racing/races/${r.id}/boats/${b.team_id}`))}>remove</button></td>
+              <td className="pr-4 num"><button className="invisible text-xs text-red-300 group-hover:visible" onClick={() => act(() => api.del(`/api/racing/races/${r.id}/boats/${b.team_id}`))}>remove</button></td>
             </tr>
           ))}
         </tbody>
@@ -536,11 +549,11 @@ function CourseList({ r, look, onLook }: { r: RaceDetail; look: number | null; o
 // ---------- split times and how sure they are ----------
 
 const GRADE: Record<PassingCheck['grade'], { label: string; cell: string }> = {
-  ok: { label: 'Sure', cell: 'bg-emerald-950/70 text-emerald-200 hover:bg-emerald-900/70' },
-  manual: { label: 'By hand', cell: 'bg-sky-950/80 text-sky-200 hover:bg-sky-900/70' },
-  uncertain: { label: 'Unsure', cell: 'bg-amber-950/80 text-amber-200 hover:bg-amber-900/70' },
-  error: { label: 'Doubtful', cell: 'bg-red-950/80 text-red-200 hover:bg-red-900/70' },
-  missed: { label: 'Not counted', cell: 'bg-red-950/40 text-red-300 ring-1 ring-inset ring-red-800 hover:bg-red-900/50' },
+  ok: { label: 'Sure', cell: 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25' },
+  manual: { label: 'By hand', cell: 'bg-accent-500/20 text-accent-300 hover:bg-accent-500/30' },
+  uncertain: { label: 'Unsure', cell: 'bg-amber-500/25 text-amber-200 hover:bg-amber-500/40' },
+  error: { label: 'Doubtful', cell: 'bg-red-500/25 text-red-200 hover:bg-red-500/40' },
+  missed: { label: 'Not counted', cell: 'bg-red-500/10 text-red-300 ring-1 ring-inset ring-red-400 hover:bg-red-500/20' },
 };
 
 function SplitsTab({ r, live }: { r: RaceDetail; live?: Live }) {
@@ -571,11 +584,11 @@ function SplitsTab({ r, live }: { r: RaceDetail; live?: Live }) {
         </div>
         {!course.length ? <div className="p-6"><Empty title="No course yet">Set it in Courses.</Empty></div> : (
           <div className="overflow-x-auto"><table className="w-full border-separate border-spacing-1 text-sm">
-            <thead className="text-[11px] uppercase tracking-wider text-ink-500"><tr><th className="px-3 py-1 text-left">Boat</th>{course.map((c) => <th key={c.index} className="px-1 text-center" title={c.label}>{c.shortName || c.label}</th>)}</tr></thead>
+            <thead className="text-xs font-medium text-ink-500"><tr><th className="px-3 py-1 text-left">Boat</th>{course.map((c) => <th key={c.index} className="px-1 text-center" title={c.label}>{c.shortName || c.label}</th>)}</tr></thead>
             <tbody>
               {live.actors.map((a) => (
                 <tr key={a.id}>
-                  <td className="whitespace-nowrap px-3"><span className="mr-2 inline-block h-4 w-1.5 rounded-sm align-middle" style={{ background: a.color }} /><b className="text-ink-50">{a.sail}</b></td>
+                  <td className="whitespace-nowrap px-3"><Colour c={a.color} /><b className="text-ink-50">{a.sail}</b></td>
                   {course.map((p) => {
                     const c = of(a.id, p.index), on = pick?.boat === a.id && pick.index === p.index;
                     return <td key={p.index} className="p-0"><button onClick={() => choose(a.id, p.index, c)} title={c?.reason ?? (c ? GRADE[c.grade].label : 'Not there yet')}
@@ -631,25 +644,25 @@ function ResultsTab({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
           <a className="rounded-md px-3 py-1 text-xs text-ink-300 hover:bg-ink-800" href={`/api/racing/races/${r.id}/results.csv`}>CSV</a>
           <a className="rounded-md px-3 py-1 text-xs text-ink-300 hover:bg-ink-800" href={`/api/racing/races/${r.id}/tracks.gpx`}>Tracks GPX</a>
           <Button size="sm" variant="primary" disabled={!r.fleet_id}
-            title={r.fleet_id ? `Writes the points into vMix graphics → Results, ${r.group}, column R${r.race_no}` : 'Not in a group'}
+            title={r.fleet_id ? `Writes the points into Teams & results → Results, ${r.group}, column R${r.race_no}` : 'Not in a group'}
             onClick={async () => { if (allDone || await ask('Not every boat has finished', 'Boats still racing get no points yet. Send anyway? You can send again later.', 'Send', false)) void act(() => api.post(`/api/racing/races/${r.id}/results`), `Results written to ${r.group} R${r.race_no}.`); }}>
             {r.fleet_id ? `Send to vMix results (${r.group} · R${r.race_no})` : 'Not in a group: no vMix results'}
           </Button>
         </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500">
-            <tr><th className="px-4 py-2">#</th><th>Boat</th><th>Status</th><th className="text-right">Elapsed</th><th className="text-right">Corrected</th>{marks.map((m) => <th key={m.index} className="px-2 text-right">{m.shortName || m.label}</th>)}</tr>
+        <table className="tbl">
+          <thead>
+            <tr><th>#</th><th>Boat</th><th>Status</th><th className="num">Elapsed</th><th className="num">Corrected</th>{marks.map((m) => <th key={m.index} className="num">{m.shortName || m.label}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-ink-800">
+          <tbody>
             {live.actors.map((a) => (
               <tr key={a.id}>
-                <td className="px-4 py-1.5 font-bold">{a.rank ?? '–'}</td>
+                <td className="font-bold">{a.rank ?? '–'}</td>
                 <td><b>{a.sail}</b> <span className="text-ink-400">{a.name}</span></td>
                 <td>{statusBadge(a)}</td>
-                <td className="text-right tabular-nums">{fmtDur(a.elapsedS)}</td>
-                <td className="text-right tabular-nums">{a.finishedAt && a.penaltyS ? fmtDur((a.elapsedS ?? 0) + a.penaltyS) : '—'}</td>
+                <td className="num">{fmtDur(a.elapsedS)}</td>
+                <td className="num">{a.finishedAt && a.penaltyS ? fmtDur((a.elapsedS ?? 0) + a.penaltyS) : '—'}</td>
                 {marks.map((m) => <PassingCell key={m.index} raceId={r.id} a={a} index={m.index} start={live.race.startAt} />)}
               </tr>
             ))}
@@ -677,7 +690,7 @@ function PassingCell({ raceId, a, index, start }: { raceId: number; a: Actor; in
     void act(() => api.put(`/api/racing/races/${raceId}/passings`, { teamId: a.id, waypointNo: index + 1, at: s == null ? null : gun + s * 1000 }), s == null ? 'Back to the detected time.' : 'Time corrected.');
   };
   return (
-    <td className="px-2 text-right text-xs tabular-nums text-ink-300">
+    <td className="num text-ink-300">
       {edit != null
         ? <input autoFocus className="input !w-20 !px-1.5 !py-0.5 text-right text-xs" value={edit} placeholder="mm:ss" onChange={(e) => setEdit(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === 'Enter') save(); if (e.key === 'Escape') setEdit(null); }} />
         : <button disabled={gun == null} onClick={() => setEdit(shown)} className={cx('rounded px-1.5 py-0.5 hover:bg-ink-800', p?.edited && 'font-semibold text-amber-300')} title={p?.edited ? 'Corrected by hand. Clear it to go back to the detected time.' : 'Click to correct'}>{shown || '—'}</button>}
@@ -711,30 +724,30 @@ function AnalyticsTab({ id, live }: { id: number; live?: Live }) {
           ['Upwind TWA', a.wind.upwindTwa != null ? `${Math.round(a.wind.upwindTwa)}°` : '—'],
           ['Start line', a.start?.lineLengthM != null ? `${a.start.lineLengthM} m` : '—'],
           ['Line bias', a.start?.biasDeg != null ? `${a.start.biasDeg}° ${a.start.favoured === 'A' ? 'pin' : 'boat'} end` : '—'],
-        ].map(([l, v]) => <div key={l as string} className="card px-4 py-3"><div className="text-[11px] uppercase tracking-wider text-ink-500">{l}</div><div className="text-xl font-bold tabular-nums">{v}</div></div>)}
+        ].map(([l, v]) => <div key={l as string} className="card px-4 py-3"><div className="text-xs text-ink-500">{l}</div><div className="text-xl font-bold tabular-nums">{v}</div></div>)}
       </div>
       <section className="card overflow-x-auto">
-        <h2 className="border-b border-ink-800 px-4 py-2 text-sm font-semibold">Boats</h2>
-        <table className="w-full text-sm">
-          <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500">
-            <tr><th className="px-4 py-2">Boat</th><th className="text-right">Sailed</th><th className="text-right">Avg</th><th className="text-right">Max</th><th className="text-right">Tacks</th><th className="text-right">Gybes</th><th className="text-right">Tack loss</th><th className="text-right">Led</th><th className="text-right">At gun</th><th className="text-right">Crossed</th>{a.legs.map((l) => <th key={l.leg} className="px-2 text-right" title={`${l.from} → ${l.to}, ${l.lengthM} m`}>L{l.leg} {l.type === 'upwind' ? '↑' : l.type === 'downwind' ? '↓' : ''}</th>)}</tr>
+        <h2 className="border-b border-ink-800 px-4 py-2.5 text-sm font-semibold">Boats</h2>
+        <table className="tbl">
+          <thead>
+            <tr><th>Boat</th><th className="num">Sailed</th><th className="num">Avg</th><th className="num">Max</th><th className="num">Tacks</th><th className="num">Gybes</th><th className="num">Tack loss</th><th className="num">Led</th><th className="num">At gun</th><th className="num">Crossed</th>{a.legs.map((l) => <th key={l.leg} className="num" title={`${l.from} → ${l.to}, ${l.lengthM} m`}>L{l.leg} {l.type === 'upwind' ? '↑' : l.type === 'downwind' ? '↓' : ''}</th>)}</tr>
           </thead>
-          <tbody className="divide-y divide-ink-800">
+          <tbody>
             {a.boats.map((b) => {
               const s = a.start?.boats.find((x) => x.id === b.id);
               return (
                 <tr key={b.id}>
-                  <td className="px-4 py-1.5"><span className="mr-2 inline-block h-3 w-1.5 rounded-sm align-middle" style={{ background: color(b.id) }} /><b>{sail(b.id)}</b></td>
-                  <td className="text-right tabular-nums">{(b.totals.sailedM / 1000).toFixed(2)} km</td>
-                  <td className="text-right tabular-nums">{b.totals.avgSogKn} kn</td>
-                  <td className="text-right tabular-nums">{b.totals.maxSogKn} kn</td>
-                  <td className="text-right">{b.totals.tacks}</td>
-                  <td className="text-right">{b.totals.gybes}</td>
-                  <td className="text-right tabular-nums">{b.totals.avgTackLossM != null ? `${b.totals.avgTackLossM} m` : '—'}</td>
-                  <td className="text-right tabular-nums">{fmtDur(b.totals.leadMs / 1000)}</td>
-                  <td className="text-right tabular-nums">{s ? <>{s.distToLineM != null ? `${s.distToLineM} m` : '—'} {s.ocs && <Badge tone="error">OCS</Badge>}</> : '—'}</td>
-                  <td className="text-right tabular-nums">{s?.crossedAfterS != null ? `+${s.crossedAfterS}s` : '—'}</td>
-                  {a.legs.map((l) => { const x = b.legs.find((y) => y.leg === l.leg); return <td key={l.leg} className="px-2 text-right text-xs tabular-nums" title={x?.avgVmgKn != null ? `VMG ${x.avgVmgKn} kn` : ''}>{x ? <>{fmtDur(x.timeS)} <span className={cx((x.gained ?? 0) > 0 ? 'text-emerald-400' : (x.gained ?? 0) < 0 ? 'text-red-400' : 'text-ink-500')}>{x.legRank ? `(${x.legRank})` : ''}</span></> : '—'}</td>; })}
+                  <td><Colour c={color(b.id)} /><b>{sail(b.id)}</b></td>
+                  <td className="num">{(b.totals.sailedM / 1000).toFixed(2)} km</td>
+                  <td className="num">{b.totals.avgSogKn} kn</td>
+                  <td className="num">{b.totals.maxSogKn} kn</td>
+                  <td className="num">{b.totals.tacks}</td>
+                  <td className="num">{b.totals.gybes}</td>
+                  <td className="num">{b.totals.avgTackLossM != null ? `${b.totals.avgTackLossM} m` : '—'}</td>
+                  <td className="num">{fmtDur(b.totals.leadMs / 1000)}</td>
+                  <td className="num">{s ? <>{s.distToLineM != null ? `${s.distToLineM} m` : '—'} {s.ocs && <Badge tone="error">OCS</Badge>}</> : '—'}</td>
+                  <td className="num">{s?.crossedAfterS != null ? `+${s.crossedAfterS}s` : '—'}</td>
+                  {a.legs.map((l) => { const x = b.legs.find((y) => y.leg === l.leg); return <td key={l.leg} className="num" title={x?.avgVmgKn != null ? `VMG ${x.avgVmgKn} kn` : ''}>{x ? <>{fmtDur(x.timeS)} <span className={cx((x.gained ?? 0) > 0 ? 'text-emerald-400' : (x.gained ?? 0) < 0 ? 'text-red-400' : 'text-ink-500')}>{x.legRank ? `(${x.legRank})` : ''}</span></> : '—'}</td>; })}
                 </tr>
               );
             })}

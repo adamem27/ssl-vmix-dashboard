@@ -1,3 +1,4 @@
+import { PageHead, Tabs } from '../components/kit';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -37,22 +38,13 @@ export function ResultsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="mr-auto">
-          <h1 className="text-2xl font-bold">Results</h1>
-          <p className="text-sm text-ink-400">Overall results of each group. Rows are the standing (top = 1st). Points add up the race scores unless you type them. Sheet “Results” lists the groups of the stage chosen at the top, one row per team.</p>
-        </div>
-      </div>
+      <PageHead title="Results" sub="The overall standing of each group, best team first. Points add up the race scores unless you type them." />
       {!sets.data?.length ? (
         <Empty title="No groups yet" action={<Link to="/vmix/groups" className="text-accent-300 hover:underline">Create groups</Link>}>Results follow the groups of each stage.</Empty>
       ) : (
         <>
-          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Stage">
-            {sets.data.filter((s) => !stage.data?.current || s.id === stage.data.current.id || s.id === params.get('set')).map((s) => (
-              <button key={s.id} role="tab" aria-selected={s.id === setId} onClick={() => setParams({ set: s.id }, { replace: true })}
-                className={cx('rounded-md border px-3 py-1.5 text-sm', s.id === setId ? 'border-accent-500 bg-accent-500/15 text-accent-300' : 'border-ink-700 text-ink-300 hover:bg-ink-800')}>{s.name}</button>
-            ))}
-          </div>
+          <Tabs label="Stage" value={setId ?? ''} onChange={(k) => setParams({ set: k }, { replace: true })}
+            items={sets.data.filter((s) => !stage.data?.current || s.id === stage.data.current.id || s.id === params.get('set')).map((s) => ({ key: s.id, label: s.name }))} />
           {groups.isLoading ? <Loading /> : groups.error ? <ErrorBox error={groups.error} onRetry={() => groups.refetch()} /> : (
             <div className="grid gap-4 2xl:grid-cols-2">
               {groups.data!.map((g) => <GroupCard key={g.fleetId} g={g} teamById={teamById} />)}
@@ -134,7 +126,7 @@ function GroupCard({ g, teamById }: { g: Group; teamById: Map<string, Team> }) {
   return (
     <section className="card overflow-hidden">
       <header className="flex flex-wrap items-end gap-2 border-b border-ink-800 px-3 py-2">
-        <label className="min-w-0 flex-1"><span className="label">{g.fleetName} · Title</span>
+        <label className="min-w-[180px] flex-1"><span className="label">{g.fleetName} · Title</span>
           <SaveInput value={g.title} onSave={(title) => void put({ title })} label="Title" maxLength={120} className="font-semibold" /></label>
         <span className="w-44 pb-1 text-xs text-ink-500" title="LOCALIZATION / LOCATION on the board: the event's place, fixed">RIO DE JANEIRO, BRAZIL</span>
         <div className="flex items-center gap-1" aria-label="Races">
@@ -164,7 +156,7 @@ function GroupCard({ g, teamById }: { g: Group; teamById: Map<string, Team> }) {
       {!rows.length ? <p className="px-4 py-6 text-sm text-ink-500">No teams in this group yet. Put teams in it on the Groups page.</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="text-[10px] uppercase tracking-wide text-ink-500">
+            <thead className="text-[10px]  text-ink-500">
               <tr>
                 <th className="w-8 px-1 py-1 text-center">#</th><th className="w-6" /><th className="px-1 py-1 text-left">Team</th>
                 {Array.from({ length: g.races }, (_, i) => <th key={i} className="w-11 px-0.5 py-1 text-center">R{i + 1}</th>)}

@@ -84,7 +84,7 @@ export function SailorFormModal({ open, onClose, teamId, sailor }: { open: boole
           {current ? (
             <AssetSlot ownerKind="sailors" ownerId={current.id} slot={{ key: 'photo', label: 'Photo' }} asset={current.photo} bg="dark" accept="png+jpg" aspect="aspect-[4/5]" onChanged={reloadPhoto} />
           ) : (
-            <div className="flex aspect-[4/5] items-center justify-center rounded-xl border border-dashed border-ink-700 p-4 text-center text-xs text-ink-500">Add a photo after saving the sailor.</div>
+            <div className="flex aspect-[4/5] items-center justify-center rounded-lg border border-dashed border-ink-700 p-4 text-center text-xs text-ink-500">Add a photo after saving the sailor.</div>
           )}
         </div>
         <div className="space-y-4">

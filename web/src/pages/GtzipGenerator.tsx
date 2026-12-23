@@ -927,7 +927,7 @@ function Num({ label, value, onChange, step = 1, k }: { label: string; value: nu
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <div className="space-y-2 border-t border-ink-800 pt-2"><div className="text-[11px] font-semibold uppercase tracking-wide text-ink-500">{title}</div>{children}</div>;
+  return <div className="space-y-2 border-t border-ink-800 pt-2"><div className="text-[11px] font-semibold  text-ink-500">{title}</div>{children}</div>;
 }
 
 function colorParts(c: string | undefined): { hex: string; alpha: number } {
@@ -1051,7 +1051,7 @@ function Properties({ info, doc, tpl, images, mutate, commit, focusTick = 0 }: {
       </Section>}
 
       <details className="border-t border-ink-800 pt-2">
-        <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wide text-ink-500">All attributes</summary>
+        <summary className="cursor-pointer text-[11px] font-semibold  text-ink-500">All attributes</summary>
         <AttrTable node={n} setAttr={setAttr} />
       </details>
     </div>
@@ -1257,7 +1257,7 @@ function Animations({ doc, mutate, selNames, onStandard }: { doc: GtNode; mutate
               </span>
             </div>
             <div className="space-y-1">
-              <div className="grid grid-cols-[minmax(0,1fr)_4.25rem_3.75rem_3.75rem_4.25rem_1rem] gap-1 text-[10px] uppercase text-ink-500">
+              <div className="grid grid-cols-[minmax(0,1fr)_4.25rem_3.75rem_3.75rem_4.25rem_1rem] gap-1 text-[10px] text-ink-500">
                 <span>Element</span><span>Type</span><span>Delay</span><span>Dur.</span><span>Direction</span><span />
               </div>
               {list.map(({ a, i }) => (

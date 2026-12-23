@@ -8,7 +8,7 @@ export interface RaceItem {
   id: number; name: string; fleetId: string | null; setId: string | null; stage: string | null; raceNo: number;
   status: string; state: RaceState; startAt: number | null; scheduledStart: number | null; actualStart: number | null;
   boats: number; noTracker: number; /** boats heard in the last minute */ online: number; hasCourse: boolean; resultsSentAt: string | null;
-  /** simulated boats (Race board → Rehearsal) */
+  /** simulated boats (Races → New race → Rehearsal) */
   rehearsal: boolean;
 }
 export interface TeamRef { id: string; code: string; name: string }
@@ -28,7 +28,7 @@ export interface Overview {
   marks: Mark[];
   live: number[];
   receiver: { messages: number; fixes: number; lastAt: number; port: number | null; error: string };
-  /** a finished race writes its points into vMix graphics → Results by itself */
+  /** a finished race writes its points into Teams & results → Results by itself */
   autoResults: boolean;
   simulating: number[];
 }
@@ -89,12 +89,6 @@ export function useAct() {
   return (f: () => Promise<unknown>, ok?: string) => m.mutateAsync(f).then((r) => { if (ok) toast.ok(ok); return r; }, () => undefined);
 }
 
-export const stateTone: Record<RaceState, string> = {
-  live: 'bg-red-500 animate-pulse',
-  upcoming: 'bg-sky-400',
-  replay: 'bg-ink-500',
-  cancelled: 'bg-ink-700',
-};
 export const stateLabel: Record<RaceState, string> = { live: 'Live', upcoming: 'Upcoming', replay: 'Finished', cancelled: 'Cancelled' };
 
 export function fmtTime(ms: number | string | null | undefined, tz?: string, withDate = false) {

@@ -75,7 +75,7 @@ export function LineupPanel({ teamId, date, tz }: { teamId: string; date: string
   return (
     <section className="card mt-4" aria-label="Line-up">
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-ink-200">Line-up</h2>
+        <h2 className="text-sm font-bold  text-ink-200">Line-up</h2>
         <span className="text-xs text-ink-500">
           {l.syncedAt ? <>Filled from the declaration of {fmtDate(l.syncedDate!)} at {fmtDateTime(l.syncedAt, tz)}{l.updatedAt && l.updatedAt > l.syncedAt ? ', edited since' : ''}.</> : l.exists ? 'Entered by hand.' : 'Empty so far.'}
         </span>
@@ -113,7 +113,7 @@ export function LineupPanel({ teamId, date, tz }: { teamId: string; date: string
                   onDragEnd={() => { setDrag(null); setOver(null); }} title="Drag to move this place"
                   className="flex cursor-grab select-none items-center gap-1 rounded px-1 py-0.5 hover:bg-ink-850">
                   <span className="text-ink-500" aria-hidden>⠿</span>
-                  <span className="text-xs font-bold uppercase tracking-wide text-ink-200">{def?.label ?? r.slot}</span>
+                  <span className="text-xs font-bold  text-ink-200">{def?.label ?? r.slot}</span>
                 </span>
                 <span className="flex-1" />
                 <button onClick={() => setRow(r.slot, { captain: !r.captain })} aria-pressed={r.captain} title={r.captain ? 'Captain (click to remove)' : 'Make captain'}

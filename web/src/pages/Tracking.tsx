@@ -99,9 +99,9 @@ export function TrackingPage() {
           <RaceCard v={v} save={save} onRefresh={async () => {
             try { const r = await api.post<TrackingView>('/api/tracking/refresh'); qc.setQueryData(['tracking'], r); toast.ok('Race times read again from GeoRacing'); } catch (e) { toast.error(e); }
           }} />
-          <section className="rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+          <section className="rounded-lg border border-ink-800 bg-ink-900/50 p-4">
             <div className="mb-3 flex items-center gap-2">
-              <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Graphics</h2>
+              <h2 className="mr-auto text-sm font-bold  text-ink-300">Graphics</h2>
               <span className="text-xs text-ink-500">IN / OUT on the overlay set on the right</span>
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
@@ -134,9 +134,9 @@ function RaceControlLink({ v }: { v: TrackingView }) {
   const w = v.wind;
   const used = w.mode === 'manual' ? w.manual : w.mode === 'auto' ? w.auto : null;
   return (
-    <section className="space-y-2 rounded-xl border border-accent-500/40 bg-accent-500/5 p-4">
+    <section className="space-y-2 rounded-lg border border-accent-500/40 bg-accent-500/5 p-4">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Race control</h2>
+        <h2 className="mr-auto text-sm font-bold  text-ink-300">Race control</h2>
         <Link to="/vmix/tracking-map" className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-bold text-white hover:bg-accent-400">Tracking map →</Link>
       </div>
       <div className="text-sm text-ink-300">
@@ -160,9 +160,9 @@ function TopBar({ v, save, vmixOk }: { v: TrackingView; save: Save; vmixOk?: boo
     : v.push.error || vmixOk === false ? { tone: 'error' as const, text: vmixOk === false || /not answer|ECONNREFUSED|fetch failed/i.test(v.push.error) ? 'vMix: not answering' : `vMix: ${v.push.error.slice(0, 60)}`, title: v.push.error }
     : { tone: 'ok' as const, text: pushAgo !== null ? `vMix: sent ${pushAgo} s ago` : 'vMix: waiting' };
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-ink-800 bg-ink-900/50 px-4 py-3">
+    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-ink-800 bg-ink-900/50 px-4 py-3">
       <div className="mr-auto min-w-0">
-        <h1 className="text-2xl font-bold">Tracking GFX</h1>
+        <h1 className="text-xl font-semibold text-ink-50">Tracking GFX</h1>
         <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
           <Dot tone={geo.tone} /><span className="text-ink-300">{geo.text}</span>
           <span className="text-ink-700">→</span>
@@ -172,7 +172,7 @@ function TopBar({ v, save, vmixOk }: { v: TrackingView; save: Save; vmixOk?: boo
       </div>
       <button
         onClick={() => save({ enabled: !on })}
-        className={cx('flex items-center gap-3 rounded-xl border-2 px-5 py-3 text-left transition',
+        className={cx('flex items-center gap-3 rounded-lg border-2 px-5 py-3 text-left transition',
           on ? 'border-emerald-500 bg-emerald-950/50 hover:bg-emerald-950/80' : 'border-ink-600 bg-ink-950 hover:border-ink-400')}
         title={on ? 'Click to stop writing to vMix' : 'Click to start writing to vMix'}>
         <span className={cx('relative h-7 w-12 rounded-full transition', on ? 'bg-emerald-500' : 'bg-ink-700')}>
@@ -211,9 +211,9 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
     return { tone: 'neutral' as const, text: `in ${fmtDur((st - v.now) / 1000)}` };
   };
   return (
-    <section className="rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+    <section className="rounded-lg border border-ink-800 bg-ink-900/50 p-4">
       <div className="mb-3 flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Race</h2>
+        <h2 className="mr-auto text-sm font-bold  text-ink-300">Race</h2>
         <Button size="sm" variant="ghost" onClick={onRefresh} title="Read the start times from GeoRacing now (they are also read every 5 s)">↻ Refresh times</Button>
       </div>
 
@@ -229,7 +229,7 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
             <div className={cx('font-mono text-3xl font-black tabular-nums', toStart > 0 ? 'text-amber-300' : 'text-emerald-300')}>
               {toStart > 0 ? `−${fmtDur(toStart)}` : fmtDur(-toStart)}
             </div>
-            <div className="text-xs uppercase tracking-wide text-ink-400">{toStart > 0 ? 'to the start' : PHASE[v.phase]}</div>
+            <div className="text-xs  text-ink-400">{toStart > 0 ? 'to the start' : PHASE[v.phase]}</div>
           </div>
         )}
       </div>
@@ -345,8 +345,8 @@ function RaceRow({ selected, onClick, title, sub, badge }: { selected: boolean; 
 function OutputCard({ v, save }: { v: TrackingView; save: Save }) {
   const c = v.config;
   return (
-    <section className="space-y-4 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
-      <h2 className="text-sm font-bold uppercase tracking-widest text-ink-300">vMix output</h2>
+    <section className="space-y-4 rounded-lg border border-ink-800 bg-ink-900/50 p-4">
+      <h2 className="text-sm font-bold  text-ink-300">vMix output</h2>
       <GraphicOutputs v={v} save={save} />
       <div>
         <div className="label">Head to head: places compared</div>
@@ -383,9 +383,9 @@ export function WindCard({ v, save }: { v: TrackingView; save: Save }) {
   const autoText = w.auto === null ? 'no reading yet: needs boats racing upwind or downwind'
     : `from the boats${w.autoAgeS !== null ? (w.autoAgeS <= 2 ? ' · now' : ` · read ${w.autoAgeS} s ago`) : ''}`;
   return (
-    <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+    <section className="space-y-3 rounded-lg border border-ink-800 bg-ink-900/50 p-4">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Wind</h2>
+        <h2 className="mr-auto text-sm font-bold  text-ink-300">Wind</h2>
         <span className="text-xs text-ink-500">distance to leader measured on it</span>
       </div>
       <div className="flex items-center gap-4">
@@ -419,7 +419,7 @@ export function WindCard({ v, save }: { v: TrackingView; save: Save }) {
           {w.mode !== 'auto' && (
             // AUTO's reading, kept up to date while the wind is set by hand (or not used), to compare
             <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-sm">
-              <span className="text-xs font-bold uppercase tracking-widest text-amber-400">Auto</span>
+              <span className="text-xs font-bold  text-amber-400">Auto</span>
               {w.auto === null ? <span className="text-xs text-ink-400">no reading yet: needs boats racing upwind or downwind</span> : (<>
                 <span className="font-mono font-bold tabular-nums text-amber-300">{w.auto}° {compass(w.auto)}</span>
                 {w.mode === 'manual' && <span className="font-mono text-xs tabular-nums text-ink-300">{(() => { const d = ((w.auto - w.manual + 540) % 360) - 180; return d === 0 ? 'same as by hand' : `${d > 0 ? '+' : '−'}${Math.abs(d)}° from by hand`; })()}</span>}
@@ -461,7 +461,7 @@ function TackAngleRow({ v, save }: { v: TrackingView; save: Save }) {
     const set = (n: number) => save({ [key]: Math.max(min, Math.min(max, Math.round(n))) } as Partial<TrackingConfig>);
     return (
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="w-28 text-xs font-bold uppercase tracking-widest text-ink-300">{label}</span>
+        <span className="w-28 text-xs font-bold  text-ink-300">{label}</span>
         <button className="h-8 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-200 hover:border-ink-500" onClick={() => set(val - 1)} aria-label={`${label} −1°`}>−1°</button>
         <input type="number" min={min} max={max} className="h-8 w-16 rounded-md border border-ink-700 bg-ink-950 text-center font-mono text-sm font-bold tabular-nums"
           value={val} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n >= min && n <= max) set(n); }} aria-label={`${label}, degrees`} />
@@ -545,9 +545,9 @@ export function StatusCard() {
   };
   const v = q.data;
   return (
-    <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+    <section className="space-y-3 rounded-lg border border-ink-800 bg-ink-900/50 p-4">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Boat out of the race · penalty</h2>
+        <h2 className="mr-auto text-sm font-bold  text-ink-300">Boat out of the race · penalty</h2>
         <span className="text-xs text-ink-500">DNF, RET, OCS… instead of the distance</span>
       </div>
       {!v?.raceId ? <div className="text-sm text-ink-400">No race picked.</div> : !v.boats.length ? <div className="text-sm text-ink-400">No boats in this race yet.</div> : (
@@ -593,9 +593,9 @@ export function TimesCard() {
   };
   const btn = 'h-9 min-w-9 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-200 hover:border-ink-500 disabled:opacity-30';
   return (
-    <section className="space-y-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+    <section className="space-y-3 rounded-lg border border-ink-800 bg-ink-900/50 p-4">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold uppercase tracking-widest text-ink-300">Finish &amp; split times</h2>
+        <h2 className="mr-auto text-sm font-bold  text-ink-300">Finish &amp; split times</h2>
         <span className="text-xs text-ink-500">put the order right, or set a time the tracking missed</span>
       </div>
       {!q.data?.raceId ? <div className="text-sm text-ink-400">No race picked.</div> : (
@@ -645,7 +645,7 @@ export function TimesCard() {
               {!!m.missing?.length && (
                 // boats with no time here: the tracker missed them, or they are still to come (Adam, 11 Dec)
                 <div className="space-y-1">
-                  <div className="text-xs font-bold uppercase tracking-widest text-ink-500">No time here</div>
+                  <div className="text-xs font-bold  text-ink-500">No time here</div>
                   {m.missing.map((b) => (
                     <div key={b.key} className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-ink-700 px-2 py-1.5">
                       <span className="w-14 font-bold text-ink-300">{b.code}</span>
@@ -803,7 +803,7 @@ function MoreTabs({ v, save, refresh }: { v: TrackingView; save: Save; refresh: 
   const pick = (t: TabKey) => { setTab(t); localStorage.setItem('trk-tab', t); };
   const warn: Partial<Record<TabKey, boolean>> = { boats: v.mapped.some((m) => !m.team), setup: !v.hasToken, test: !!v.replay };
   return (
-    <section className="rounded-xl border border-ink-800 bg-ink-900/50">
+    <section className="rounded-lg border border-ink-800 bg-ink-900/50">
       <div className="flex flex-wrap gap-1 border-b border-ink-800 p-2" role="tablist">
         {TABS.map(([k, label]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => pick(k)}
@@ -979,7 +979,7 @@ function MappingCard({ v, save }: { v: TrackingView; save: (p: Partial<TrackingC
     <div>
       <p className="mb-3 text-xs text-ink-400">Each GeoRacing boat is matched to a dashboard team by its country code. Pick a team by hand where it is wrong.</p>
       <table className="w-full text-sm">
-        <thead><tr className="text-left text-[11px] uppercase tracking-wide text-ink-500"><th className="py-1">GeoRacing boat</th><th>Country</th><th>Dashboard team</th></tr></thead>
+        <thead><tr className="text-left text-[11px]  text-ink-500"><th className="py-1">GeoRacing boat</th><th>Country</th><th>Dashboard team</th></tr></thead>
         <tbody>
           {v.mapped.map((m) => (
             <tr key={m.actorId} className="border-t border-ink-800">

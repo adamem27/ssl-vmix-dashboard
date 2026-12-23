@@ -161,7 +161,7 @@ function Editor({ data, teams, gen }: { data: MbData; teams: Team[]; gen: GenDat
   return (
     <div className="space-y-3">
       <section className="card flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 text-sm">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-ink-200">Matchboard</h2>
+        <h2 className="text-sm font-bold  text-ink-200">Matchboard</h2>
         <span className="min-w-0 truncate font-mono text-xs text-ink-500" title={status.file}>{status.vmixPath ?? status.file}</span>
         <span className="text-xs text-ink-400">{status.error ? <span className="text-red-300">⚠ {status.error}</span> : status.lastWriteAt ? `Exported ${fmtDateTime(status.lastWriteAt)}` : status.exists ? 'Exported' : 'Not exported yet'}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">

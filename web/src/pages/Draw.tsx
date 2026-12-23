@@ -40,7 +40,7 @@ export function DrawPage() {
     <div className="mx-auto flex max-w-[1800px] flex-col gap-4 px-4 py-4 lg:px-6">
       {confirm.dialog}
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-bold text-ink-50">Draw</h1>
+        <h1 className="text-xl font-semibold text-ink-50">Draw</h1>
         <Badge tone="neutral">{st.picks.length} / {d.pool.length} teams drawn</Badge>
         {cur && <Badge tone="warn">{`${cur.code} → Group ${st.current!.group}`}</Badge>}
         {d.next && <Badge tone="neutral">Next team goes to Group {d.next}</Badge>}
@@ -52,7 +52,7 @@ export function DrawPage() {
         <Preview seq={st.seq} />
           <div className="rounded-lg border border-ink-800 bg-ink-900/60 p-4">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wide text-ink-400">Steps of each team</span>
+              <span className="text-xs font-bold  text-ink-400">Steps of each team</span>
               <div className="ml-auto flex overflow-hidden rounded-md border border-ink-700 text-xs">
                 {([[false, 'Manual (every step on a key)'], [true, 'Automatic (flag and group go by themselves)']] as const).map(([v, label]) => (
                   <button key={String(v)} onClick={() => save.mutate({ autoSteps: v })}
@@ -74,7 +74,7 @@ export function DrawPage() {
               <StepButton n={4} label={st.focus ? `Group ${st.focus} back` : 'Group back'} hint={d.config.autoSteps ? 'automatic now' : 'to its place on the right'}
                 active={!!st.focus && !st.flag} disabled={!st.focus || run.isPending || lock('back')} onClick={() => run.mutate('back')} />
             </div>
-            <div className="mb-2 text-xs font-bold uppercase tracking-wide text-ink-400">2 · Press the team drawn{d.next ? ` (it goes to Group ${d.next})` : ''}{!d.config.autoSteps ? ': its flag stays until step 3' : ''}</div>
+            <div className="mb-2 text-xs font-bold  text-ink-400">2 · Press the team drawn{d.next ? ` (it goes to Group ${d.next})` : ''}{!d.config.autoSteps ? ': its flag stays until step 3' : ''}</div>
             <div className="grid grid-cols-4 gap-2">
               {d.pool.map((t, i) => {
                 const p = picked.get(t.id);
@@ -100,7 +100,7 @@ export function DrawPage() {
                   <button key={g} disabled={!canMove || run.isPending} onClick={() => run.mutate(`group:${g}`)}
                     className={cx('rounded-md border px-3 py-3 text-base font-bold transition-colors disabled:cursor-not-allowed',
                       st.current?.group === g ? 'border-amber-400 bg-amber-500/25 text-amber-100'
-                        : canMove ? 'border-teal-600 bg-teal-800/60 text-white hover:bg-teal-700' : 'border-ink-800 bg-ink-900 text-ink-500')}>
+                        : canMove ? 'border-teal-600 bg-teal-800/60 text-ink-50 hover:bg-teal-700' : 'border-ink-800 bg-ink-900 text-ink-500')}>
                     GROUP {g} <span className="text-xs font-medium opacity-70">{n}/{cap}{d.next === g ? ' · next' : ''}</span>
                   </button>
                 );
@@ -114,7 +114,7 @@ export function DrawPage() {
                 return (
                   <button key={g} disabled={!can} onClick={() => run.mutate(`show:${g}`)}
                     className={cx('rounded-md border px-3 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed',
-                      on ? 'border-amber-400 bg-amber-500/25 text-amber-100' : can ? 'border-cyan-700 bg-cyan-900/50 text-white hover:bg-cyan-800/60' : 'border-ink-800 bg-ink-900 text-ink-500')}>
+                      on ? 'border-amber-400 bg-amber-500/25 text-amber-100' : can ? 'border-sky-700 bg-sky-900/50 text-ink-50 hover:bg-sky-800/60' : 'border-ink-800 bg-ink-900 text-ink-500')}>
                     {on ? `Group ${g} back` : `Group ${g} to the centre`}
                   </button>
                 );
@@ -167,7 +167,7 @@ function StepButton({ n, label, hint, active, disabled, onClick }: { n: number; 
   return (
     <button disabled={disabled} onClick={onClick}
       className={cx('flex flex-col items-start rounded-md border px-3 py-2 text-left transition-colors disabled:cursor-not-allowed',
-        active ? 'border-amber-400 bg-amber-500/25 text-amber-100' : disabled ? 'border-ink-800 bg-ink-900 text-ink-500' : 'border-sky-600 bg-sky-800/50 text-white hover:bg-sky-700/60')}>
+        active ? 'border-amber-400 bg-amber-500/25 text-amber-100' : disabled ? 'border-ink-800 bg-ink-900 text-ink-500' : 'border-sky-600 bg-sky-800/50 text-ink-50 hover:bg-sky-700/60')}>
       <span className="text-sm font-bold">{n} · {label}</span>
       <span className="text-xs opacity-70">{hint}</span>
     </button>
@@ -176,14 +176,14 @@ function StepButton({ n, label, hint, active, disabled, onClick }: { n: number; 
 
 function Groups({ d, byId }: { d: DrawView; byId: Map<string, DrawTeam> }) {
   return (
-    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0 lg:grid-cols-4">
       {d.board.map(({ letter: g, slots }) => (
         <div key={g} className="rounded-lg border border-ink-800 bg-ink-900/60 p-3">
-          <div className="mb-1 text-xs font-bold uppercase tracking-wide text-ink-400">Group {g} · R1 {g}</div>
+          <div className="mb-1 text-xs font-bold  text-ink-400">Group {g} · R1 {g}</div>
           {slots.map((row, i) => {
             const p = d.state.picks.find((x) => x.group === g && x.place === i + 1);
             const t = row.teamId ? byId.get(row.teamId) : p && byId.get(p.teamId);
-            return <div key={i} className={cx('py-0.5 text-sm', t ? (row.draw ? 'text-amber-200' : 'text-ink-100') : 'text-ink-600')}>{g}{i + 1} · {t ? `${t.code} ${t.name}` : row.text}{!row.draw && <span className="ml-1 text-xs text-ink-500">(matchboard)</span>}</div>;
+            return <div key={i} className={cx('truncate py-0.5 text-sm', t ? (row.draw ? 'text-amber-200' : 'text-ink-100') : 'text-ink-600')}>{g}{i + 1} · {t ? `${t.code} ${t.name}` : row.text}{!row.draw && <span className="ml-1 text-xs text-ink-500" title="Already in the matchboard">✓</span>}</div>;
           })}
         </div>
       ))}

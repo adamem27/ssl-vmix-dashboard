@@ -37,7 +37,7 @@ export function ComparePanel() {
   return (
     <section className="card">
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-3 py-2">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-ink-200">Team comparison</h2>
+        <h2 className="text-sm font-bold  text-ink-200">Team comparison</h2>
         <span className="text-xs text-ink-500">{q.data?.stage ? `Stage: ${q.data.stage}` : 'All stages (pick a stage at the top)'} · grey values come from the dashboard; type over them to change what the title shows</span>
       </header>
       <div className="space-y-3 p-2">
@@ -100,7 +100,7 @@ export function ComparePanel() {
 function Field({ label, wide, children }: { label: string; wide?: boolean; children: React.ReactNode }) {
   return (
     <div className={wide ? 'col-span-2 min-w-0' : 'min-w-0'}>
-      <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-500">{label}</div>
+      <div className="px-1 text-[10px] font-semibold  text-ink-500">{label}</div>
       {children}
     </div>
   );

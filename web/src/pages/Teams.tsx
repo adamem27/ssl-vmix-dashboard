@@ -35,7 +35,7 @@ export function TeamsPage() {
     <div>
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="mr-auto">
-          <h1 className="text-2xl font-bold">Teams</h1>
+          <h1 className="text-xl font-semibold text-ink-50">Teams</h1>
           <p className="text-sm text-ink-400">{q.data ? `${inStage.length} teams${stage.stage ? ` in stage ${stage.stage.name}` : ''} · ${missingCount} with missing assets` : ' '}</p>
           <StageNote shown={inStage.length} total={q.data?.length ?? 0} />
         </div>

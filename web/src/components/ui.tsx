@@ -13,7 +13,7 @@ export function Button({ variant = 'secondary', size = 'md', className, busy, ch
         'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm',
         variant === 'primary' && 'bg-accent-500 text-white hover:bg-accent-600',
-        variant === 'secondary' && 'border border-ink-700 bg-ink-800 text-ink-100 hover:bg-ink-700',
+        variant === 'secondary' && 'border border-ink-700 bg-ink-900 text-ink-100 hover:bg-ink-800',
         variant === 'ghost' && 'text-ink-300 hover:bg-ink-800 hover:text-ink-50',
         variant === 'danger' && 'border border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/50',
         className,
@@ -45,7 +45,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
 
 export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-ink-700 px-6 py-14 text-center">
+    <div className="flex flex-col items-center justify-center rounded-lg border border-dashed border-ink-700 px-6 py-14 text-center">
       <p className="text-base font-semibold text-ink-100">{title}</p>
       {children && <div className="mt-1 max-w-md text-sm text-ink-400">{children}</div>}
       {action && <div className="mt-5">{action}</div>}
@@ -57,12 +57,12 @@ type Tone = 'neutral' | 'ok' | 'warn' | 'error' | 'info' | 'demo';
 export function Badge({ tone = 'neutral', children, title }: { tone?: Tone; children: ReactNode; title?: string }) {
   return (
     <span title={title} className={cx(
-      'inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+      'inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-medium',
       tone === 'neutral' && 'bg-ink-800 text-ink-300',
-      tone === 'ok' && 'bg-emerald-950/70 text-emerald-300',
-      tone === 'warn' && 'bg-amber-950/70 text-amber-300',
-      tone === 'error' && 'bg-red-950/70 text-red-300',
-      tone === 'info' && 'bg-sky-950/70 text-sky-300',
+      tone === 'ok' && 'bg-emerald-500/15 text-emerald-300',
+      tone === 'warn' && 'bg-amber-500/20 text-amber-300',
+      tone === 'error' && 'bg-red-500/15 text-red-300',
+      tone === 'info' && 'bg-accent-500/15 text-accent-300',
       tone === 'demo' && 'border border-fuchsia-700/60 bg-fuchsia-950/60 text-fuchsia-300',
     )}>{children}</span>
   );
