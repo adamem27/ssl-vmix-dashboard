@@ -663,10 +663,12 @@ function windSvg(t) {
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:70px;display:block"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--line, #8884)"/><path d="${s.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ',' + Y(p.twd).toFixed(1)).join('')}" fill="none" stroke="var(--accent, #0a84ff)" stroke-width="2"/>${cx != null ? `<line x1="${cx}" x2="${cx}" y1="0" y2="${H}" stroke="currentColor" stroke-opacity=".5" stroke-dasharray="3 3"/>` : ''}<text x="2" y="10" font-size="9" fill="currentColor" opacity=".6">veer +${Math.round(M)}°</text><text x="2" y="${H - 2}" font-size="9" fill="currentColor" opacity=".6">back −${Math.round(M)}°</text></svg>`;
 }
 // ---------- statistics for viewers: the race in words, places and gaps over time ----------
-const raceOver = (rows, t) => rows.length > 0 && rows.every((r) => r.cstatus || (r.passings.length === S.snap.course.length && r.passings.at(-1) <= t)) && rows.some((r) => !r.cstatus);
+const isHome = (r, t) => !r.cstatus && r.passings.length === S.snap.course.length && r.passings.at(-1) <= t;
+// over: everybody is home or out, or the finished race has been played to its end (a boat may never have finished)
+const raceOver = (rows, t) => rows.some((r) => isHome(r, t)) && (rows.every((r) => r.cstatus || isHome(r, t)) || (S.snap.race.state === 'finished' && t >= (S.an?.timeline?.t.at(-1) ?? Infinity) - 10_000));
 function storyHtml(rows, t) {
   if (hid('ranking') || !S.an || !raceOver(rows, t)) return '';
-  const l = rows.filter((r) => r.rank).sort((x, y) => x.rank - y.rank), w = l[0], s = l[1]; if (!w) return '';
+  const l = rows.filter((r) => r.rank).sort((x, y) => x.rank - y.rank), w = l[0], s = l[1] && isHome(l[1], t) ? l[1] : null; if (!w || !isHome(w, t)) return '';
   const time = (r) => (r.elapsedS ?? 0) + (r.penaltyS || 0), lead = (r) => anBoat(r.id)?.totals.leadMs ?? 0, all = l.reduce((x, r) => x + lead(r), 0);
   const out = [`<b>${esc(w.name)}</b> won in ${fmtDur(time(w))}${s ? `, ${fmtGap(time(s) - time(w), 2).slice(1).replace(/s$/, ' seconds')} ahead of ${esc(s.name)}` : ''}.`];
   if (all) { const pc = Math.round((lead(w) / all) * 100); out.push(pc >= 95 ? 'The winner led almost all the way.' : `The winner led for ${pc}% of the race.`); }
@@ -683,13 +685,14 @@ function chartHtml(rows, t) {
   const last = Math.max(0, ...rows.map((r) => (r.passings.length === S.snap.course.length ? r.passings.at(-1) : 0)));
   const home = rows.flatMap((r) => (r.passings.length === S.snap.course.length ? [r.passings.at(-1)] : []));
   const endAt = S.chart === 'gap' && home.length ? Math.min(...home) : rows.some((r) => !r.cstatus && r.passings.length < S.snap.course.length) || !last ? tl.t.at(-1) : last;
-  const n = tl.t.filter((x) => x <= Math.min(t, endAt)).length; if (n < 2) return '';
+  const n = tl.t.filter((x) => x <= Math.min(t, endAt)).length, over = S.chart === 'pos' && raceOver(rows, t); if (n < 2) return '';
   const W = 280, H = 150, L = 22, R = 40, T = 8, B = 18, x0 = tl.t[0], x1 = Math.max(endAt, x0 + 1), pos = S.chart === 'pos';
   const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), step = Math.max(1, Math.floor(n / 160));
   // round a mark the order flickers for some seconds: the middle value of about 45 s is what a viewer saw
   const half = Math.max(1, Math.round(22_000 / Math.max(1000, tl.t[1] - tl.t[0])));
-  const calm = (v) => v.map((x, i) => { if (x == null) return null; const w = v.slice(Math.max(0, i - half), Math.min(n, i + half + 1)).filter((y) => y != null).sort((a, b) => a - b); return w[w.length >> 1]; });
-  const lines = rows.map((r) => ({ r, v: calm(((pos ? tl.boats[r.id]?.rank : tl.boats[r.id]?.dblM) ?? []).slice(0, n)) })).filter((x) => x.v.slice(0, n).some((v) => v != null));
+  const calm = (v) => v.map((x, i) => { if (x == null) return null; const k = Math.min(half, n - 1 - i), w = v.slice(Math.max(0, i - k), i + k + 1).filter((y) => y != null).sort((a, b) => a - b); return w[w.length >> 1]; });
+  const lines = rows.map((r) => ({ r, v: calm(((pos ? tl.boats[r.id]?.rank : tl.boats[r.id]?.dblM) ?? []).slice(0, n)) })).map((x) => { if (over && x.r.rank) x.v[n - 1] = x.r.rank; return x; }) // ends on the final places, penalties included
+    .filter((x) => x.v.slice(0, n).some((v) => v != null));
   // the few far behind must not flatten the rest
   const vals = lines.flatMap((x) => x.v.slice(0, n).filter((v) => v != null)).sort((a, b) => a - b);
   const max = pos ? Math.max(2, rows.length) : Math.max(50, vals[Math.floor(vals.length * 0.98)] ?? 50), min = pos ? 1 : 0;
@@ -703,7 +706,7 @@ function chartHtml(rows, t) {
     return `<path d="${d}" fill="none" stroke="${r.color}" stroke-width="2.2" stroke-linejoin="round"/>`;
   }).join('');
   ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 12);
-  const over = Math.max(0, (ends.at(-1)?.y ?? 0) - (H - B)); if (over) for (let i = ends.length - 1, y = H - B; i >= 0; i--, y -= 12) ends[i].y = Math.min(ends[i].y, y);
+  const low = Math.max(0, (ends.at(-1)?.y ?? 0) - (H - B)); if (low) for (let i = ends.length - 1, y = H - B; i >= 0; i--, y -= 12) ends[i].y = Math.min(ends[i].y, y);
   const mins = (x1 - x0) / 60000, every = mins > 50 ? 20 : mins > 20 ? 10 : mins > 8 ? 5 : 2, ticks = []; for (let m = 0; x0 + m * 60000 <= x1; m += every) ticks.push(m);
   return `<div class="card"><h3>${pos ? 'Places during the race' : 'Metres behind the leader'}</h3><div class="seg"><button data-chart="pos" class="${pos ? 'on' : ''}">Places</button><button data-chart="gap" class="${pos ? '' : 'on'}">Gaps</button></div>
     <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${pos ? 'Places' : 'Gaps'} over time">${grid.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 4}" y="${Y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`).join('')}${ticks.map((m) => `<text x="${X(x0 + m * 60000)}" y="${H - 4}" text-anchor="middle">${m}′</text>`).join('')}${body}${ends.map((e) => `<text x="${e.x + 5}" y="${e.y + 4}" style="fill:${e.r.color};font-weight:800">${esc(e.r.sail || '')}</text>`).join('')}</svg></div>`;
