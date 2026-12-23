@@ -5,6 +5,7 @@ import { getSetting, setSetting } from '../../db/db.js';
 import { previewFile } from '../assets.js';
 import { notFound } from '../errors.js';
 import { nationColours } from '../nationColours.js';
+import { hiddenLayers } from './layers.js';
 import { overview, REHEARSAL } from './manage.js';
 const ENABLED = 'public.site';
 export const publicSiteOn = (db) => getSetting(db, ENABLED) === '1';
@@ -21,9 +22,10 @@ const MAX_RACE_S = 5 * 3600;
 const PUBLIC_IMAGES = new Set(['team:flag_small', 'team:flag_big']);
 const IMG = (id) => (id ? `/api/public/img/${id}` : null);
 export function publicSnapshot(s, look) {
+    const noRank = s.race.hidden.includes('ranking'); // the operator is not showing the order for now
     return {
         ...s,
-        actors: s.actors.map(({ trackers: _t, tracker: _n, onBackup: _o, battery: _b, trackerInfo: _i, ...a }) => ({ ...a, ...look(a.id) })),
+        actors: s.actors.map(({ trackers: _t, tracker: _n, onBackup: _o, battery: _b, trackerInfo: _i, ...a }) => ({ ...a, ...(noRank ? { rank: null, gapS: null } : {}), ...look(a.id) })),
     };
 }
 export function registerPublicSite(app, ctx, live, webDist) {
@@ -107,7 +109,8 @@ export function registerPublicSite(app, ctx, live, webDist) {
             const rows = order(r.id, r.state);
             if (r.state === 'replay' && !rows)
                 pending++;
-            return { id: r.id, no: r.raceNo, name: r.name, state: r.state, status: r.status, startAt: r.startAt, order: rows ?? [] };
+            const shown = hiddenLayers(db.prepare('SELECT hidden FROM trk_races WHERE id = ?').get(r.id).hidden).includes('ranking') ? [] : rows ?? [];
+            return { id: r.id, no: r.raceNo, name: r.name, state: r.state, status: r.status, startAt: r.startAt, order: shown };
         };
         return {
             event: { name: o.event.name, timezone: o.event.timezone }, now: Date.now(),

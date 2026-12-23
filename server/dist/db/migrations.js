@@ -566,4 +566,30 @@ CREATE TABLE trk_passing_overrides (
 );
 `,
     },
+    {
+        version: 15,
+        name: 'tracker signals, spare courses, what viewers see',
+        sql: `
+-- What a tracker last told us, also between positions (heartbeats, status messages).
+ALTER TABLE trk_trackers ADD COLUMN last_msg_at INTEGER;
+ALTER TABLE trk_trackers ADD COLUMN last_msg_type TEXT;
+ALTER TABLE trk_trackers ADD COLUMN last_hdop REAL;
+ALTER TABLE trk_trackers ADD COLUMN last_csq INTEGER;       -- mobile signal 0–31 (99 = unknown is stored as NULL)
+ALTER TABLE trk_trackers ADD COLUMN model TEXT;
+CREATE INDEX trk_raw_key_idx ON trk_raw(tracker_key, id);
+-- Courses prepared for a race. The one in use lives in trk_course_points; the others wait here as JSON:
+-- points, and the times corrected by hand while that course was in use.
+CREATE TABLE trk_courses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  race_id INTEGER NOT NULL REFERENCES trk_races(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 0,
+  points TEXT NOT NULL DEFAULT '[]',
+  passings TEXT NOT NULL DEFAULT '[]'
+);
+CREATE INDEX trk_courses_race_idx ON trk_courses(race_id, id);
+-- Layers the operator switched off for the viewers of a race, comma separated.
+ALTER TABLE trk_races ADD COLUMN hidden TEXT NOT NULL DEFAULT '';
+`,
+    },
 ];

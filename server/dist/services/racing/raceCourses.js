@@ -1,0 +1,84 @@
+import { badRequest, notFound } from '../errors.js';
+const COLS = ['seq', 'kind', 'mark_a_id', 'mark_b_id', 'label', 'short_name', 'rounding', 'circle_m', 'direction', 'show_layline', 'split_visible'];
+const inUse = (db, raceId) => db.prepare(`SELECT ${COLS.join(', ')} FROM trk_course_points WHERE race_id = ? ORDER BY seq, id`).all(raceId);
+const rows = (db, raceId) => db.prepare('SELECT * FROM trk_courses WHERE race_id = ? ORDER BY id').all(raceId);
+const cleanName = (n) => { const s = String(n ?? '').trim().slice(0, 60); if (!s)
+    throw badRequest('Name the course.'); return s; };
+/** Same waypoint for the boats: the same kind at the same buoys. */
+const same = (a, b) => !!a && !!b && a.kind === b.kind && a.mark_a_id === b.mark_a_id && a.mark_b_id === b.mark_b_id;
+/** A race from before this list, or with its first course, gets a row for the course in use. */
+function ensureActive(db, raceId) {
+    const cur = rows(db, raceId).find((r) => r.active);
+    if (cur)
+        return cur;
+    const id = Number(db.prepare('INSERT INTO trk_courses (race_id, name, active) VALUES (?, ?, 1)').run(raceId, 'Main course').lastInsertRowid);
+    return db.prepare('SELECT * FROM trk_courses WHERE id = ?').get(id);
+}
+export function listCourses(db, raceId) {
+    const list = rows(db, raceId), pts = inUse(db, raceId);
+    const out = list.map((r) => ({ id: r.id, name: r.name, active: !!r.active, points: r.active ? pts : JSON.parse(r.points) }));
+    return out.some((c) => c.active) || (!out.length && !pts.length) ? out : [{ id: 0, name: 'Main course', active: true, points: pts }, ...out];
+}
+function get(db, raceId, id) {
+    const r = id === 0 ? ensureActive(db, raceId) : db.prepare('SELECT * FROM trk_courses WHERE id = ? AND race_id = ?').get(id, raceId);
+    if (!r)
+        throw notFound('Course');
+    return r;
+}
+/** A new course that waits: a copy of another one (the one in use by default), or the points given. */
+export function addCourse(db, raceId, name, from = {}) {
+    const n = cleanName(name);
+    return db.transaction(() => {
+        ensureActive(db, raceId);
+        const src = from.points ?? (() => { const r = get(db, raceId, from.id ?? 0); return r.active ? inUse(db, raceId) : JSON.parse(r.points); })();
+        const pts = src.map((p, i) => Object.fromEntries(COLS.map((c) => [c, c === 'seq' ? i + 1 : p[c] ?? (c === 'show_layline' || c === 'split_visible' ? 1 : c === 'label' || c === 'short_name' ? '' : null)])));
+        return Number(db.prepare('INSERT INTO trk_courses (race_id, name, points) VALUES (?, ?, ?)').run(raceId, n, JSON.stringify(pts)).lastInsertRowid);
+    })();
+}
+export function renameCourse(db, raceId, id, name) {
+    db.prepare('UPDATE trk_courses SET name = ? WHERE id = ?').run(cleanName(name), get(db, raceId, id).id);
+}
+export function deleteCourse(db, raceId, id) {
+    const r = get(db, raceId, id);
+    if (r.active)
+        throw badRequest('This course is in use. Switch to another one first.');
+    db.prepare('DELETE FROM trk_courses WHERE id = ?').run(r.id);
+}
+/**
+ * Puts a waiting course in use. Times corrected by hand stay as long as both courses are the same up to that mark;
+ * the rest are kept with the course they were made on and come back with it.
+ */
+export function useCourse(db, raceId, id) {
+    db.transaction(() => {
+        const cur = ensureActive(db, raceId), next = get(db, raceId, id);
+        if (cur.id === next.id)
+            return;
+        const before = inUse(db, raceId);
+        const marks = new Set(db.prepare('SELECT m.id FROM trk_marks m JOIN trk_races r ON r.event_id = m.event_id WHERE r.id = ?').all(raceId).map((x) => x.id));
+        const keep = (m) => (m != null && marks.has(m) ? m : null); // a buoy may have been deleted meanwhile
+        const after = JSON.parse(next.points).map((p) => ({ ...p, mark_a_id: keep(p.mark_a_id), mark_b_id: keep(p.mark_b_id) }));
+        const fixed = db.prepare('SELECT team_id, waypoint_no, at FROM trk_passing_overrides WHERE race_id = ?').all(raceId);
+        const real = (l) => l.filter((p) => p.kind !== 'extra_mark');
+        const a = real(before), b = real(after);
+        let common = 0;
+        while (same(a[common], b[common]))
+            common++;
+        db.prepare('UPDATE trk_courses SET active = 0, points = ?, passings = ? WHERE id = ?').run(JSON.stringify(before), JSON.stringify(fixed), cur.id);
+        db.prepare(`UPDATE trk_courses SET active = 1, points = '[]', passings = '[]' WHERE id = ?`).run(next.id);
+        db.prepare('DELETE FROM trk_course_points WHERE race_id = ?').run(raceId);
+        const ins = db.prepare(`INSERT INTO trk_course_points (race_id, ${COLS.join(', ')}) VALUES (?${', ?'.repeat(COLS.length)})`);
+        for (const p of after)
+            ins.run(raceId, ...COLS.map((c) => p[c]));
+        db.prepare('DELETE FROM trk_passing_overrides WHERE race_id = ?').run(raceId);
+        const put = db.prepare('INSERT OR IGNORE INTO trk_passing_overrides (race_id, team_id, waypoint_no, at) VALUES (?, ?, ?, ?)');
+        for (const f of [...fixed.filter((x) => x.waypoint_no <= common), ...JSON.parse(next.passings).filter((x) => x.waypoint_no > common)])
+            put.run(raceId, f.team_id, f.waypoint_no, f.at);
+    })();
+}
+/** A new race starts with the same list of courses as the one it follows (without that race's corrected times). */
+export function copyCourseList(db, from, to) {
+    db.prepare('DELETE FROM trk_courses WHERE race_id = ?').run(to);
+    const ins = db.prepare('INSERT INTO trk_courses (race_id, name, active, points) VALUES (?, ?, ?, ?)');
+    for (const r of rows(db, from))
+        ins.run(to, r.name, r.active, r.points);
+}

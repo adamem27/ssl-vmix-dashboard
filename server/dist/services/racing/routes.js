@@ -1,11 +1,14 @@
+import { activeEvent } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
 import { georacingCompat } from './compat.js';
-import { TEMPLATES } from './courses.js';
+import { buildCourse, TEMPLATES } from './courses.js';
 import { feedHttp } from './feed3d.js';
 import { expand, groupRaces } from './importers/georacingExport.js';
 import { importGeoracing } from './importGeoracing.js';
 import { raceTitle } from './live.js';
 import * as m from './manage.js';
+import * as courses from './raceCourses.js';
+import { signals, trackerMessages } from './signals.js';
 import { autoResults, setAutoResults } from './raceday.js';
 import { tile } from './tiles.js';
 const id = (v) => { const n = Number(v); if (!Number.isInteger(n) || n <= 0)
@@ -29,6 +32,12 @@ export function registerRacingRoutes(app, db, racing) {
         m.setTeamTracker(db, req.body?.eventId ?? ev, String(req.params.teamId), Number(req.params.slot), req.body?.trackerId == null || req.body.trackerId === '' ? null : id(req.body.trackerId));
         return { ok: true };
     });
+    app.post('/api/racing/teams/:teamId/main-tracker', async (req) => { m.makeMainTracker(db, m.overview(db, live).event.id, String(req.params.teamId), Number(req.body?.slot)); changed(); return { ok: true }; });
+    app.get('/api/racing/signals', async (req) => {
+        const raceId = req.query?.race ? id(req.query.race) : undefined;
+        return { now: Date.now(), rows: signals(db, raceId ? m.getRace(db, raceId).event_id : activeEvent(db).id, raceId) };
+    });
+    app.get('/api/racing/trackers/:id/messages', async (req) => trackerMessages(db, id(req.params.id)));
     app.get('/api/racing/marks', async () => m.listMarks(db, m.overview(db, live).event.id));
     app.post('/api/racing/marks', async (req) => { const r = m.saveMark(db, m.overview(db, live).event.id, req.body ?? {}); changed(); return { id: r }; });
     app.patch('/api/racing/marks/:id', async (req) => { m.saveMark(db, m.overview(db, live).event.id, { ...(req.body ?? {}), id: id(req.params.id) }); changed(); return { ok: true }; });
@@ -52,7 +61,7 @@ export function registerRacingRoutes(app, db, racing) {
         const r = m.getRace(db, id(req.params.id));
         const f = r.fleet_id ? db.prepare('SELECT f.name, s.name AS stage, s.id AS setId FROM fleets f JOIN fleet_sets s ON s.id = f.fleet_set_id WHERE f.id = ?').get(r.fleet_id) : null;
         const teams = r.fleet_id ? db.prepare('SELECT t.id, t.code, t.name FROM fleet_slots fs JOIN teams t ON t.id = fs.team_id WHERE fs.fleet_id = ? ORDER BY fs.position').all(r.fleet_id) : [];
-        return { ...r, title: raceTitle({ name: r.name, group: f?.name, stage: null, race_no: r.race_no }), group: f?.name ?? null, stage: f?.stage ?? null, setId: f?.setId ?? null, groupTeams: teams, boats: m.raceBoats(db, r.id), course: m.coursePoints(db, r.id), marks: m.listMarks(db, r.event_id) };
+        return { ...r, title: raceTitle({ name: r.name, group: f?.name, stage: null, race_no: r.race_no }), group: f?.name ?? null, stage: f?.stage ?? null, setId: f?.setId ?? null, groupTeams: teams, boats: m.raceBoats(db, r.id), course: m.coursePoints(db, r.id), courses: courses.listCourses(db, r.id), marks: m.listMarks(db, r.event_id) };
     });
     app.patch('/api/racing/races/:id', async (req) => { const r = m.updateRace(db, id(req.params.id), req.body ?? {}); changed(r.id); return r; });
     app.delete('/api/racing/races/:id', async (req) => { racing.sim.stop(id(req.params.id)); m.deleteRace(db, id(req.params.id)); changed(); return { ok: true }; });
@@ -68,6 +77,25 @@ export function registerRacingRoutes(app, db, racing) {
     app.put('/api/racing/races/:id/course', async (req) => { const r = id(req.params.id); m.setCourse(db, r, Array.isArray(req.body?.points) ? req.body.points : []); changed(r); return m.coursePoints(db, r); });
     app.post('/api/racing/races/:id/course/template', async (req) => { const r = id(req.params.id); m.courseFromTemplate(db, r, req.body ?? {}); changed(r); return m.coursePoints(db, r); });
     app.post('/api/racing/races/:id/course/copy', async (req) => { const r = id(req.params.id); m.copyCourse(db, id(req.body?.from), r); changed(r); return m.coursePoints(db, r); });
+    // courses waiting in the wings: made from a template or as a copy, put in use with one press
+    app.post('/api/racing/races/:id/courses', async (req) => {
+        const r = id(req.params.id), b = req.body ?? {};
+        m.getRace(db, r);
+        let points;
+        if (b.template)
+            try {
+                points = buildCourse(b).map((p) => ({ ...p, direction: p.kind === 'gate' || p.kind === 'finish_line' ? 'any' : null }));
+            }
+            catch (e) {
+                throw badRequest(e.message);
+            }
+        return { id: courses.addCourse(db, r, b.name, points ? { points } : { id: Number(b.from) || 0 }) };
+    });
+    app.patch('/api/racing/races/:id/courses/:courseId', async (req) => { courses.renameCourse(db, id(req.params.id), Number(req.params.courseId), req.body?.name); return { ok: true }; });
+    app.delete('/api/racing/races/:id/courses/:courseId', async (req) => { courses.deleteCourse(db, id(req.params.id), id(req.params.courseId)); return { ok: true }; });
+    app.post('/api/racing/races/:id/courses/:courseId/use', async (req) => { const r = id(req.params.id); courses.useCourse(db, r, id(req.params.courseId)); changed(r); return { ok: true }; });
+    app.put('/api/racing/races/:id/hidden', async (req) => { const r = id(req.params.id); m.setHidden(db, r, req.body?.layers, !!req.body?.all); changed(req.body?.all ? undefined : r); return { ok: true }; });
+    app.get('/api/racing/races/:id/checks', async (req) => live.checks(id(req.params.id)) ?? Promise.reject(notFound('Race')));
     app.post('/api/racing/races/:id/wind', async (req) => { const r = id(req.params.id); m.addWind(db, r, { direction: Number(req.body?.direction), speedKn: req.body?.speedKn ?? null, gustKn: req.body?.gustKn ?? null, note: req.body?.note ?? '', at: ms(req.body?.at) ?? undefined }); changed(r); return { ok: true }; });
     app.post('/api/racing/races/:id/messages', async (req) => { const r = id(req.params.id); const x = m.addMessage(db, r, req.body ?? {}); changed(r); return { id: x }; });
     app.delete('/api/racing/messages/:id', async (req) => { m.deleteMessage(db, id(req.params.id)); changed(); return { ok: true }; });

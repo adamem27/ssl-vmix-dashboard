@@ -5,6 +5,8 @@ import { RaceEngine } from './engine.js';
 import { project } from './geo.js';
 import { PositionHistory } from './history.js';
 import { analyseRace } from './analytics/race.js';
+import { checkPassings } from './passingCheck.js';
+import { hiddenLayers } from './layers.js';
 const WINDOW_BEFORE_START_MS = 30 * 60_000;
 const inList = (n) => Array(n).fill('?').join(',');
 /** The gun, or the planned start. After a postponement or a general recall there is none until a new one is set. */
@@ -302,6 +304,23 @@ export class LiveRace {
         this.analysis = { at: now, data };
         return data;
     }
+    /** How sure each detected passing is, per boat (Tracking → race → Split times). */
+    checks() {
+        const l = this.loaded, now = Date.now();
+        const rows = new Map(this.engine.ranking(now).map((r) => [r.id, r]));
+        const age = (id, t) => {
+            const seen = (id != null ? l.markKeys.get(id) ?? [] : []).map((k) => this.markHist.at(k, t)?.age).filter((x) => x != null);
+            return seen.length ? Math.min(...seen) / 1000 : null;
+        };
+        return {
+            course: l.wpRows.map((w, i) => ({ index: i, label: w.label || w.kind, shortName: w.short_name || null })),
+            boats: checkPassings({
+                cfg: l.cfg,
+                boats: l.actors.map((a) => ({ id: a.id, track: this.full.get(a.id) ?? [], passings: rows.get(a.id)?.passings ?? [], out: !!a.status })),
+                markAgeS: (i, t) => { const w = l.wpRows[i], x = [age(w?.mark_a_id ?? null, t), age(w?.mark_b_id ?? null, t)].filter((v) => v != null); return x.length ? Math.max(...x) : null; },
+            }),
+        };
+    }
     snapshot() {
         const l = this.loaded;
         const now = Date.now();
@@ -375,6 +394,7 @@ export class LiveRace {
                 name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, fleetId: l.race.fleet_id, raceNo: l.race.race_no,
                 status: l.race.status, state, resultsSentAt: l.race.results_sent_at, startAt: start ? new Date(start).toISOString() : null,
                 upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144,
+                hidden: hiddenLayers(l.race.hidden),
             },
             now: new Date(now).toISOString(),
             course,
@@ -433,6 +453,7 @@ export class LiveRaces {
         }
     }
     snapshot(raceId) { return this.get(raceId)?.snapshot() ?? null; }
+    checks(raceId) { return this.get(raceId)?.checks() ?? null; }
     analysis(raceId) { return this.get(raceId)?.analyse() ?? null; }
     tracks(raceId, since) { return this.get(raceId)?.tracksSince(since) ?? null; }
 }

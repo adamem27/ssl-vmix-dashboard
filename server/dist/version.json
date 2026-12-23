@@ -1,8 +1,32 @@
 {
-  "version": "1.0.379",
-  "commit": "3839302",
-  "date": "2026-12-22T23:08:13Z",
+  "version": "1.0.384",
+  "commit": "1aac36c",
+  "date": "2026-12-23T01:32:28+01:00",
   "changes": [
+    {
+      "version": "1.0.383",
+      "commit": "71dd265",
+      "date": "2026-12-23T00:30:20Z",
+      "text": "Clear layout for the whole dashboard, light and dark themes"
+    },
+    {
+      "version": "1.0.382",
+      "commit": "54c6e9c",
+      "date": "2026-12-23T00:11:50Z",
+      "text": "Player: race story in replays where a boat never finished"
+    },
+    {
+      "version": "1.0.381",
+      "commit": "ab95533",
+      "date": "2026-12-23T00:10:25Z",
+      "text": "Player: places chart ends on the final ranking, race story also when a boat never finished"
+    },
+    {
+      "version": "1.0.380",
+      "commit": "f5efbbd",
+      "date": "2026-12-23T00:08:57Z",
+      "text": "Tracking: live signals table, spare courses, rounding checks, viewer statistics"
+    },
     {
       "version": "1.0.379",
       "commit": "3839302",
@@ -458,30 +482,6 @@
       "commit": "aa914fc",
       "date": "2026-12-03T18:31:30Z",
       "text": "Race Committee: the video's own file name finds its input too"
-    },
-    {
-      "version": "1.0.303",
-      "commit": "dd7e45b",
-      "date": "2026-12-03T18:29:36Z",
-      "text": "Race Committee key over the DSK on every deck page but TEAMS (video from its start, again = out)"
-    },
-    {
-      "version": "1.0.302",
-      "commit": "dcd9235",
-      "date": "2026-12-03T11:50:08Z",
-      "text": "Lower third tab: every team's sponsor logo centred by its own box, not by its weight"
-    },
-    {
-      "version": "1.0.301",
-      "commit": "f863512",
-      "date": "2026-12-02T20:14:39Z",
-      "text": "Results line: picture layer Rectangle1 shown and hidden with SetImageVisible; tick box applies at once to the group's inputs and reports where"
-    },
-    {
-      "version": "1.0.300",
-      "commit": "6c0a7a0",
-      "date": "2026-12-02T19:53:14Z",
-      "text": "Results line: hide the Rectangle1 layer itself (visibility switches), colour as the fallback"
     }
   ]
 }

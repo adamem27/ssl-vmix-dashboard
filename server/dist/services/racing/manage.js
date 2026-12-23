@@ -4,6 +4,8 @@ import { activeEvent, nowIso } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
 import { getTrackingConfig } from '../tracking/engine.js';
 import { saveResults, getResults, MAX_RACES } from '../results.js';
+import { copyCourseList } from './raceCourses.js';
+import { packLayers } from './layers.js';
 import { buildCourse } from './courses.js';
 import { raceState, raceStartMs, raceTitle, teamColour } from './live.js';
 /** `notes` of a rehearsal race (simulated boats) */
@@ -85,6 +87,13 @@ export function setTeamTracker(db, eventId, teamId, slot, trackerId) {
         }
     })();
 }
+/** Swaps a team's main tracker with one of its backups. */
+export function makeMainTracker(db, eventId, teamId, slot) {
+    const cur = teamTrackers(db, eventId, teamId), next = cur[slot - 1];
+    if (slot < 2 || slot > 3 || next == null)
+        throw badRequest('Choose one of the backups.');
+    db.transaction(() => { setTeamTracker(db, eventId, teamId, 1, next); setTeamTracker(db, eventId, teamId, slot, cur[0]); })();
+}
 function teamTrackers(db, eventId, teamId) {
     const rows = db.prepare('SELECT slot, tracker_id FROM trk_team_trackers WHERE event_id = ? AND team_id = ?').all(eventId, teamId);
     return [1, 2, 3].map((s) => rows.find((r) => r.slot === s)?.tracker_id ?? null);
@@ -161,8 +170,10 @@ export function createRace(db, input) {
         // the course: from the race asked for, else the latest race of the event that has one
         const from = input.copyCourseFrom ?? db.prepare(`SELECT r.id FROM trk_races r WHERE r.event_id = ? AND r.id <> ? AND r.notes <> '${REHEARSAL}' AND EXISTS (SELECT 1 FROM trk_course_points p WHERE p.race_id = r.id)
       ORDER BY COALESCE(r.actual_start, r.scheduled_start, 0) DESC, r.id DESC LIMIT 1`).get(eventId, id)?.id;
-        if (from)
+        if (from) {
             copyCourse(db, from, id);
+            copyCourseList(db, from, id);
+        }
         return id;
     })();
 }
@@ -221,6 +232,14 @@ export function updateRace(db, raceId, patch) {
         return getRace(db, raceId);
     db.prepare(`UPDATE trk_races SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).run(...vals, nowIso(), raceId);
     return getRace(db, raceId);
+}
+/** Which layers viewers do not get, for one race or for every race of its event. */
+export function setHidden(db, raceId, layers, all = false) {
+    const r = getRace(db, raceId), v = packLayers(layers);
+    if (all)
+        db.prepare('UPDATE trk_races SET hidden = ?, updated_at = ? WHERE event_id = ?').run(v, nowIso(), r.event_id);
+    else
+        db.prepare('UPDATE trk_races SET hidden = ?, updated_at = ? WHERE id = ?').run(v, nowIso(), raceId);
 }
 export function deleteRace(db, raceId) { db.prepare('DELETE FROM trk_races WHERE id = ?').run(raceId); }
 // ---------- boats ----------
@@ -335,6 +354,9 @@ export function overview(db, live, eventId) {
     const races = db.prepare('SELECT * FROM trk_races WHERE event_id = ? ORDER BY COALESCE(actual_start, scheduled_start, 9e15), race_no, id').all(ev.id);
     const boats = db.prepare(`SELECT b.race_id, COUNT(*) AS n, SUM(CASE WHEN b.tracker1_id IS NULL AND b.tracker2_id IS NULL AND b.tracker3_id IS NULL THEN 1 ELSE 0 END) AS noTracker
     FROM trk_race_boats b JOIN trk_races r ON r.id = b.race_id WHERE r.event_id = ? AND b.active = 1 GROUP BY b.race_id`).all(ev.id);
+    // boats of each race with at least one tracker heard in the last minute
+    const online = new Map(db.prepare(`SELECT b.race_id, COUNT(DISTINCT b.team_id) AS n FROM trk_race_boats b JOIN trk_races r ON r.id = b.race_id
+    JOIN trk_trackers t ON t.id IN (b.tracker1_id, b.tracker2_id, b.tracker3_id) WHERE r.event_id = ? AND b.active = 1 AND t.last_fix_at > ? GROUP BY b.race_id`).all(ev.id, now() - 60_000).map((x) => [x.race_id, x.n]));
     const course = new Set(db.prepare('SELECT DISTINCT p.race_id FROM trk_course_points p JOIN trk_races r ON r.id = p.race_id WHERE r.event_id = ?').all(ev.id).map((x) => x.race_id));
     const bm = new Map(boats.map((b) => [b.race_id, b]));
     const fleetName = new Map(fleets.map((f) => [f.id, f]));
@@ -345,7 +367,7 @@ export function overview(db, live, eventId) {
         return {
             id: r.id, name: raceTitle({ name: r.name, group: f?.name ?? null, stage: null, race_no: r.race_no }), fleetId: r.fleet_id, setId: f?.setId ?? null, stage: f ? setName.get(f.setId) ?? null : null,
             raceNo: r.race_no, status: r.status, state: raceState(r, t), startAt: raceStartMs(r), scheduledStart: r.scheduled_start, actualStart: r.actual_start,
-            boats: bm.get(r.id)?.n ?? 0, noTracker: bm.get(r.id)?.noTracker ?? 0, hasCourse: course.has(r.id), resultsSentAt: r.results_sent_at, rehearsal: r.notes === REHEARSAL,
+            boats: bm.get(r.id)?.n ?? 0, noTracker: bm.get(r.id)?.noTracker ?? 0, online: online.get(r.id) ?? 0, hasCourse: course.has(r.id), resultsSentAt: r.results_sent_at, rehearsal: r.notes === REHEARSAL,
         };
     };
     const teams = db.prepare(`SELECT DISTINCT t.id, t.code, t.name, t.nickname FROM teams t
