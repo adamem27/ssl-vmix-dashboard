@@ -23,6 +23,8 @@ export interface TrackMessage {
   deviceName: string;
   fixes: Fix[];
   batteryPercent: number | null;
+  /** mobile signal 0–31 (CSQ), reported in GTINF */
+  csq: number | null;
   sendTime: Date | null;
   count: string;
   /** Odpowiedź do odesłania trackerowi (heartbeat / SACK), jeśli wymagana. */
@@ -100,6 +102,14 @@ export function parseMessage(raw: string): TrackMessage | null {
     if (b !== null && b >= 0 && b <= 100 && Number.isInteger(b)) batteryPercent = b;
   }
 
+  // GTINF of the GL300 family: state, ICCID, CSQ, BER, …, time of the last fix, battery %.
+  let csq: number | null = null;
+  if (type === 'GTINF' && /^(C3|2C|1A)/.test(protocolVersion)) {
+    const c = num(f[5]), b = num(f[17]);
+    if (c !== null && Number.isInteger(c) && c >= 0 && c <= 31) csq = c;
+    if (parseTime(f[16] ?? '') && b !== null && Number.isInteger(b) && b >= 0 && b <= 100) batteryPercent = b;
+  }
+
   let reply: string | null = null;
   if (kind === 'ACK' && type === 'GTHBD') reply = `+SACK:GTHBD,${protocolVersion},${count}$`;
   else if (kind !== 'ACK') reply = `+SACK:${count}$`;
@@ -114,6 +124,7 @@ export function parseMessage(raw: string): TrackMessage | null {
     deviceName: f[2] ?? '',
     fixes,
     batteryPercent,
+    csq,
     sendTime,
     count,
     reply,

@@ -93,6 +93,18 @@ table.sp td.best{color:var(--gold);font-weight:800}table.sp td small{display:blo
 #insp .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px 6px;padding:2px 12px 10px}
 #insp .stat small{display:block;color:var(--fg2);font-size:12px;white-space:nowrap}#insp .stat b{font-size:15px;font-weight:700;white-space:nowrap}
 #insp .in{padding:0 12px 10px}#insp .x{position:absolute;right:4px;top:3px;padding:8px;z-index:2}
+/* comparing boats, measuring */
+#cmpb{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--line);color:var(--fg2);font-size:13px}#cmpb span{flex:1}#cmpb .btn{padding:4px 10px;font-size:13px}
+.row.cmp{box-shadow:inset 3px 0 var(--lime);background:var(--navy)}
+#insp table.sp th,#insp table.sp td:first-child{background:var(--navy)}#insp table.sp td{padding:5px 8px}#insp table.sp td:first-child{color:var(--fg2);font-weight:500}
+#insp .chips{display:none;flex-wrap:wrap;gap:6px;padding:10px 40px 6px 12px}#insp .chips button{padding:5px 8px;border:1px solid var(--line);border-radius:3px;font-weight:700;font-size:13px;color:var(--fg2)}#insp .chips .on{background:var(--c);color:#061742;border-color:transparent}
+.card table.sp td,.card table.sp th{padding-left:4px;padding-right:4px}.card table.sp td:first-child,.card table.sp th:first-child{padding-left:0}
+#insp .cap{padding:9px 40px 4px 12px;font-weight:800;font-size:15px}
+.chart{display:block;width:100%}.chart text{font:600 11px var(--font);fill:var(--fg2)}
+.story{margin:0 0 4px;line-height:1.5}.card .seg{margin-bottom:8px}
+#meas{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:4;display:none;align-items:center;gap:10px;height:32px;padding:0 6px 0 12px;background:var(--gold);color:var(--deep);font-weight:700;white-space:nowrap}#meas.on{display:flex}#meas button{color:inherit;padding:4px 6px;font-weight:800}
+body.measuring .maplibregl-canvas-container{cursor:crosshair}
+body[data-hide~=marks] .mk span,body[data-hide~=labels] .boat .lb,body[data-hide~=wind] #wind{display:none!important}
 /* on the water */
 .boat{display:flex;align-items:center;gap:2px;pointer-events:auto;cursor:pointer;transition:opacity .3s}
 .boat .ar{width:30px;height:30px;transition:transform .2s linear;filter:drop-shadow(0 1px 2px rgba(6,23,66,.7))}
@@ -109,6 +121,7 @@ body[data-lbl=sail] .boat .lb,body[data-lbl=name] .boat .lb,.boat.sel .lb{displa
   :root{--side:0px;--low:46%}
   #map{bottom:calc(var(--low) + var(--pb))}#side{top:auto;height:var(--low);width:auto;right:0}
   #pb{bottom:var(--low);border:0}#pop{bottom:calc(var(--low) + var(--pb));max-height:calc(100% - var(--low) - var(--pb))}#ticks button{font-size:0}#scrub{padding-top:4px}#ticks button::after{top:9px}
+  #insp .cap{display:none}#insp .chips{display:flex}
   #insp{width:100%;max-height:calc(var(--low) - 48px)}#toasts{bottom:calc(var(--low) + var(--pb) + 10px)}
 }
 /* the map alone (the dashboard's race page) */
@@ -119,21 +132,24 @@ body.embed{--side:0px;--low:0%}body.embed #side{display:none}body.embed #insp{le
 <aside id="side">
   <button id="pick" aria-expanded="false" title="Choose a race"><b id="title">Loading</b><span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg></span></button>
   <div id="races" hidden></div>
-  <div id="tabs" class="seg"><button data-tab="lb" class="on">Ranking</button><button data-tab="sp">Splits</button><button data-tab="an">Analysis</button><button data-tab="info">Info<span id="mdot"></span></button></div>
+  <div id="tabs" class="seg"><button data-tab="lb" class="on">Ranking</button><button data-tab="sp">Splits</button><button data-tab="an">Stats</button><button data-tab="info">Info<span id="mdot"></span></button></div>
   <div id="search" hidden><input id="q" placeholder="Search boat" autocomplete="off"></div>
   <div id="body"></div>
   <div id="spons"><small>Partners</small><a id="sponsA" target="_blank" rel="noopener noreferrer"><img id="sponsI" alt=""></a></div>
 </aside>
+<div id="meas"><span id="mtxt"></span><button id="mx" title="Stop measuring">Done</button></div>
 <div id="wind"></div><div id="banners"></div><div id="toasts"></div><div id="sting" aria-live="polite"></div>
 
 <div id="pill"><span class="dot"></span><span id="pstate">LIVE</span><span class="clk" id="clk">–</span></div>
 
 <div id="pop">
   <h4>Map</h4><div class="seg" id="sMap"><button data-v="race">Race</button><button data-v="sat">Satellite</button><button data-v="light">Street</button></div>
+  <h4>Top of the map</h4><div class="seg" id="sUp"><button data-v="north">North</button><button data-v="wind">Wind</button></div>
   <h4>Trails</h4><div class="seg" id="sTrail"><button data-v="0">Off</button><button data-v="2">2m</button><button data-v="5">5m</button><button data-v="15">15m</button><button data-v="all">All</button></div>
   <h4>Boat labels</h4><div class="seg" id="sLbl"><button data-v="off">Off</button><button data-v="sail">Number</button><button data-v="name">Name</button></div>
   <h4>Laylines</h4><div class="seg" id="sLay"><button data-v="on">On</button><button data-v="off">Off</button></div>
   <h4>Speed unit</h4><div class="seg" id="sUnit"><button data-v="kn">kn</button><button data-v="kmh">km/h</button><button data-v="ms">m/s</button></div>
+  <button class="btn" id="bmeas" style="width:100%;margin-top:14px">Measure a distance</button>
 </div>
 
 <div id="insp"></div>
@@ -173,7 +189,7 @@ const S = {
   mode: 'live', playT: 0, playing: false, speed: 4,
   selected: qs.get('boat') || null, follow: false,
   tab: 'lb', query: '', rows: [], rankHist: [],
-  map: ['race', 'sat', 'light'].includes(store.get('map', 'race')) ? store.get('map', 'race') : 'race', trail: store.get('trail', '2'), lbl: store.get('lbl', 'sail'), unit: store.get('unit', 'kn'), lay: store.get('lay', 'on'), seenMsgs: null, unread: 0,
+  map: ['race', 'sat', 'light'].includes(store.get('map', 'race')) ? store.get('map', 'race') : 'race', trail: store.get('trail', '2'), lbl: store.get('lbl', 'sail'), unit: store.get('unit', 'kn'), lay: store.get('lay', 'on'), up: store.get('up', 'north'), cmp: null, chart: 'pos', measure: null, seenMsgs: null, unread: 0,
 };
 // each boat's colour on the water: one of its national colours, light enough for the blue and unlike the other boats
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
@@ -189,6 +205,7 @@ function repaint() {
     paint.set(a.id, opts.map((c, i) => [score(c, i), c]).sort((x, y) => y[0] - x[0])[0][1]);
   }
 }
+const hid = (k) => !!S.snap?.race.hidden?.includes(k); // switched off for viewers by the operator
 const colorOf = (a) => paint.get(a.id) ?? '#ffffff';
 const actor = (id) => S.snap.actors.find((a) => a.id === id);
 const flag = (a) => (a?.flag ? `<img class="flag" src="${esc(a.flag)}?w=96" alt="">` : '');
@@ -238,6 +255,9 @@ map.on('load', () => {
   map.addSource('mnv', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
   map.addLayer({ id: 'trails', type: 'line', source: 'trails', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': ['case', ['get', 's'], 6, 3.5], 'line-opacity': ['case', ['get', 's'], 1, 0.85] } });
   map.addLayer({ id: 'mnv', type: 'circle', source: 'mnv', paint: { 'circle-radius': 5, 'circle-color': ['match', ['get', 'k'], 'tack', '#0a84ff', 'gybe', '#ff9f0a', 'penalty', '#ff453a', '#8e8e93'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 1.5 } });
+  map.addSource('meas', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+  map.addLayer({ id: 'meas', type: 'line', source: 'meas', paint: { 'line-color': '#ffc629', 'line-width': 2.5 } });
+  map.addLayer({ id: 'meas-p', type: 'circle', source: 'meas', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 5, 'circle-color': '#ffc629', 'circle-stroke-color': '#061742', 'circle-stroke-width': 2 } });
   applyBasemap(); drawCourse(); render(true);
 });
 map.on('dragstart', (e) => { if (e.originalEvent && S.follow) setFollow(false); });
@@ -268,7 +288,7 @@ let courseStruct = '', courseById = new Map();
 function drawCourse() {
   if (!mapReady || !S.snap) return;
   const t = curT(), course = courseAt(t), extras = extrasAt(t);
-  const key = JSON.stringify([course.map((w) => [w.a && [+w.a.lat.toFixed(5), +w.a.lon.toFixed(5)], w.b && [+w.b.lat.toFixed(5), +w.b.lon.toFixed(5)]]), extras.map((x) => [x.a && [+x.a.lat.toFixed(5), +x.a.lon.toFixed(5)], x.b && [+x.b.lat.toFixed(5), +x.b.lon.toFixed(5)]])]);
+  const key = JSON.stringify([hid('course'), course.map((w) => [w.a && [+w.a.lat.toFixed(5), +w.a.lon.toFixed(5)], w.b && [+w.b.lat.toFixed(5), +w.b.lon.toFixed(5)]]), extras.map((x) => [x.a && [+x.a.lat.toFixed(5), +x.a.lon.toFixed(5)], x.b && [+x.b.lat.toFixed(5), +x.b.lon.toFixed(5)]])]);
   if (key === courseKey) return;
   courseKey = key;
   // one marker per buoy (start and finish share the pin and the committee boat); rebuilt only when the course changes
@@ -291,7 +311,7 @@ function drawCourse() {
     if (w.a && w.b) feats.push({ type: 'Feature', properties: { k: 'line' }, geometry: { type: 'LineString', coordinates: [[w.a.lon, w.a.lat], [w.b.lon, w.b.lat]] } });
     const tg = targetOf(w); if (tg) path.push([tg.lon, tg.lat]);
   }
-  if (path.length > 1) feats.push({ type: 'Feature', properties: { k: 'path' }, geometry: { type: 'LineString', coordinates: path } });
+  if (path.length > 1 && !hid('course')) feats.push({ type: 'Feature', properties: { k: 'path' }, geometry: { type: 'LineString', coordinates: path } });
   map.getSource('course').setData({ type: 'FeatureCollection', features: feats });
 }
 
@@ -303,14 +323,14 @@ function ensureBoat(r) {
   let b = boatEls.get(r.id);
   if (!b) {
     const el = document.createElement('div'); el.className = 'boat'; el.innerHTML = ARROW(r.color) + '<span class="lb"></span>';
-    el.onclick = (e) => { e.stopPropagation(); select(r.id); };
+    el.onclick = (e) => { e.stopPropagation(); if (S.measure) { const b = boatEls.get(r.id); measureAt({ lng: b.cur[0], lat: b.cur[1] }); } else pickBoat(r.id); };
     const marker = new maplibregl.Marker({ element: el, anchor: 'left', offset: [-15, 0] }).setLngLat([r.lon, r.lat]).addTo(map);
     b = { marker, el, ar: el.querySelector('.ar'), lb: el.querySelector('.lb'), cur: [r.lon, r.lat], from: [r.lon, r.lat], to: [r.lon, r.lat], t0: performance.now() };
     boatEls.set(r.id, b);
   }
   return b;
 }
-map.on('click', () => select(null));
+map.on('click', (e) => { if (S.measure) measureAt(e.lngLat); else select(null); });
 // name tags of boats sailing close together are stacked instead of covering each other
 let spreadAt = 0;
 function spreadLabels() {
@@ -473,10 +493,10 @@ function windAt(t) {
 let layKey = '';
 function updateLaylines(wind) {
   if (!mapReady) return;
-  const key = S.lay + '|' + (wind ? Math.round(wind.dir) : '') + '|' + courseKey + '|' + S.snap.race.upwindAngle + S.snap.race.downwindAngle;
+  const key = S.lay + hid('laylines') + '|' + (wind ? Math.round(wind.dir) : '') + '|' + courseKey + '|' + S.snap.race.upwindAngle + S.snap.race.downwindAngle;
   if (key === layKey) return; layKey = key;
   const feats = [];
-  if (S.lay === 'on' && wind) {
+  if (S.lay === 'on' && !hid('laylines') && wind) {
     const c = courseAt(curT()), up = S.snap.race.upwindAngle, dn = S.snap.race.downwindAngle, twd = wind.dir, seen = new Set();
     for (let i = 1; i < c.length; i++) {
       const w = c[i]; if (w.kind === 'start_line' || w.kind === 'finish_line' || w.showLayline === false) continue;
@@ -492,13 +512,20 @@ function updateLaylines(wind) {
   }
   map.getSource('lay').setData({ type: 'FeatureCollection', features: feats });
 }
+// wind from the top of the map: turned only when the wind has moved, so the map does not sway
+function turnMap(w) {
+  const want = S.up === 'wind' && w ? w.dir : 0, off = Math.abs(((want - map.getBearing() + 540) % 360) - 180);
+  if (off < (S.up === 'wind' ? 8 : 0.1) || map.isMoving()) return;
+  map.easeTo({ bearing: want, duration: 500 });
+}
+map.on('rotate', () => { for (const r of S.rows) { const b = boatEls.get(r.id); if (b) b.ar.style.transform = `rotate(${r.course - map.getBearing()}deg)`; } });
 function renderWind(t) {
   const w = windAt(t), el = $('wind');
   el.classList.toggle('on', !!w);
-  updateLaylines(w);
+  updateLaylines(w); turnMap(w);
   if (!w) return;
   const sp = w.kn != null ? `${(w.kn * UNITS[S.unit][0]).toFixed(0)} ${UNITS[S.unit][1]}${w.gust ? ' · G ' + (w.gust * UNITS[S.unit][0]).toFixed(0) : ''}` : '';
-  const html = `<svg viewBox="0 0 24 24" style="transform:rotate(${w.dir}deg)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 15l6 6 6-6"/></svg><div><b>${Math.round(w.dir)}° ${sp}</b></div>`;
+  const html = `<svg viewBox="0 0 24 24" style="transform:rotate(${Math.round(w.dir - map.getBearing())}deg)" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M6 15l6 6 6-6"/></svg><div><b>${Math.round(w.dir)}° ${sp}</b></div>`;
   if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; el.title = w.est ? 'Wind direction estimated from the ' + (w.est === 'boats' ? 'boats' : 'course') : 'Wind from, updated ' + fmtClock(w.t); }
 }
 
@@ -553,11 +580,21 @@ function render(force) {
     const old = S.rankHist[0]?.m;
     for (const r of rows) r.delta = old && r.rank && old.get(r.id) ? old.get(r.id) - r.rank : 0;
   }
+  if (hid('ranking')) for (const r of rows) { r.rank = null; r.gapS = null; r.delta = 0; }
   S.rows = rows;
+  applyHidden();
   if (S.mode !== 'live') drawCourse();
   sting(rows, t);
   renderManeuvers(t);
   renderPill(t); renderBody(rows, t); renderBoats(rows, t); renderInspector(rows, t); renderTimeline(t); renderWind(t); renderBanners(t); checkMessages(); renderSponsors();
+}
+let hideKey = null;
+function applyHidden() {
+  const k = (S.snap.race.hidden || []).join(' '); if (k === hideKey) return; hideKey = k;
+  document.body.dataset.hide = k; courseKey = layKey = ''; lastBodyHtml = ''; drawCourse();
+  for (const [tab, layer] of [['sp', 'splits'], ['an', 'analysis']]) document.querySelector(`#tabs [data-tab=${tab}]`).hidden = hid(layer);
+  document.querySelector('#tabs [data-tab=lb]').textContent = hid('ranking') ? 'Boats' : 'Ranking';
+  if ((S.tab === 'sp' && hid('splits')) || (S.tab === 'an' && hid('analysis'))) document.querySelector('#tabs [data-tab=lb]').click();
 }
 function renderPill(t) {
   const st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : null;
@@ -570,14 +607,14 @@ function rowHtml(r) {
   const chip = r.cstatus ? `<span class="chip ocs">${esc(r.cstatus)}</span>` : r.status === 'ocs' ? '<span class="chip ocs">OCS</span>' : r.status === 'finished' ? '<span class="chip fin">FIN</span>' : '';
   const dl = r.delta > 0 ? `<small class="up">▲${r.delta}</small>` : r.delta < 0 ? `<small class="dn">▼${-r.delta}</small>` : '';
   const a = actor(r.id);
-  return `<div class="row ${r.rank === 1 ? 'first' : ''} ${S.selected === r.id ? 'sel' : ''}" data-id="${r.id}" title="${sub}" style="${r.stale ? 'opacity:.6' : ''}"><span class="rk">${r.rank ?? '–'}${dl}</span>${flag(a) || '<span></span>'}<b class="n">${esc(r.name)}</b><span class="gp">${r.cstatus || r.status === 'ocs' ? chip : r.status === 'finished' && r.rank === 1 ? fmtDur(r.elapsedS ?? 0) : fmtGap(r.gapS, r.rank)}</span><span class="sp2">${r.status === 'finished' ? 'Finished' : fmtSpeed(r.kn)}</span></div>`;
+  return `<div class="row ${r.rank === 1 ? 'first' : ''} ${S.cmp ? (S.cmp.includes(r.id) ? 'cmp' : '') : S.selected === r.id ? 'sel' : ''}" data-id="${r.id}" title="${sub}" style="${r.stale ? 'opacity:.6' : ''}"><span class="rk">${r.rank ?? '–'}${dl}</span>${flag(a) || '<span></span>'}<b class="n">${esc(r.name)}</b><span class="gp">${r.cstatus || r.status === 'ocs' ? chip : r.status === 'finished' && r.rank === 1 ? fmtDur(r.elapsedS ?? 0) : fmtGap(r.gapS, r.rank)}</span><span class="sp2">${r.status === 'finished' ? 'Finished' : fmtSpeed(r.kn)}</span></div>`;
 }
 function renderBody(rows, t) {
   let html;
   const q = S.query.trim().toLowerCase();
   if (S.tab === 'lb') {
     const list = q ? rows.filter((r) => (r.name + ' ' + (r.sail ?? '')).toLowerCase().includes(q)) : rows;
-    html = list.length ? list.map(rowHtml).join('') : '<div class="empty">No boats</div>';
+    html = cmpBar() + (list.length ? list.map(rowHtml).join('') : '<div class="empty">No boats</div>');
   } else if (S.tab === 'sp') html = splitsHtml(rows, q);
   else if (S.tab === 'an') html = analysisHtml(rows, t);
   else html = (msgsAt(t).length ? `<div class="card"><h3>Committee messages</h3>${messagesHtml(t)}</div>` : '') + infoHtml(rows, t);
@@ -625,13 +662,68 @@ function windSvg(t) {
   const cx = t >= t0 && t <= t1 ? X(t) : null;
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:70px;display:block"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" stroke="var(--line, #8884)"/><path d="${s.map((p, i) => (i ? 'L' : 'M') + X(p.t).toFixed(1) + ',' + Y(p.twd).toFixed(1)).join('')}" fill="none" stroke="var(--accent, #0a84ff)" stroke-width="2"/>${cx != null ? `<line x1="${cx}" x2="${cx}" y1="0" y2="${H}" stroke="currentColor" stroke-opacity=".5" stroke-dasharray="3 3"/>` : ''}<text x="2" y="10" font-size="9" fill="currentColor" opacity=".6">veer +${Math.round(M)}°</text><text x="2" y="${H - 2}" font-size="9" fill="currentColor" opacity=".6">back −${Math.round(M)}°</text></svg>`;
 }
+// ---------- statistics for viewers: the race in words, places and gaps over time ----------
+const raceOver = (rows, t) => rows.length > 0 && rows.every((r) => r.cstatus || (r.passings.length === S.snap.course.length && r.passings.at(-1) <= t)) && rows.some((r) => !r.cstatus);
+function storyHtml(rows, t) {
+  if (hid('ranking') || !S.an || !raceOver(rows, t)) return '';
+  const l = rows.filter((r) => r.rank).sort((x, y) => x.rank - y.rank), w = l[0], s = l[1]; if (!w) return '';
+  const time = (r) => (r.elapsedS ?? 0) + (r.penaltyS || 0), lead = (r) => anBoat(r.id)?.totals.leadMs ?? 0, all = l.reduce((x, r) => x + lead(r), 0);
+  const out = [`<b>${esc(w.name)}</b> won in ${fmtDur(time(w))}${s ? `, ${fmtGap(time(s) - time(w), 2).slice(1).replace(/s$/, ' seconds')} ahead of ${esc(s.name)}` : ''}.`];
+  if (all) { const pc = Math.round((lead(w) / all) * 100); out.push(pc >= 95 ? 'The winner led almost all the way.' : `The winner led for ${pc}% of the race.`); }
+  // the last mark at which the lead passed to the winner
+  const c = S.snap.course, first = (i) => l.filter((r) => r.passings[i] != null).sort((x, y) => x.passings[i] - y.passings[i])[0];
+  for (let i = c.length - 1; i > 0; i--) { const a = first(i - 1), b = first(i); if (b?.id === w.id && a && a.id !== w.id) { out.push(`${esc(w.name)} took the lead from ${esc(a.name)} on the way to ${c[i].kind === 'finish_line' ? 'the finish' : esc(c[i].label || 'the next mark')}.`); break; } if (b && b.id !== w.id) break; }
+  const fast = [...S.an.boats].filter((b) => l.some((r) => r.id === b.id)).sort((x, y) => y.totals.maxSogKn - x.totals.maxSogKn)[0];
+  if (fast?.totals.maxSogKn) out.push(`Top speed: ${esc(actor(fast.id)?.name ?? '')}, ${fmtSpeed(fast.totals.maxSogKn)}.`);
+  const wd = S.an.wind; if (wd.reported && wd.min != null && wd.max - wd.min >= 10) out.push(`The wind moved ${Math.round(wd.max - wd.min)}° during the race.`);
+  return `<div class="card"><h3>The race in short</h3><p class="story">${out.join(' ')}</p></div>`;
+}
+function chartHtml(rows, t) {
+  const tl = S.an.timeline, st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : tl.t[0];
+  const last = Math.max(0, ...rows.map((r) => (r.passings.length === S.snap.course.length ? r.passings.at(-1) : 0)));
+  const home = rows.flatMap((r) => (r.passings.length === S.snap.course.length ? [r.passings.at(-1)] : []));
+  const endAt = S.chart === 'gap' && home.length ? Math.min(...home) : rows.some((r) => !r.cstatus && r.passings.length < S.snap.course.length) || !last ? tl.t.at(-1) : last;
+  const n = tl.t.filter((x) => x <= Math.min(t, endAt)).length; if (n < 2) return '';
+  const W = 280, H = 150, L = 22, R = 40, T = 8, B = 18, x0 = tl.t[0], x1 = Math.max(endAt, x0 + 1), pos = S.chart === 'pos';
+  const X = (v) => L + ((v - x0) / (x1 - x0)) * (W - L - R), step = Math.max(1, Math.floor(n / 160));
+  // round a mark the order flickers for some seconds: the middle value of about 45 s is what a viewer saw
+  const half = Math.max(1, Math.round(22_000 / Math.max(1000, tl.t[1] - tl.t[0])));
+  const calm = (v) => v.map((x, i) => { if (x == null) return null; const w = v.slice(Math.max(0, i - half), Math.min(n, i + half + 1)).filter((y) => y != null).sort((a, b) => a - b); return w[w.length >> 1]; });
+  const lines = rows.map((r) => ({ r, v: calm(((pos ? tl.boats[r.id]?.rank : tl.boats[r.id]?.dblM) ?? []).slice(0, n)) })).filter((x) => x.v.slice(0, n).some((v) => v != null));
+  // the few far behind must not flatten the rest
+  const vals = lines.flatMap((x) => x.v.slice(0, n).filter((v) => v != null)).sort((a, b) => a - b);
+  const max = pos ? Math.max(2, rows.length) : Math.max(50, vals[Math.floor(vals.length * 0.98)] ?? 50), min = pos ? 1 : 0;
+  const Y = (v) => T + ((Math.min(v, max) - min) / (max - min)) * (H - T - B);
+  const grid = pos ? Array.from({ length: max }, (_, i) => i + 1).filter((v) => max <= 8 || v === 1 || v % 5 === 0) : [0, max / 2, max];
+  const ends = [];
+  const body = lines.map(({ r, v }) => {
+    let d = '', on = false, e = null;
+    for (let i = 0; i < n; i++) { if (i % step && i !== n - 1) continue; const y = v[i]; if (y == null) { on = false; continue; } d += `${on ? (pos ? `H${X(tl.t[i]).toFixed(1)}V` : 'L' + X(tl.t[i]).toFixed(1) + ',') : 'M' + X(tl.t[i]).toFixed(1) + ','}${Y(y).toFixed(1)}`; on = true; e = [X(tl.t[i]), Y(y)]; }
+    if (e) ends.push({ x: e[0], y: e[1], r });
+    return `<path d="${d}" fill="none" stroke="${r.color}" stroke-width="2.2" stroke-linejoin="round"/>`;
+  }).join('');
+  ends.sort((a, b) => a.y - b.y); for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 12);
+  const over = Math.max(0, (ends.at(-1)?.y ?? 0) - (H - B)); if (over) for (let i = ends.length - 1, y = H - B; i >= 0; i--, y -= 12) ends[i].y = Math.min(ends[i].y, y);
+  const mins = (x1 - x0) / 60000, every = mins > 50 ? 20 : mins > 20 ? 10 : mins > 8 ? 5 : 2, ticks = []; for (let m = 0; x0 + m * 60000 <= x1; m += every) ticks.push(m);
+  return `<div class="card"><h3>${pos ? 'Places during the race' : 'Metres behind the leader'}</h3><div class="seg"><button data-chart="pos" class="${pos ? 'on' : ''}">Places</button><button data-chart="gap" class="${pos ? '' : 'on'}">Gaps</button></div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${pos ? 'Places' : 'Gaps'} over time">${grid.map((v) => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 4}" y="${Y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`).join('')}${ticks.map((m) => `<text x="${X(x0 + m * 60000)}" y="${H - 4}" text-anchor="middle">${m}′</text>`).join('')}${body}${ends.map((e) => `<text x="${e.x + 5}" y="${e.y + 4}" style="fill:${e.r.color};font-weight:800">${esc(e.r.sail || '')}</text>`).join('')}</svg></div>`;
+}
+function statsHtml(rows, t, nm) {
+  const tl = S.an.timeline, last = tl.t.filter((x) => x <= t).length; if (!last) return '';
+  const led = new Map(); let sum = 0;
+  const win = Math.min(...rows.map((r) => (r.passings.length === S.snap.course.length ? r.passings.at(-1) : Infinity)));
+  for (const r of rows) { const v = tl.boats[r.id]?.rank ?? []; let k = 0; for (let i = 0; i < last && tl.t[i] < win; i++) if (v[i] === 1) k++; led.set(r.id, k); sum += k; }
+  const done = raceOver(rows, t), h = `<tr><th>Boat</th>${hid('ranking') ? '' : '<th>Led</th>'}<th>Sailed</th>${done ? '<th>Average</th><th>Top</th>' : ''}</tr>`;
+  return `<div class="card"><h3>Boats</h3><table class="sp"><thead>${h}</thead><tbody>${rows.map((r) => { const b = anBoat(r.id), d = done && b ? b.totals.sailedM : sailed(r.id, t); return `<tr data-id="${r.id}" style="cursor:pointer"><td>${nm(r.id)}</td>${hid('ranking') ? '' : `<td>${sum ? Math.round((led.get(r.id) / sum) * 100) + '%' : '–'}</td>`}<td>${d != null ? fmtDist(d) : '–'}</td>${done ? `<td>${fmtSpeed(b?.totals.avgSogKn)}</td><td>${fmtSpeed(b?.totals.maxSogKn)}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>`;
+}
 function analysisHtml(rows, t) {
   const a = S.an;
-  if (!a) return '<div class="empty">Analysis loads when the race has data.</div>';
+  if (!a) return '<div class="empty">Statistics appear when the race has data.</div>';
   const nm = (id) => { const r = rows.find((x) => String(x.id) === String(id)); return r ? `<span class="sail" title="${esc(r.name)}" style="background:${r.color};color:#061742">${esc(r.sail || r.name)}</span>` : esc(String(id)); };
   const w = a.wind, st = a.start;
   const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
-  let h = `<div class="card"><h3>Wind ${w.reported ? '· committee reports' : '· estimated from boat headings'}</h3>${windSvg(t)}${kv('Median', w.median != null ? w.median + '°' : '–')}${kv('Range', w.min != null ? `${w.min}° – ${w.max}°` : '–')}${kv('Shifts ≥ 6°', w.shifts.length)}${kv('Tacking / gybing angle', w.upwindTwa ? `${w.upwindTwa * 2}° / ${Math.round(360 - w.downwindTwa * 2)}°` : '–')}</div>`;
+  let h = storyHtml(rows, t) + (a.timeline?.t.length ? (hid('ranking') ? '' : chartHtml(rows, t)) + statsHtml(rows, t, nm) : '');
+  h += `<div class="card"><h3>Wind ${w.reported ? '· committee reports' : '· estimated from boat headings'}</h3>${windSvg(t)}${kv('Median', w.median != null ? w.median + '°' : '–')}${kv('Range', w.min != null ? `${w.min}° – ${w.max}°` : '–')}${kv('Shifts ≥ 6°', w.shifts.length)}${kv('Tacking / gybing angle', w.upwindTwa ? `${w.upwindTwa * 2}° / ${Math.round(360 - w.downwindTwa * 2)}°` : '–')}</div>`;
   if (st) h += `<div class="card"><h3>Start</h3>${kv('Line', Math.round(st.lineLengthM) + ' m')}${st.favoured ? kv('Favoured end', `${st.favoured === 'A' ? 'pin' : 'committee'} by ${Math.round(st.advantageM)} m (${Math.abs(Math.round(st.biasDeg))}°)`) : kv('Bias', 'square')}
     <table class="sp"><thead><tr><th>Boat</th><th>At gun</th><th>Speed</th><th>Late</th><th>M1</th></tr></thead><tbody>${[...st.boats].sort((x, y) => (x.rankAtFirstMark ?? 99) - (y.rankAtFirstMark ?? 99)).map((b) => `<tr><td>${nm(b.id)}</td><td>${b.ocs ? '<b style="color:var(--red)">OCS</b>' : b.distToLineM != null ? Math.round(b.distToLineM) + ' m' : '–'}</td><td>${b.sogAtGunKn != null ? b.sogAtGunKn.toFixed(1) : '–'}</td><td>${b.crossedAfterS != null ? b.crossedAfterS.toFixed(0) + ' s' : '–'}</td><td>${b.rankAtFirstMark ?? '–'}</td></tr>`).join('')}</tbody></table></div>`;
   if (a.legs.length) h += `<div class="card"><h3>Legs · time and leg rank</h3><table class="sp"><thead><tr><th>Boat</th>${a.legs.map((l, i) => `<th title="${l.type} ${fmtDist(l.lengthM)}">${i + 1} ${l.type === 'upwind' ? '↑' : l.type === 'downwind' ? '↓' : '→'}</th>`).join('')}</tr></thead><tbody>${a.boats.map((b) => `<tr><td>${nm(b.id)}</td>${a.legs.map((_, i) => { const l = b.legs[i]; return `<td>${l && l.endT <= t ? `${fmtDur(l.timeS)}<small style="opacity:.6"> ${l.legRank ?? ''}</small>` : '–'}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -655,14 +747,14 @@ function infoHtml(rows, t) {
     `<div class="card"><h3>Laylines</h3><div class="kv"><span><b style="color:var(--red)">- - -</b> Port approach</span><span><b style="color:var(--green)">- - -</b> Starboard approach</span></div><div class="kv"><span>Angles (up / down)</span><b>${S.snap.race.upwindAngle}° / ${S.snap.race.downwindAngle}°</b></div></div><div class="card"><h3>Keys</h3><div class="kv"><span>Play / pause</span><b>Space</b></div><div class="kv"><span>Back / forward 10 s</span><b>← →</b></div><div class="kv"><span>Back live</span><b>L</b></div><div class="kv"><span>Follow boat</span><b>F</b></div><div class="kv"><span>Deselect</span><b>Esc</b></div></div>`;
 }
 function renderBoats(rows, t) {
-  const trailMs = S.trail === 'all' ? Infinity : Number(S.trail) * 60000;
+  const trailMs = hid('trails') ? 0 : S.trail === 'all' ? Infinity : Number(S.trail) * 60000;
   const feats = [];
   for (const r of rows) {
     const b = boatEls.get(r.id);
     if (r.lat == null) { if (b) b.el.style.display = 'none'; continue; }
     const bb = ensureBoat(r); bb.el.style.display = '';
     if (bb.ar.dataset.c !== r.color) { bb.ar.dataset.c = r.color; bb.ar.querySelector('path').setAttribute('fill', r.color); }
-    bb.ar.style.transform = `rotate(${r.course}deg)`;
+    bb.ar.style.transform = `rotate(${r.course - map.getBearing()}deg)`;
     { const h = `<i>${r.rank ?? '–'}</i>${flag(actor(r.id))}${esc(S.lbl === 'name' ? r.name : r.sail || r.name)}`; if (bb.lb.dataset.h !== h) { bb.lb.dataset.h = h; bb.lb.innerHTML = h; } bb.el.classList.toggle('first', r.rank === 1); }
     bb.el.classList.toggle('sel', S.selected === r.id);
     bb.el.style.opacity = r.stale ? 0.45 : 1; bb.el.style.zIndex = S.selected === r.id ? 3 : r.rank ? 2 : 1;
@@ -684,8 +776,52 @@ function sparkline(id, t) {
   const d = pts.map((p, i) => `${(i / (pts.length - 1) * w).toFixed(1)},${(h - (p[3] / max) * (h - 4) - 2).toFixed(1)}`).join(' ');
   return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${h}" preserveAspectRatio="none"><polyline points="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 }
+// ---------- comparing two to four boats ----------
+function cmpBar() {
+  if (S.snap.actors.length < 2) return '';
+  if (!S.cmp) return '<div id="cmpb"><span></span><button class="btn" id="bcmp">Compare boats</button></div>';
+  return `<div id="cmpb"><span>${S.cmp.length < 2 ? 'Choose 2 to 4 boats' : S.cmp.length + ' boats'}</span><button class="btn" id="bcmp">Done</button></div>`;
+}
+function pickBoat(id) {
+  if (!S.cmp) return select(id);
+  S.cmp = S.cmp.includes(id) ? S.cmp.filter((x) => x !== id) : S.cmp.length < 4 ? [...S.cmp, id] : S.cmp;
+  lastBodyHtml = ''; render(true);
+}
+const sailedBy = new Map(); // boat -> metres sailed up to each point of its track, extended as the track grows
+function sailed(id, t) {
+  const pts = S.tracks[id] || [], st = S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : 0;
+  let c = sailedBy.get(id); if (!c || c.src !== pts || c.st !== st || c.d.length > pts.length) sailedBy.set(id, (c = { src: pts, st, d: [] }));
+  for (let i = c.d.length; i < pts.length; i++) c.d.push(i && pts[i - 1][0] >= st ? c.d[i - 1] + hav({ lat: pts[i - 1][1], lon: pts[i - 1][2] }, { lat: pts[i][1], lon: pts[i][2] }) : 0);
+  let lo = 0, hi = pts.length; while (lo < hi) { const m = (lo + hi) >> 1; if (pts[m][0] <= t) lo = m + 1; else hi = m; }
+  return lo ? c.d[lo - 1] : null;
+}
+function compareHtml(rows, t) {
+  const l = S.cmp.map((id) => rows.find((r) => r.id === id)).filter(Boolean);
+  const mnv = (r, k) => { const b = anBoat(r.id); return b ? b.maneuvers.filter((m) => m.t <= t && m.t >= (S.snap.race.startAt ? Date.parse(S.snap.race.startAt) : 0) && m.kind === k).length : null; };
+  // [name, value to compare, text, which is best]
+  const lines = [
+    ['Place', (r) => r.rank, (v) => v, 'min'], ['Behind leader', (r) => r.gapS, (v, r) => fmtGap(v, r.rank), 'min'], ['Speed', (r) => r.kn, fmtSpeed, 'max'], ['VMG', (r) => r.vmg, fmtSpeed, 'max'],
+    ['To next mark', (r) => r.distToNextM, fmtDist, ''], ['Wind angle', (r) => r.twa, (v, r) => v + '° ' + (r.tack === 'starboard' ? 'stbd' : 'port'), ''],
+    ['Sailed', (r) => sailed(r.id, t), fmtDist, 'min'], ['Tacks', (r) => mnv(r, 'tack'), (v) => v, ''], ['Gybes', (r) => mnv(r, 'gybe'), (v) => v, ''],
+  ].filter(([n]) => !hid('ranking') || (n !== 'Place' && n !== 'Behind leader'));
+  const table = `<table class="sp"><thead><tr><th></th>${l.map((r) => `<th><span class="sail" style="background:${r.color};color:#061742">${esc(r.sail || r.name)}</span></th>`).join('')}</tr></thead><tbody>${lines.map(([n, get, txt, by]) => {
+    const vs = l.map(get), ok = vs.filter((v) => v != null); if (!ok.length) return '';
+    const top = by && ok.length > 1 ? Math[by](...ok) : null;
+    return `<tr><td>${n}</td>${l.map((r, i) => `<td class="${top != null && vs[i] === top && ok.some((v) => v !== top) ? 'best' : ''}">${vs[i] == null ? '–' : txt(vs[i], r)}</td>`).join('')}</tr>`;
+  }).join('')}</tbody></table>`;
+  const p = l.length === 2 && l.every((r) => r.lat != null) ? `<div class="in" style="padding-top:8px"><div class="kv"><span>Between the two boats</span><b>${fmtDist(hav(l[0], l[1]))}</b></div></div>` : '';
+  return `<button class="x" id="ix" title="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><div class="cap">Comparison</div><div class="chips">${rows.map((r) => `<button data-cmp="${r.id}" class="${S.cmp.includes(r.id) ? 'on' : ''}" style="--c:${r.color}">${esc(r.sail || r.name)}</button>`).join('')}</div>${table}${p}`;
+}
 function renderInspector(rows, t) {
-  const el = $('insp'), r = rows.find((x) => x.id === S.selected);
+  const el = $('insp');
+  if (S.cmp) {
+    el.classList.toggle('open', S.cmp.length > 1); if (S.cmp.length < 2 || pressing) return;
+    el.innerHTML = compareHtml(rows, t);
+    el.querySelectorAll('[data-cmp]').forEach((b) => (b.onclick = () => pickBoat(b.dataset.cmp)));
+    $('ix').onclick = () => { S.cmp = null; lastBodyHtml = ''; render(true); };
+    return;
+  }
+  const r = rows.find((x) => x.id === S.selected);
   el.classList.toggle('open', !!r); if (!r || pressing) return;
   const pts = (S.tracks[r.id] || []).filter((p) => p[0] <= t);
   let dist = 0; for (let i = 1; i < pts.length; i++) dist += hav({ lat: pts[i - 1][1], lon: pts[i - 1][2] }, { lat: pts[i][1], lon: pts[i][2] });
@@ -753,7 +889,7 @@ function renderTimeline(t) {
 }
 
 // ---------- actions ----------
-function select(id) { S.selected = id; if (id == null) setFollow(false); lastBodyHtml = ''; render(true); if (id != null && qs.get('boat') == null) {} }
+function select(id) { if (S.cmp) return; S.selected = id; if (id == null) setFollow(false); lastBodyHtml = ''; render(true); if (id != null && qs.get('boat') == null) {} }
 function setFollow(v) { S.follow = v; if (v && S.selected != null) { const b = boatEls.get(S.selected); if (b) map.easeTo({ center: b.cur, zoom: Math.max(map.getZoom(), 14.5), duration: 600 }); } render(true); }
 function goLive() { S.mode = 'live'; S.playing = false; render(true); }
 function enterReplay(t, play) {
@@ -781,9 +917,11 @@ $('q').oninput = (e) => { S.query = e.target.value; lastBodyHtml = ''; render(tr
 for (const el of ['body', 'insp']) $(el).addEventListener('pointerdown', () => { pressing = true; });
 for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => setTimeout(() => { pressing = false; }));
 $('body').onclick = (e) => {
+  if (e.target.closest('#bcmp')) { S.cmp = S.cmp ? null : S.selected != null ? [S.selected] : []; S.selected = null; S.follow = false; lastBodyHtml = ''; render(true); return; }
+  const ch = e.target.closest('[data-chart]'); if (ch) { S.chart = ch.dataset.chart; lastBodyHtml = ''; render(true); return; }
   const c = e.target.closest('[data-copy]'); if (c) { const v = c.dataset.copy.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"'); navigator.clipboard?.writeText(v); c.textContent = 'Copied'; return; }
   const r = e.target.closest('[data-id]'); if (!r) return;
-  const id = r.dataset.id; select(id);
+  const id = r.dataset.id; if (S.cmp) { pickBoat(id); return; } select(id);
   const b = boatEls.get(id); if (b) map.easeTo({ center: b.cur, zoom: Math.max(map.getZoom(), 14.5), duration: 600 });
 };
 $('bfit').onclick = fitAll;
@@ -793,7 +931,7 @@ function fitAll() {
   if (!pts.length) return;
   const b = new maplibregl.LngLatBounds(pts[0], pts[0]); pts.forEach((p) => b.extend(p));
   const wide = innerWidth > 640;
-  map.fitBounds(b, { padding: { top: 60, bottom: 40, left: 40, right: 80 }, maxZoom: 17, duration: 700 });
+  map.fitBounds(b, { padding: { top: 60, bottom: 40, left: 40, right: 80 }, maxZoom: 17, duration: 700, bearing: map.getBearing() });
 }
 $('bfull').hidden = !document.fullscreenEnabled;
 $('bfull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
@@ -805,6 +943,7 @@ function bindSeg(id, key, after) {
   sync();
 }
 bindSeg('sMap', 'map', applyBasemap);
+bindSeg('sUp', 'up', () => { const w = windAt(curT()); map.setBearing(S.up === 'wind' && w ? w.dir : 0); fitAll(); });
 bindSeg('sTrail', 'trail', () => {});
 bindSeg('sLbl', 'lbl', () => (document.body.dataset.lbl = S.lbl));
 bindSeg('sLay', 'lay', () => { layKey = ''; });
@@ -816,8 +955,35 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const d = (e.shiftKey ? 60000 : 10000) * (e.key === 'ArrowLeft' ? -1 : 1); enterReplay(curT() + d); }
   else if ((e.key === 'l' || e.key === 'L') && S.snap?.race.state === 'live') goLive();
   else if ((e.key === 'f' || e.key === 'F') && S.selected != null) setFollow(!S.follow);
-  else if (e.key === 'Escape') select(null);
+  else if (e.key === 'Escape') { if (S.measure) setMeasure(false); else if (S.cmp) { S.cmp = null; lastBodyHtml = ''; render(true); } else select(null); }
 });
+
+// ---------- measuring ----------
+function setMeasure(on) {
+  S.measure = on ? [] : null; document.body.classList.toggle('measuring', on); $('meas').classList.toggle('on', on); $('mtxt').textContent = 'Click two points or boats';
+  $('pop').classList.remove('open'); $('bset').classList.remove('on');
+  if (mapReady) map.getSource('meas').setData({ type: 'FeatureCollection', features: [] });
+}
+function measureAt(p) {
+  if (S.measure.length === 2) S.measure = [];
+  S.measure.push({ lat: p.lat, lon: p.lng });
+  const [a, b] = S.measure, pt = (x) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [x.lon, x.lat] } });
+  map.getSource('meas').setData({ type: 'FeatureCollection', features: [...S.measure.map(pt), ...(b ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[a.lon, a.lat], [b.lon, b.lat]] } }] : [])] });
+  const m = b && hav(a, b); $('mtxt').textContent = b ? `${fmtDist(m)}${m > 500 ? ` (${(m / 1852).toFixed(2)} nm)` : ''} · ${Math.round(bearing(a, b)) % 360}°` : 'Now the second point';
+}
+$('bmeas').onclick = () => setMeasure(true);
+$('mx').onclick = () => setMeasure(false);
+
+// the dashboard's race page points the map inside it at a moment and a boat
+let wantSeek = null;
+addEventListener('message', (e) => { if (e.origin === location.origin && e.data?.type === 'race-seek' && Number.isFinite(e.data.t)) { wantSeek = e.data; doSeek(); } });
+function doSeek() {
+  if (!wantSeek || !S.snap || !mapReady || !Object.keys(S.tracks).length) return;
+  const { t, boat } = wantSeek; wantSeek = null;
+  S.replayInit = true; S.selected = null; S.speed = 4; enterReplay(t, true);
+  const r = S.rows.find((x) => x.id === boat); if (r?.lat != null) map.jumpTo({ center: [r.lon, r.lat], zoom: 16 });
+}
+setInterval(doSeek, 300);
 
 // replay clock
 let lastFrame = performance.now();

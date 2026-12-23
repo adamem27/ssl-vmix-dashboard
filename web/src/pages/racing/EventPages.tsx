@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Badge, Button, cx, Empty, ErrorBox, Loading, useConfirm, useToast } from '../../components/ui';
-import { fmtAge, fmtTime, Mark, Overview, realTrackers, stateLabel, stateTone, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { SignalTable } from './Signals';
+import { fmtAge, fmtTime, Mark, Overview, RaceItem, realTrackers, stateLabel, stateTone, toLocalInput, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
 
 function Page({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -26,81 +28,126 @@ function useOv(): [Overview | undefined, React.ReactNode] {
   return [ov.data, null];
 }
 
-function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: 'ok' | 'warn' | 'live' }) {
+/** What an event needs before racing, each with the way to the page that settles it. */
+function EventChecklist({ ov, races }: { ov: Overview; races: RaceItem[] }) {
+  const pub = useQuery({ queryKey: ['racing', 'public-site'], queryFn: () => api.get<{ on: boolean }>('/api/racing/public-site') });
+  const real = realTrackers(ov.trackers), online = real.filter(trackerFresh).length;
+  const noTracker = ov.teams.filter((t) => !t.trackers.some(Boolean)).length;
+  const buoys = ov.marks.filter((m) => !m.name.startsWith('SIM '));
+  const ahead = races.filter((r) => r.state === 'upcoming' || r.state === 'live');
+  const noCourse = ahead.filter((r) => !r.hasCourse).length, noStart = ahead.filter((r) => !r.startAt).length;
+  const items: [string, string, boolean, string][] = [
+    ['Teams', noTracker ? `${noTracker} without a tracker` : `${ov.teams.length} with trackers`, !noTracker && ov.teams.length > 0, '/racing/teams'],
+    ['Trackers', `${online} of ${real.length} online`, online > 0 && online === real.length, '/racing/signals'],
+    ['Buoys', buoys.length ? `${buoys.length} ready` : 'none yet', buoys.length > 0, '/racing/marks'],
+    ['Courses', !ahead.length ? 'no races ahead' : noCourse ? `${noCourse} races without` : 'every race has one', !noCourse && ahead.length > 0, noCourse ? `/racing/race/${ahead.find((r) => !r.hasCourse)!.id}/course` : '/racing'],
+    ['Start times', !ahead.length ? 'no races ahead' : noStart ? `${noStart} races without` : 'all set', !noStart && ahead.length > 0, '/racing'],
+    ['Website module', pub.data?.on ? 'open to the public' : 'closed', !!pub.data?.on, '/racing/import'],
+  ];
   return (
-    <div className="card px-4 py-3">
-      <div className="text-[11px] font-semibold uppercase tracking-wider text-ink-500">{label}</div>
-      <div className={cx('mt-0.5 text-2xl font-bold tabular-nums', tone === 'live' ? 'text-red-400' : tone === 'warn' ? 'text-amber-300' : tone === 'ok' ? 'text-emerald-300' : 'text-ink-50')}>{value}</div>
+    <ul className="card grid grid-cols-2 divide-ink-800 overflow-hidden sm:grid-cols-3 xl:grid-cols-6 xl:divide-x" aria-label="Event checklist">
+      {items.map(([l, v, ok, to]) => (
+        <li key={l}><Link to={to} className="flex h-full items-start gap-2.5 px-4 py-3 hover:bg-ink-900">
+          <span className={cx('mt-0.5 text-sm font-bold', ok ? 'text-emerald-400' : 'text-amber-400')} aria-label={ok ? 'done' : 'to do'}>{ok ? '✓' : '!'}</span>
+          <span className="min-w-0"><span className="block text-sm font-semibold text-ink-50">{l}</span><span className="block text-xs text-ink-400">{v}</span></span>
+        </Link></li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------- races ----------
+
+const RACE_FILTERS = [['all', 'All'], ['live', 'Live'], ['upcoming', 'Upcoming'], ['replay', 'Finished']] as const;
+
+export function RaceBoardPage() {
+  const [ov, fallback] = useOv();
+  const [show, setShow] = useState<(typeof RACE_FILTERS)[number][0]>('all');
+  if (!ov) return <>{fallback}</>;
+  const every = [...ov.stages.flatMap((s) => s.groups.flatMap((g) => g.races)), ...ov.otherRaces];
+  const pick = (l: RaceItem[]) => l.filter((r) => show === 'all' || r.state === show);
+  const byStart = (a: RaceItem, b: RaceItem) => (a.startAt ?? Infinity) - (b.startAt ?? Infinity) || a.id - b.id;
+  return (
+    <Page title="Races" sub={<>{ov.event.name} · the groups come from vMix graphics → Groups</>}
+      actions={<div className="flex gap-1">{RACE_FILTERS.map(([k, l]) => <button key={k} aria-pressed={show === k} onClick={() => setShow(k)} className={cx('rounded-md px-3 py-1.5 text-sm font-semibold', show === k ? 'bg-accent-500/20 text-accent-200' : 'text-ink-400 hover:bg-ink-800')}>{l} <span className="text-xs text-ink-500">{k === 'all' ? every.length : every.filter((r) => r.state === k).length}</span></button>)}</div>}>
+      <EventChecklist ov={ov} races={every.filter((r) => !r.rehearsal)} />
+      {ov.stages.map((s) => {
+        const races = pick(s.groups.flatMap((g) => g.races)).sort(byStart);
+        if (show !== 'all' && !races.length) return null;
+        return (
+          <section key={s.id} className="card overflow-hidden">
+            <header className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-4 py-2">
+              <h2 className="mr-auto text-sm font-bold text-ink-100">{s.name}</h2>
+              {s.groups.length > 0 && <span className="text-xs text-ink-500">Add a race:</span>}
+              {s.groups.map((g) => <AddRace key={g.id} fleetId={g.id} name={g.name} teams={g.teams.map((t) => t.code).join(' ')} />)}
+              {s.groups.length > 1 && <AddAll setId={s.id} />}
+            </header>
+            {!s.groups.length ? <p className="px-4 py-3 text-sm text-ink-500">No groups yet. Create them in vMix graphics → Groups.</p>
+              : !races.length ? <p className="px-4 py-3 text-sm text-ink-500">No races yet. Add one with the buttons above: boats, trackers and the last course are filled in.</p>
+                : <RaceTable races={races} tz={ov.event.timezone} label={(r) => `${s.groups.find((g) => g.id === r.fleetId)?.name ?? ''} · Race ${r.raceNo}`} />}
+          </section>
+        );
+      })}
+      {pick(ov.otherRaces).length > 0 && (
+        <section className="card overflow-hidden">
+          <h2 className="border-b border-ink-800 px-4 py-2 text-sm font-bold text-ink-100">Not in a group</h2>
+          <RaceTable races={pick(ov.otherRaces).sort(byStart)} tz={ov.event.timezone} label={(r) => r.name} />
+        </section>
+      )}
+      <RaceDayTools ov={ov} />
+    </Page>
+  );
+}
+
+function RaceTable({ races, tz, label }: { races: RaceItem[]; tz: string; label: (r: RaceItem) => string }) {
+  const act = useAct();
+  const nav = useNavigate();
+  const { ask, dialog } = useConfirm();
+  const open = (r: RaceItem, tab = '') => nav(`/racing/race/${r.id}${tab && `/${tab}`}`);
+  const setStart = (r: RaceItem, v: string) => act(() => api.patch(`/api/racing/races/${r.id}`, { scheduled_start: v ? new Date(v).getTime() : null }), v ? 'Start time saved.' : 'Start time removed.');
+  return (
+    <div className="overflow-x-auto">
+      {dialog}
+      <table className="w-full min-w-[860px] whitespace-nowrap text-sm">
+        <thead className="text-left text-[11px] uppercase tracking-wider text-ink-500"><tr><th className="px-4 py-2">State</th><th className="px-2">Race</th><th className="px-2">Start</th><th className="px-2">Boats</th><th className="px-2">Signal</th><th className="px-2">Course</th><th className="px-2">Results</th><th className="px-4 text-right">Actions</th></tr></thead>
+        <tbody className="divide-y divide-ink-800">
+          {races.map((r) => (
+            <tr key={r.id} className="cursor-pointer hover:bg-ink-900/60" onClick={() => open(r)}>
+              <td className="px-4 py-1.5"><span className="inline-flex items-center gap-2"><span className={cx('h-2.5 w-2.5 rounded-full', stateTone[r.state])} /><span className={r.state === 'live' ? 'font-semibold text-red-300' : 'text-ink-400'}>{stateLabel[r.state]}</span></span></td>
+              <td className="px-2"><Link to={`/racing/race/${r.id}`} onClick={(e) => e.stopPropagation()} className="font-semibold text-ink-50 hover:text-accent-300">{label(r)}</Link></td>
+              <td className="px-2" onClick={(e) => e.stopPropagation()}>
+                {r.state === 'upcoming' && !r.actualStart
+                  ? <StartInput key={r.scheduledStart ?? 0} value={r.scheduledStart} onSave={(v) => setStart(r, v)} />
+                  : <span className="tabular-nums text-ink-300">{fmtTime(r.startAt, tz, true)}</span>}
+              </td>
+              <td className="px-2 tabular-nums text-ink-300">{r.boats || <span className="text-amber-300">none</span>}</td>
+              <td className="px-2 tabular-nums">{r.state === 'replay' || r.state === 'cancelled' ? <span className="text-ink-600">—</span> : r.noTracker > 0 ? <span className="text-amber-300">{r.noTracker} without tracker</span> : <span className={r.online === r.boats && r.boats ? 'text-emerald-300' : 'text-ink-300'}>{r.online} / {r.boats}</span>}</td>
+              <td className="px-2">{r.hasCourse ? <span className="text-emerald-400">✓</span> : <button onClick={(e) => { e.stopPropagation(); open(r, 'course'); }} className="text-amber-300 hover:underline">Set course</button>}</td>
+              <td className="px-2">{r.resultsSentAt ? <span className="text-emerald-400">✓ sent</span> : <span className="text-ink-600">—</span>}</td>
+              <td className="px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                <span className="inline-flex gap-1">
+                  <Button size="sm" onClick={() => open(r)}>Open</Button>
+                  <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className="rounded-md px-2 py-1 text-xs font-medium text-ink-300 hover:bg-ink-800">Player</a>
+                  {r.fleetId && <button title="The group's next race with the same boats and courses" className="rounded-md px-2 py-1 text-xs font-medium text-ink-300 hover:bg-ink-800" onClick={() => void act(() => api.post(`/api/racing/races/${r.id}/duplicate`), 'Next race created.')}>Next race</button>}
+                  <button className="rounded-md px-2 py-1 text-xs font-medium text-red-300 hover:bg-red-950" onClick={async () => { if (await ask(`Delete ${label(r)}?`, 'Its courses, boats and messages are removed. Tracker positions stay.', 'Delete')) void act(() => api.del(`/api/racing/races/${r.id}`), 'Deleted.'); }}>Delete</button>
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
 
-// ---------- race board ----------
+/** Saved when left or on Enter, not at every digit typed. */
+function StartInput({ value, onSave }: { value: number | null; onSave: (v: string) => unknown }) {
+  const [v, setV] = useState(toLocalInput(value));
+  return <input type="datetime-local" aria-label="Start time" title="Start (your computer's time)" className={cx('input !w-48 !py-0.5 text-sm', !value && 'text-ink-500')} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== toLocalInput(value) && onSave(v)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
+}
 
-export function RaceBoardPage() {
-  const [ov, fallback] = useOv();
-  if (!ov) return <>{fallback}</>;
-  const tz = ov.event.timezone;
-  const every = [...ov.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ ...r, group: g.name, stageName: s.name })))), ...ov.otherRaces.map((r) => ({ ...r, group: '', stageName: '' }))];
-  const all = every.filter((r) => !r.rehearsal);
-  const live = every.filter((r) => r.state === 'live');
-  const next = all.filter((r) => r.state === 'upcoming').sort((a, b) => (a.startAt ?? Infinity) - (b.startAt ?? Infinity)).slice(0, 6);
-  const real = realTrackers(ov.trackers), online = real.filter(trackerFresh).length;
-  const teamsNoTracker = ov.teams.filter((t) => !t.trackers.some(Boolean)).length;
-  return (
-    <Page title="Race board" sub={<>{ov.event.name} · races are the groups of vMix graphics → Groups, boats are their teams</>}>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="Live now" value={live.length} tone={live.length ? 'live' : undefined} />
-        <Stat label="Races" value={all.length} />
-        <Stat label="Trackers online" value={`${online} / ${real.length}`} tone={online ? 'ok' : undefined} />
-        <Stat label="Teams without tracker" value={teamsNoTracker} tone={teamsNoTracker ? 'warn' : 'ok'} />
-        <Stat label="Buoys & boats" value={ov.marks.length} />
-      </div>
-
-      <RaceDayTools ov={ov} />
-
-      {(live.length > 0 || next.length > 0) && (
-        <div className="grid gap-3 lg:grid-cols-3">
-          {[...live, ...next].map((r) => (
-            <Link key={r.id} to={`/racing/race/${r.id}`} className={cx('card group flex items-center gap-3 px-4 py-3 hover:border-accent-500', r.state === 'live' && 'border-red-900')}>
-              <span className={cx('h-3 w-3 shrink-0 rounded-full', stateTone[r.state])} />
-              <div className="min-w-0">
-                <div className="truncate font-semibold text-ink-50">{r.group ? `${r.group} · Race ${r.raceNo}` : r.name}</div>
-                <div className="truncate text-xs text-ink-400">{r.stageName} · {stateLabel[r.state]} · start {fmtTime(r.startAt, tz, true)}</div>
-              </div>
-              <span className="ml-auto text-sm text-accent-300 opacity-0 group-hover:opacity-100">Open →</span>
-            </Link>
-          ))}
-        </div>
-      )}
-
-      {ov.stages.map((s) => (
-        <section key={s.id} className="card overflow-hidden">
-          <h2 className="border-b border-ink-800 px-4 py-2 text-xs font-bold uppercase tracking-wider text-ink-400">{s.name}</h2>
-          {!s.groups.length && <p className="px-4 py-3 text-sm text-ink-500">No groups yet. Create them in vMix graphics → Groups.</p>}
-          <div className="divide-y divide-ink-800">
-            {s.groups.map((g) => (
-              <div key={g.id} className="flex flex-wrap items-center gap-2 px-4 py-2">
-                <span className="w-24 shrink-0 font-semibold text-ink-100">{g.name}</span>
-                <span className="w-56 shrink-0 truncate text-xs text-ink-500" title={g.teams.map((t) => t.name).join(', ')}>{g.teams.map((t) => t.code).join(' · ') || 'no teams'}</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {g.races.map((r) => (
-                    <Link key={r.id} to={`/racing/race/${r.id}`} title={`${stateLabel[r.state]} · ${fmtTime(r.startAt, tz, true)}${!r.hasCourse ? ' · no course' : ''}${r.resultsSentAt ? ' · results sent' : ''}`}
-                      className={cx('flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-semibold',
-                        r.state === 'live' ? 'border-red-800 bg-red-950/50 text-red-200' : r.state === 'upcoming' ? 'border-sky-900 bg-sky-950/40 text-sky-200' : 'border-ink-700 bg-ink-900 text-ink-300', 'hover:border-accent-400')}>
-                      <span className={cx('h-1.5 w-1.5 rounded-full', stateTone[r.state])} />R{r.raceNo}
-                      {r.resultsSentAt && <span className="text-emerald-400">✓</span>}
-                    </Link>
-                  ))}
-                  <AddRace fleetId={g.id} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
-    </Page>
-  );
+export function SignalsPage() {
+  return <Page title="Live signals" sub="Every boat and buoy with each of its trackers, exactly as the trackers report."><SignalTable /></Page>;
 }
 
 /** Rehearsal with simulated boats, and results that go to vMix by themselves. */
@@ -134,9 +181,14 @@ function RaceDayTools({ ov }: { ov: Overview }) {
   );
 }
 
-function AddRace({ fleetId }: { fleetId: string }) {
+function AddRace({ fleetId, name, teams }: { fleetId: string; name: string; teams: string }) {
   const act = useAct();
-  return <button onClick={() => act(() => api.post('/api/racing/races', { fleetId }), 'Race added.')} className="rounded-md border border-dashed border-ink-700 px-2 py-1 text-xs text-ink-500 hover:border-accent-400 hover:text-accent-300" title="Add the next race of this group">+</button>;
+  return <button onClick={() => act(() => api.post('/api/racing/races', { fleetId }), `${name}: race added.`)} className="rounded-md border border-ink-700 px-2 py-1 text-xs font-semibold text-ink-300 hover:border-accent-400 hover:text-accent-300" title={teams || 'No teams in this group yet'}>+ {name}</button>;
+}
+
+function AddAll({ setId }: { setId: string }) {
+  const act = useAct();
+  return <button onClick={() => act(() => api.post(`/api/racing/stages/${setId}/races`, {}), 'Next race added to every group.')} className="rounded-md bg-ink-800 px-2 py-1 text-xs font-semibold text-ink-200 hover:bg-ink-700">+ every group</button>;
 }
 
 // ---------- trackers ----------

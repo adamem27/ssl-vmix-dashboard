@@ -25,7 +25,7 @@ import { DrawOutputPage } from './pages/DrawOutput';
 import { TrackingPage } from './pages/Tracking';
 import { TrackingMapPage } from './pages/TrackingMap';
 import { RacingLayout } from './pages/racing/RacingLayout';
-import { ImportOutputsPage, MarksPage, RaceBoardPage, TeamsTrackersPage } from './pages/racing/EventPages';
+import { ImportOutputsPage, MarksPage, RaceBoardPage, SignalsPage, TeamsTrackersPage } from './pages/racing/EventPages';
 import { RacePage } from './pages/racing/RacePage';
 
 export function useMeta() {
@@ -212,6 +212,7 @@ function MainApp() {
         </Route>
         <Route path="/racing" element={<RacingLayout />}>
           <Route index element={<RaceBoardPage />} />
+          <Route path="signals" element={<SignalsPage />} />
           <Route path="teams" element={<TeamsTrackersPage />} />
           <Route path="marks" element={<MarksPage />} />
           <Route path="import" element={<ImportOutputsPage />} />

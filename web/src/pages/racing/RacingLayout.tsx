@@ -30,7 +30,8 @@ export function RacingLayout() {
     <div className="mx-auto flex max-w-[2000px] flex-col gap-4 px-4 py-4 md:flex-row lg:px-6">
       <nav aria-label="Tracking" className="md:sticky md:top-[64px] md:max-h-[calc(100dvh-80px)] md:w-72 md:shrink-0 md:overflow-y-auto">
         <ul className="mb-3 flex gap-1 overflow-x-auto md:block md:space-y-0.5">
-          <li><NavLink end to="/racing" className={top}>Race board <Kbd k="B" /></NavLink></li>
+          <li><NavLink end to="/racing" className={top}>Races <Kbd k="B" /></NavLink></li>
+          <li><NavLink to="/racing/signals" className={top}>Live signals <Kbd k="S" /></NavLink></li>
           <li><NavLink to="/racing/teams" className={top}>Teams &amp; trackers <Kbd k="T" /></NavLink></li>
           <li><NavLink to="/racing/marks" className={top}>Buoys &amp; committee boat <Kbd k="M" /></NavLink></li>
           <li><NavLink to="/racing/import" className={top}>Import &amp; outputs <Kbd k="I" /></NavLink></li>
@@ -84,7 +85,7 @@ function Kbd({ k }: { k: string }) {
   return <kbd className="hidden rounded md:inline border border-ink-700 px-1 text-[10px] text-ink-500">{k}</kbd>;
 }
 
-/** Keys anywhere in the section: B/T/M/I pages, / find. */
+/** Keys anywhere in the section: B/S/T/M/I pages, / find. */
 function Shortcuts() {
   const nav = useNavigate();
   useEffect(() => {
@@ -94,6 +95,7 @@ function Shortcuts() {
       const k = e.key.toLowerCase();
       if (k === '/') { e.preventDefault(); document.getElementById('racing-filter')?.focus(); }
       else if (k === 'b') nav('/racing');
+      else if (k === 's') nav('/racing/signals');
       else if (k === 't') nav('/racing/teams');
       else if (k === 'm') nav('/racing/marks');
       else if (k === 'i') nav('/racing/import');

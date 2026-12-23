@@ -7,7 +7,7 @@ export type RaceState = 'upcoming' | 'live' | 'replay' | 'cancelled';
 export interface RaceItem {
   id: number; name: string; fleetId: string | null; setId: string | null; stage: string | null; raceNo: number;
   status: string; state: RaceState; startAt: number | null; scheduledStart: number | null; actualStart: number | null;
-  boats: number; noTracker: number; hasCourse: boolean; resultsSentAt: string | null;
+  boats: number; noTracker: number; /** boats heard in the last minute */ online: number; hasCourse: boolean; resultsSentAt: string | null;
   /** simulated boats (Race board → Rehearsal) */
   rehearsal: boolean;
 }
@@ -39,11 +39,13 @@ export interface Boat {
   committee_status: string | null; penalty_s: number; penalty_note: string | null; active: number;
 }
 export interface CoursePoint { id?: number; seq: number; kind: string; mark_a_id: number | null; mark_b_id: number | null; label: string; short_name: string; rounding: string | null }
+/** One of the courses prepared for a race; id 0 = the only one, not in a list yet. */
+export interface RaceCourse { id: number; name: string; active: boolean; points: CoursePoint[] }
 export interface RaceDetail {
   id: number; event_id: string; fleet_id: string | null; race_no: number; name: string; title: string; group: string | null; stage: string | null; setId: string | null;
   scheduled_start: number | null; actual_start: number | null; available_from: number | null; ends_at: number | null; status: string;
   circle_m: number; upwind_angle: number; downwind_angle: number; results_sent_at: string | null; notes: string;
-  groupTeams: TeamRef[]; boats: Boat[]; course: CoursePoint[]; marks: Mark[];
+  groupTeams: TeamRef[]; boats: Boat[]; course: CoursePoint[]; courses: RaceCourse[]; hidden: string; marks: Mark[];
 }
 export interface Actor {
   id: string; name: string; sail: string; color: string; committeeStatus: string | null; penaltyS: number; rank: number | null; status: string;
@@ -59,6 +61,8 @@ export interface Live {
   wind: { t: number; dir: number; kn: number | null; gust: number | null; note: string }[];
   messages: { id: number; t: number; body: string; level: string; pinned: boolean }[];
 }
+export interface PassingCheck { index: number; at: number | null; grade: 'ok' | 'manual' | 'uncertain' | 'error' | 'missed'; reason: string | null }
+export interface Checks { course: { index: number; label: string; shortName: string | null }[]; boats: Record<string, PassingCheck[]> }
 export interface Template { id: string; label: string; description: string; roles: { key: string; label: string; pair?: boolean }[]; options: { laps: boolean; finishAfterGate: boolean } }
 
 export const useOverview = () =>
@@ -69,6 +73,9 @@ export const useRace = (id: number) =>
 
 export const useLive = (id: number, every = 2000) =>
   useQuery({ queryKey: ['racing', 'live', id], queryFn: () => api.get<Live>(`/api/racing/races/${id}/live`), refetchInterval: every, enabled: id > 0 });
+
+export const useChecks = (id: number) =>
+  useQuery({ queryKey: ['racing', 'checks', id], queryFn: () => api.get<Checks>(`/api/racing/races/${id}/checks`), refetchInterval: 4000, enabled: id > 0 });
 
 /** A change that refreshes every racing query afterwards and shows a toast. */
 export function useAct() {
