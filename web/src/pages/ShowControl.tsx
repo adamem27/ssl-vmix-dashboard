@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
+import { Help } from '../components/kit';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { FoldTitle, useFold } from '../components/fold';
@@ -106,7 +107,7 @@ function Show({ data }: { data: ShowData }) {
     <div className="space-y-3">
       <Panel title="Show control" right={<>
         <span className={cx('rounded px-2 py-1 text-xs font-bold', data.vmix.ok ? 'bg-emerald-800 text-emerald-100' : 'bg-red-800 text-red-100')}>{data.vmix.ok ? 'vMix connected' : 'vMix not answering'}</span>
-        {[1, 2, 3, 4].map((n) => <span key={n} className={cx('rounded px-2 py-1 text-xs', data.vmix.overlays[n] ? 'bg-red-700 text-white' : 'bg-ink-800 text-ink-400')}>{OVERLAY[n]}{data.vmix.overlays[n] ? ` · ${data.graphics.find((g) => g.input && g.overlay === n && g.onAir)?.label ?? `input ${data.vmix.overlays[n]}`}` : ''}</span>)}
+        {[1, 2, 3, 4].map((n) => <span key={n} className={cx('rounded px-2 py-1 text-xs', data.vmix.overlays[n] ? 'bg-red-600 text-white' : 'bg-ink-800 text-ink-400')}>{OVERLAY[n]}{data.vmix.overlays[n] ? ` · ${data.graphics.find((g) => g.input && g.overlay === n && g.onAir)?.label ?? `input ${data.vmix.overlays[n]}`}` : ''}</span>)}
       </>}>
         <Champions config={data.config} onSave={(patch) => persist(patch)} />
         {last && (
@@ -121,7 +122,7 @@ function Show({ data }: { data: ShowData }) {
           {edit && <>
             <span className="ml-auto text-xs text-ink-400">Colours by kind:</span>
             {Object.entries(data.kindColours).map(([kind, def]) => (
-              <label key={kind} className="flex items-center gap-1 text-[11px] uppercase text-ink-300" title={`Every ${kind} key without its own colour`}>
+              <label key={kind} className="flex items-center gap-1 text-[11px] text-ink-300" title={`Every ${kind} key without its own colour`}>
                 <input type="color" className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent p-0" value={kindColours[kind] ?? def}
                   onChange={(e) => { const n = { ...kindColours, [kind]: e.target.value }; setKindColours(n); persist({ kindColours: n }, 300); }} />{kind}
               </label>
@@ -129,10 +130,10 @@ function Show({ data }: { data: ShowData }) {
             {(Object.keys(keys).length > 0 || Object.keys(kindColours).length > 0) && <Button size="sm" variant="ghost" onClick={() => { setKindColours({}); setKeys({}); setPick(null); persist({ keys: {}, kindColours: {} }); }} title="Every key back to the built-in layout and colours">Reset all</Button>}
           </>}
         </div>
-        <p className="mb-3 text-sm text-ink-400">
+        <div className="mb-3"><Help title="What the keys do"><p>
           Both Stream Decks as the Companion preset has them, for testing and preview: the show runs from the decks. Deck 1 runs the programme (before, after, break, end; TICKER ON / OFF on channel 1 and TOP TICKER ON / OFF on the AFTER / BREAK page; RESULTS/COMPARE holds each group's Team comparison with its RESULTS, Provisional overall, under it, for the stage picked at the top); deck 2 has TEAMS (16 keys in group order, A1–A4, B1–B4…; each opens the team's page with its lower thirds TEAM LT, QUALIFIED and LINEUP LT and its places with the sailors' names and shirt numbers, PHOTO mode; a place with no team yet shows its name, A1…, until a team is put there), every announcement (BUGS OFTEN, BUGS RARE), every ticker and top ticker (TICKERS) and everyone in People (PEOPLE) on a key of its own, a new one at once. Pressing a key sends its General graphics data straight into the vMix title before it comes in.
           A key brings its graphic in and a second press takes it out. Team and sailor keys are in the team's national colours; on air (●) and selected (▶) show in the team's colours too. Other keys: red = on air (read from vMix), amber = selected. The bottom row is the same on every page.
-        </p>
+        </p></Help></div>
         <div className="grid gap-4 xl:grid-cols-2">
           {[1, 2].map((d) => {
             const pages = data.pages.filter((p) => p.deck === d);
@@ -428,7 +429,7 @@ function CompanionSetup({ data, onSaved }: { data: ShowData; onSaved: () => void
       </p>
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-300">
         <li>Download the preset (from the dashboard opened at the address Companion will call). It holds every page in one file: deck 1 on pages 1–2, deck 2 on pages 3–6 (TEAMS, BUGS OFTEN, BUGS RARE, TICKERS), the fallback on page 8, a page per place of the stage's groups on pages 9–24 in group order (A1–A4, B1…; a place with no team yet is named by the place), then COMPARE (25) and PEOPLE (26) ({teams.length} places: {teams.map((p) => p.name).join(', ') || 'none yet'}).
-          <div className="mt-2"><a className="rounded bg-sky-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-600" href={`/api/show/preset.companionconfig?base=${encodeURIComponent(origin)}`} download>Download Companion preset</a></div>
+          <div className="mt-2"><a className="rounded bg-accent-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-600" href={`/api/show/preset.companionconfig?base=${encodeURIComponent(origin)}`} download>Download Companion preset</a></div>
         </li>
         <li>In Companion: <b>Import / Export → Import</b>, pick the file and import it as a full configuration (buttons and connections). It replaces the pages that were there. Then press <b>Push to Companion now</b> once.</li>
         <li>In Companion → Surfaces, put each Stream Deck XL in its own group, with deck 1 starting on page 1 and deck 2 on page 3.</li>

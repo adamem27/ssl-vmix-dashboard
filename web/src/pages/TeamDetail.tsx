@@ -43,7 +43,7 @@ export function TeamDetailPage() {
       <div>
         <Link to="/vmix/overview" className="text-xs text-ink-400 hover:text-ink-100">← Teams & crews</Link>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">{t.name}</h1>
+          <h1 className="text-xl font-semibold text-ink-50">{t.name}</h1>
           <span className="rounded bg-ink-800 px-2 py-0.5 font-mono text-sm text-ink-200">{t.code}</span>
           {t.isDemo && <Badge tone="demo">Demo</Badge>}
           <Badge tone={t.assetsFilled === t.assetsTotal ? 'ok' : 'warn'}>Assets {t.assetsFilled}/{t.assetsTotal}</Badge>

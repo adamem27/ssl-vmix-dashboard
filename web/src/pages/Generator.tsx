@@ -152,7 +152,7 @@ function Generator({ state }: { state: GenState }) {
           onPick={(id) => setTeamId(id)} />
       )} />
       <div className="flex items-baseline gap-2 px-1 pt-1">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-ink-200">2 · Team colours</h2>
+        <h2 className="text-sm font-bold  text-ink-200">2 · Team colours</h2>
         <span className="text-xs text-ink-500">pick a team (or NEUTRAL) on the left and set its gradients V1–V3; the preview shows its PNGs</span>
       </div>
       <div className="grid gap-3 lg:grid-cols-[230px_minmax(0,1fr)]">
@@ -224,9 +224,9 @@ function ExportBar({ state }: { state: GenState }) {
   };
   return (
     <section className="card flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 text-sm">
-      <h1 className="text-sm font-bold uppercase tracking-wide text-ink-200">Export</h1>
+      <h1 className="text-xl font-semibold text-ink-50">Export</h1>
       <label className="flex cursor-pointer items-center gap-2">
-        <input type="checkbox" checked={s.autoExport} onChange={toggle} className="h-4 w-4 accent-sky-500" />
+        <input type="checkbox" checked={s.autoExport} onChange={toggle} className="h-4 w-4 accent-accent-500" />
         <span className="text-ink-200">Auto export</span>
       </label>
       <span className="text-ink-400">{s.files} files{s.pending > 0 && <span className="text-amber-300"> · {s.pending} pending</span>}</span>
@@ -255,7 +255,7 @@ function TeamList({ teams, selected, onSelect, neutral }: { teams: TeamGradients
             <span className="h-5 flex-1 rounded-sm p-px" style={{ background: 'linear-gradient(135deg, #f28c06, transparent 50%, #fece00)' }}>
               <span className="block h-full rounded-sm" style={{ background: neutral.color, opacity: neutral.opacity / 100 }} />
             </span>
-            {!neutral.enabled && <span className="text-[10px] uppercase text-ink-500">off</span>}
+            {!neutral.enabled && <span className="text-[10px] text-ink-500">off</span>}
           </button>
         </li>
         {list.map((t) => (
@@ -279,7 +279,7 @@ function NeutralPanel({ neutral, onChange }: { neutral: NeutralSettings; onChang
     <Panel title="Neutral set">
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={neutral.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} className="h-4 w-4 accent-sky-500" />
+          <input type="checkbox" checked={neutral.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} className="h-4 w-4 accent-accent-500" />
           Generate neutral PNGs
         </label>
         <Labeled label="Colour">
@@ -321,7 +321,7 @@ function GradientPanel({ team, teams, variant, setVariant, onChange, onReload }:
   const copyTeam = (tid: string) => { const src = teams.find((t) => t.teamId === tid)?.gradients[variant]; if (src) onChange(structuredClone(src), true); };
 
   return (
-    <Panel title={team.code} titleExtra={<><TeamProfileLink teamId={team.teamId} name={team.name} /><span className="text-sm font-bold uppercase tracking-wide text-ink-200">{team.name}</span></>} right={
+    <Panel title={team.code} titleExtra={<><TeamProfileLink teamId={team.teamId} name={team.name} /><span className="text-sm font-bold  text-ink-200">{team.name}</span></>} right={
       <div className="flex overflow-hidden rounded border border-ink-700 text-xs">
         {VARIANTS.map((v) => (
           <button key={v} onClick={() => { setVariant(v); setSel(0); }} className={cx('flex items-center gap-1.5 px-3 py-1', variant === v ? 'bg-ink-700 text-ink-50' : 'text-ink-400 hover:text-ink-100')}>
@@ -450,11 +450,11 @@ function GradientBar({ g, sel, onSelect, onChange }: { g: Gradient; sel: number;
 }
 
 function Labeled({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="min-w-0"><div className="mb-1 h-4 text-[10px] font-semibold uppercase tracking-wide text-ink-500">{label}</div>{children}</div>;
+  return <div className="min-w-0"><div className="mb-1 h-4 text-[10px] font-semibold  text-ink-500">{label}</div>{children}</div>;
 }
 
 function Slider({ min, max, value, onChange, label, step = 1 }: { min: number; max: number; value: number; onChange: (n: number) => void; label: string; step?: number }) {
-  return <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label} className="h-8 w-full accent-sky-500" />;
+  return <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} aria-label={label} className="h-8 w-full accent-accent-500" />;
 }
 
 /** Number field that keeps typing free and reports only valid numbers. */
@@ -651,7 +651,7 @@ function ElementsPanel({ templates, patch, onReload, preview, newScope }: { temp
       strokeWidth: 1, strokeColor: '#9a9a9a', strokeOpacity: 100, strokeGradient: true, strokeAngle: -45, pattern: true, patternOpacity: 10, patternScale: 100, enabled: true,
     });
   });
-  const th = 'px-1.5 py-1.5 text-left text-[10px] font-semibold uppercase tracking-wide text-ink-500';
+  const th = 'px-1.5 py-1.5 text-left text-[10px] font-semibold  text-ink-500';
   const num = (t: Template, k: keyof Template, w = 'w-16', min = 0, max = 4096) => (
     <NumInput className={w} min={min} max={max} value={t[k] as number} label={String(k)} onChange={(n) => patch(t.id, { [k]: n })} />
   );
@@ -679,7 +679,7 @@ function ElementsPanel({ templates, patch, onReload, preview, newScope }: { temp
                   <button onClick={() => toggle(t.id)} aria-expanded={open.has(t.id)} title={open.has(t.id) ? 'Hide preview' : 'Show preview'}
                     className={cx('grid h-7 w-7 place-items-center rounded text-ink-400 transition-transform hover:bg-ink-800 hover:text-ink-100', open.has(t.id) && 'rotate-90 text-accent-300')}>▸</button>
                 </td>
-                <td className="px-1.5"><input type="checkbox" checked={t.enabled} onChange={(e) => patch(t.id, { enabled: e.target.checked })} className="h-4 w-4 accent-sky-500" aria-label="Enabled" /></td>
+                <td className="px-1.5"><input type="checkbox" checked={t.enabled} onChange={(e) => patch(t.id, { enabled: e.target.checked })} className="h-4 w-4 accent-accent-500" aria-label="Enabled" /></td>
                 <td className="px-1.5">
                   <select className={cx('input w-auto px-1.5 py-1', t.scope === 'neutral' && 'text-amber-300', t.scope === 'both' && 'text-sky-300')} value={t.scope} onChange={(e) => patch(t.id, { scope: e.target.value as Scope })} aria-label="Made for" title="Teams: one PNG per team in its colours. Neutral: one PNG in the neutral colours only. Both: the team PNGs and the neutral one.">
                     <option value="teams">Teams</option>
@@ -736,9 +736,9 @@ function ElementsPanel({ templates, patch, onReload, preview, newScope }: { temp
                     {num(t, 'strokeOpacity', 'w-16', 0, 100)}
                   </div>
                 </td>
-                <td className="px-1.5"><input type="checkbox" checked={t.strokeGradient} onChange={(e) => patch(t.id, { strokeGradient: e.target.checked, ...(e.target.checked && !t.strokeWidth ? { strokeWidth: 1 } : {}) })} className="h-4 w-4 accent-sky-500" aria-label="Gradient stroke" title="Paint the stroke with the stroke gradient (below)" /></td>
+                <td className="px-1.5"><input type="checkbox" checked={t.strokeGradient} onChange={(e) => patch(t.id, { strokeGradient: e.target.checked, ...(e.target.checked && !t.strokeWidth ? { strokeWidth: 1 } : {}) })} className="h-4 w-4 accent-accent-500" aria-label="Gradient stroke" title="Paint the stroke with the stroke gradient (below)" /></td>
                 <td className={cx('px-1.5', !t.strokeGradient && 'opacity-40')}>{num(t, 'strokeAngle', 'w-16', -360, 360)}</td>
-                <td className="px-1.5"><input type="checkbox" checked={t.pattern} onChange={(e) => patch(t.id, { pattern: e.target.checked })} className="h-4 w-4 accent-sky-500" aria-label="Waves" /></td>
+                <td className="px-1.5"><input type="checkbox" checked={t.pattern} onChange={(e) => patch(t.id, { pattern: e.target.checked })} className="h-4 w-4 accent-accent-500" aria-label="Waves" /></td>
                 <td className="px-1.5">{num(t, 'patternOpacity', 'w-16', 0, 100)}</td>
                 <td className="px-1.5">{num(t, 'patternScale', 'w-16', 5, 1000)}</td>
                 <td className="whitespace-nowrap px-1.5 text-right">
@@ -880,7 +880,7 @@ function CustomTab({ state }: { state: GenState }) {
               <div className="flex flex-wrap items-end gap-3 text-sm">
                 <Labeled label="Name"><TextInput className="w-56" value={sel.name} label="Name" onChange={(name) => name.trim() && patch(sel.id, { name })} /></Labeled>
                 <Labeled label="File name (.png)"><TextInput className="w-56 font-mono" value={sel.fileName} label="File name" onChange={(fileName) => /^[\w.-]+$/.test(fileName) && patch(sel.id, { fileName })} /></Labeled>
-                <label className="mb-1.5 flex items-center gap-2"><input type="checkbox" checked={sel.enabled} onChange={(e) => patch(sel.id, { enabled: e.target.checked })} className="h-4 w-4 accent-sky-500" />Export with the others</label>
+                <label className="mb-1.5 flex items-center gap-2"><input type="checkbox" checked={sel.enabled} onChange={(e) => patch(sel.id, { enabled: e.target.checked })} className="h-4 w-4 accent-accent-500" />Export with the others</label>
               </div>
             </Panel>
 
@@ -932,14 +932,14 @@ function CustomTab({ state }: { state: GenState }) {
                 <Labeled label="Stroke">
                   <div className="flex items-center gap-2">
                     <label className="flex items-center gap-1 text-xs text-ink-300" title="Paint the stroke with the shared orange → yellow stroke gradient">
-                      <input type="checkbox" checked={sel.strokeGradient} onChange={(e) => patch(sel.id, { strokeGradient: e.target.checked, ...(e.target.checked && !sel.strokeWidth ? { strokeWidth: 1 } : {}) })} className="h-4 w-4 accent-sky-500" />Gradient
+                      <input type="checkbox" checked={sel.strokeGradient} onChange={(e) => patch(sel.id, { strokeGradient: e.target.checked, ...(e.target.checked && !sel.strokeWidth ? { strokeWidth: 1 } : {}) })} className="h-4 w-4 accent-accent-500" />Gradient
                     </label>
                     {!sel.strokeGradient && <input type="color" value={sel.strokeColor} onChange={(e) => patch(sel.id, { strokeColor: e.target.value })} className="h-7 w-9 cursor-pointer rounded border border-ink-700 bg-transparent" aria-label="Stroke colour" />}
                   </div>
                 </Labeled>
                 {sel.strokeGradient && num(sel, 'strokeAngle', 'Stroke ∠', -360, 360)}
                 {num(sel, 'strokeOpacity', 'Stroke %', 0, 100)}
-                <label className="mb-1.5 flex items-center gap-2"><input type="checkbox" checked={sel.pattern} onChange={(e) => patch(sel.id, { pattern: e.target.checked })} className="h-4 w-4 accent-sky-500" />Waves</label>
+                <label className="mb-1.5 flex items-center gap-2"><input type="checkbox" checked={sel.pattern} onChange={(e) => patch(sel.id, { pattern: e.target.checked })} className="h-4 w-4 accent-accent-500" />Waves</label>
                 {sel.pattern && <>{num(sel, 'patternOpacity', 'Waves %', 0, 100)}{num(sel, 'patternScale', 'Waves size %', 5, 1000)}</>}
               </div>
             </Panel>

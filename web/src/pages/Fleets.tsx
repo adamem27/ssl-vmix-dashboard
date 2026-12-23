@@ -160,7 +160,7 @@ export function FleetsPage() {
     <div>
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="mr-auto">
-          <h1 className="text-2xl font-bold">Groups</h1>
+          <h1 className="text-xl font-semibold text-ink-50">Groups</h1>
         </div>
         {!!sets.data?.length && (
           <Field label="Stage">

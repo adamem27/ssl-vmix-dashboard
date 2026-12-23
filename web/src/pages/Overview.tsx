@@ -95,7 +95,7 @@ export function OverviewPage() {
       {data.isLoading || meta.isLoading ? <Loading /> : data.error ? <ErrorBox error={data.error} onRetry={() => data.refetch()} /> : (
         <div className="card overflow-x-auto">
           <table className="w-full min-w-[1200px] border-collapse text-sm">
-            <thead className="bg-ink-900 text-left text-[10px] uppercase tracking-wide text-ink-400">
+            <thead className="bg-ink-900 text-left text-[10px]  text-ink-400">
               <tr className="border-b border-ink-800">
                 <th className="w-7 px-1 py-2" />
                 <th className="w-20 px-2 py-2">Code</th>
@@ -249,7 +249,7 @@ function CrewTable({ team, hits, onChanged }: { team: OverviewTeam; hits: Set<st
   });
   return (
     <table className="w-full table-fixed text-sm">
-      <thead className="text-left text-[10px] uppercase tracking-wide text-ink-500">
+      <thead className="text-left text-[10px]  text-ink-500">
         <tr>
           <th className="w-8 py-1" title="Captain">C</th>
           <th className="w-14 py-1">Photo</th>

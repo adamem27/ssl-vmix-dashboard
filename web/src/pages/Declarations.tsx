@@ -41,7 +41,7 @@ export function DeclarationsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <div className="mr-auto">
-          <h1 className="text-2xl font-bold">Declarations and line-ups</h1>
+          <h1 className="text-xl font-semibold text-ink-50">Declarations and line-ups</h1>
         </div>
         <SyncMini />
       </div>
@@ -248,7 +248,7 @@ function DeclarationPanel({ teamId, date, tz }: { teamId: string; date: string; 
 
       <div className="card overflow-x-auto">
         <table className="w-full min-w-[820px] text-sm">
-          <thead className="border-b border-ink-800 text-left text-xs uppercase tracking-wide text-ink-500">
+          <thead className="border-b border-ink-800 text-left text-xs  text-ink-500">
             <tr><th className="w-14 px-2 py-2" /><th className="w-12" /><th className="w-28">Number</th><th>Sailor</th><th className="w-56">Position</th><th className="w-32">Weight (kg)</th><th className="w-40 pr-3 text-right">Actions</th></tr>
           </thead>
           <tbody>

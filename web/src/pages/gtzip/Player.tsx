@@ -100,7 +100,7 @@ export function Player({ doc, onFrame, compact, playSignal }: { doc: GtNode; onF
   return (
     <div className={cx(compact ? 'rounded-md bg-black/70 p-2 text-white' : 'card p-2')} onClick={(e) => e.stopPropagation()}>
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className={cx('mr-1 text-[11px] font-semibold uppercase tracking-wide', compact ? 'text-white/70' : 'text-ink-400')}>Animation</span>
+        <span className={cx('mr-1 text-[11px] font-semibold ', compact ? 'text-white/70' : 'text-ink-400')}>Animation</span>
         <button className={btn(active && mode === 'in')} disabled={!has.in} onClick={() => play('in')} title="Play TransitionIn">▶ In</button>
         <button className={btn(active && mode === 'out')} disabled={!has.out} onClick={() => play('out')} title="Play TransitionOut">▶ Out</button>
         <button className={btn(active && mode === 'cycle')} disabled={!has.in && !has.out} onClick={() => play('cycle')} title={`In, ${HOLD} s on screen, Out`}>▶ In → Out</button>

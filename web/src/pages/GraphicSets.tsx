@@ -111,7 +111,7 @@ function KindPanel({ k, sets, auto }: { k: GKind; sets: GSet[]; auto?: TickerAut
       </header>
       {open && groups.map((grp, g) => (
         <div key={g}>
-          {grp.label && <h3 className="px-3 pt-3 text-[11px] font-semibold uppercase tracking-wide text-ink-400">{grp.label} <span className="font-normal normal-case text-ink-500">· {grp.items.length} · in the order of its keys; drag ⠿ or use ▲▼ to move, the Stream Deck field changes the page</span></h3>}
+          {grp.label && <h3 className="px-3 pt-3 text-[11px] font-semibold  text-ink-400">{grp.label} <span className="font-normal normal-case text-ink-500">· {grp.items.length} · in the order of its keys; drag ⠿ or use ▲▼ to move, the Stream Deck field changes the page</span></h3>}
           {!grp.label && sets.length > 1 && <p className="px-3 pt-2 text-[11px] text-ink-500">Drag ⠿ or use ▲▼ to move a version: its row in the sheet and its Stream Deck key follow.</p>}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd(g)}>
           <SortableContext items={grp.items.map((x) => x.id)} strategy={rectSortingStrategy}>
@@ -133,7 +133,7 @@ function KindPanel({ k, sets, auto }: { k: GKind; sets: GSet[]; auto?: TickerAut
             <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 p-2">
               {k.fields.filter((f) => shows(f, s)).map((f) => (
                 <label key={f.key} className={cx('block min-w-0', (f.wide || f.type === 'list') && 'col-span-2')}>
-                  <span className="flex items-baseline gap-2 px-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-500">
+                  <span className="flex items-baseline gap-2 px-0.5 text-[10px] font-semibold  text-ink-500">
                     {f.label}{f.hint && <span className="normal-case tracking-normal text-ink-500">· {f.hint}</span>}
                   </span>
                   {f.type === 'select' ? (
@@ -151,7 +151,7 @@ function KindPanel({ k, sets, auto }: { k: GKind; sets: GSet[]; auto?: TickerAut
               ))}
               {(k.kind === 'ticker' || k.kind === 'tickertop') && (
                 <div className="col-span-2 min-w-0">
-                  <span className="px-0.5 text-[10px] font-semibold uppercase tracking-wide text-ink-500">Ticker text</span>
+                  <span className="px-0.5 text-[10px] font-semibold  text-ink-500">Ticker text</span>
                   <div className="truncate rounded border border-ink-800 bg-ink-900 px-2 py-1 font-mono text-xs text-ink-300" title={tickerText(s.data, auto)}>{tickerText(s.data, auto) || '—'}</div>
                 </div>
               )}

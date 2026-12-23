@@ -61,7 +61,7 @@ export function Layers({ els, sel, setSel, onToggle, onLock, onRename, onPng, on
   return (
     <div className="card flex min-h-0 flex-col overflow-hidden">
       <div className="flex items-center gap-1 border-b border-ink-800 px-2 py-1">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-ink-400">Layers</span>
+        <span className="text-[11px] font-semibold  text-ink-400">Layers</span>
         <input className="ml-auto w-28 rounded bg-transparent px-1.5 py-0.5 text-xs outline-none ring-1 ring-ink-800 placeholder:text-ink-600 focus:ring-accent-500" placeholder="Filter…" value={filter} onChange={(e) => setFilter(e.target.value)} />
       </div>
       <ul className="min-h-0 flex-1 overflow-auto py-1 text-xs" onDragLeave={(e) => { if (e.currentTarget === e.target) setOver(null); }}>

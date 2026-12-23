@@ -28,19 +28,19 @@ export function JsonPage() {
   return (
     <div className="space-y-2">
       <div className="card grid gap-x-4 gap-y-1.5 px-3 py-2 text-xs md:grid-cols-[auto_1fr_auto]">
-        <span className="self-center font-semibold uppercase tracking-wide text-ink-400">Excel</span>
+        <span className="self-center font-semibold  text-ink-400">Excel</span>
         <code className="self-center truncate text-ink-100" title={filePath}>{filePath}</code>
         <span className="flex gap-1">
           <Button size="sm" onClick={() => copy(filePath)}>Copy path</Button>
           <a href="/workbook.xlsx"><Button size="sm" variant="ghost">Download</Button></a>
         </span>
-        <span className="self-center font-semibold uppercase tracking-wide text-ink-400">JSON</span>
+        <span className="self-center font-semibold  text-ink-400">JSON</span>
         <code className="self-center truncate text-ink-100">{origin}/json/all</code>
         <span className="flex gap-1">
           <Button size="sm" onClick={() => copy(`${origin}/json/all`)}>Copy URL</Button>
           <a href="/json/all" target="_blank" rel="noreferrer"><Button size="sm" variant="ghost">Raw</Button></a>
         </span>
-        <span className="self-center font-semibold uppercase tracking-wide text-ink-400">XML</span>
+        <span className="self-center font-semibold  text-ink-400">XML</span>
         <code className="self-center truncate text-ink-100">{origin}/xml/all <span className="text-ink-400">XPath</span> {xpath}</code>
         <span className="flex gap-1">
           <Button size="sm" onClick={() => copy(`${origin}/xml/all`)}>Copy URL</Button>

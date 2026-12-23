@@ -42,7 +42,7 @@ export function CommentatorLinkButton() {
     <div ref={box} className="relative shrink-0">
       <button onClick={() => (url && !open ? copy().then(() => setOpen(true)) : setOpen(!open))} title={url ? 'Copy the link for commentators' : 'Set up the commentator link'}
         className={cx('flex items-center gap-1.5 rounded px-2 py-1 text-xs font-semibold', url ? 'bg-accent-500/15 text-accent-200 hover:bg-accent-500/25' : 'bg-ink-900 text-ink-400 hover:text-ink-200')}>
-        <span aria-hidden>🎙</span> Commentator link
+        <span aria-hidden>🎙</span><span className="hidden sm:inline"> Commentator link</span>
       </button>
       {open && (
         <div className="absolute right-0 top-full z-50 mt-1 w-[360px] rounded-lg border border-ink-700 bg-ink-900 p-3 text-sm shadow-2xl">

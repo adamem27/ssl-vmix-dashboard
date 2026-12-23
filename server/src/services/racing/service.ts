@@ -77,7 +77,10 @@ export class Racing {
     const id = ensureTracker(this.db, msg.imei, { label: msg.deviceName || '', kind: 'queclink' });
     const fixes = msg.fixes.map((f) => ({ t: f.time.getTime(), lat: f.lat, lon: f.lon, sogKn: f.speedKmh == null ? null : f.speedKmh * KMH_TO_KN, cog: f.course, battery: msg.batteryPercent }));
     if (fixes.length) this.stats.fixes += insertFixes(this.db, id, fixes, t);
-    else if (msg.batteryPercent != null) this.db.prepare('UPDATE trk_trackers SET last_battery = ?, updated_at = ? WHERE id = ?').run(msg.batteryPercent, nowIso(), id);
+    const newest = msg.fixes.reduce<(typeof msg.fixes)[number] | null>((a, f) => (!a || f.time > a.time ? f : a), null);
+    this.db.prepare('UPDATE trk_trackers SET last_msg_at = ?, last_msg_type = ?, last_hdop = COALESCE(?, last_hdop), last_csq = COALESCE(?, last_csq), model = COALESCE(?, model) WHERE id = ?')
+      .run(t, `${msg.type}${msg.kind === 'BUFF' ? ' (stored)' : ''}`, newest?.hdop ?? null, msg.csq, msg.deviceType, id);
+    if (!fixes.length && msg.batteryPercent != null) this.db.prepare('UPDATE trk_trackers SET last_battery = ?, updated_at = ? WHERE id = ?').run(msg.batteryPercent, nowIso(), id);
   }
 
   private prune() {

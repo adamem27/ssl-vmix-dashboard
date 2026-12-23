@@ -39,7 +39,7 @@ export function GraphicsEditorPage() {
   return (
     <div className="space-y-2">
       <div className="card flex flex-wrap items-center gap-2 px-3 py-2">
-        <h1 className="text-sm font-bold uppercase tracking-wide text-ink-200">Graphics editor</h1>
+        <h1 className="text-xl font-semibold text-ink-50">Graphics editor</h1>
         <span className="text-xs text-ink-500">Texts and pictures of every vMix title. An edit wins over the dashboard's value until you reset it.{edited ? ` ${edited} title${edited > 1 ? 's' : ''} edited.` : ''}</span>
         <input className="input ml-auto w-56 py-1 text-sm" placeholder="Search title, graphic, field…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search" />
       </div>
@@ -49,7 +49,7 @@ export function GraphicsEditorPage() {
       {q.data && !groups.length && <p className="px-1 py-6 text-center text-sm text-ink-500">{s ? 'Nothing matches the search.' : 'vMix has no title inputs (GT / Xaml) loaded.'}</p>}
       {groups.map((g) => (
         <section key={g.label} className="card overflow-hidden">
-          <h2 className="border-b border-ink-800 bg-ink-900/60 px-3 py-1 text-[11px] font-bold uppercase tracking-wide text-ink-400">{g.label}</h2>
+          <h2 className="border-b border-ink-800 bg-ink-900/60 px-3 py-1 text-[11px] font-bold  text-ink-400">{g.label}</h2>
           <ul className="divide-y divide-ink-800">
             {g.inputs.map((i) => (
               <InputRow key={i.title} input={i} open={open === i.title} onToggle={() => setOpen(open === i.title ? null : i.title)} />
@@ -110,7 +110,7 @@ function OverlayPick({ graphic, overlay }: { graphic: { id: string; label: strin
   if (overlay.setIn) return <span className="mr-1 text-xs text-ink-500" title={`Set in ${overlay.setIn}`}>Overlay {overlay.value} · in {overlay.setIn}</span>;
   return (
     <span className="mr-2 flex items-center gap-1">
-      <span className="text-[11px] font-bold uppercase tracking-wide text-ink-500">Overlay</span>
+      <span className="text-[11px] font-bold  text-ink-500">Overlay</span>
       <span className="flex gap-0.5" role="radiogroup" aria-label={`${graphic.label} overlay`}>
         {Array.from({ length: overlay.max }, (_, i) => i + 1).map((n) => (
           <button key={n} role="radio" aria-checked={overlay.value === n} onClick={() => { if (n !== overlay.value) void set(n); }}

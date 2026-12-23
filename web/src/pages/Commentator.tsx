@@ -1,3 +1,4 @@
+import { setTheme, useIsLight } from '../theme';
 import React, { ReactNode, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMeta } from '../App';
@@ -61,9 +62,9 @@ export function CommentatorPage({ live = false }: { live?: boolean }) {
   const [trackingSeen, setTrackingSeen] = useState(false); // the tracking page loads once and stays loaded behind the dashboard
   useEffect(() => { writeLs('commentator.view', view); if (view === 'tracking') setTrackingSeen(true); }, [view]);
   const [focus, setFocus] = useState<string | null>(null); // a team opened on its own, in very large type
-  const [light, setLight] = useState(() => readLs('commentator.light') === '1');
+  const light = useIsLight(); // the dashboard's own theme; the commentator link keeps the choice in the commentator's browser
+  const flipLight = () => setTheme(light ? 'dark' : 'light');
   const [scale, setScale] = useState(() => { const v = Number(readLs('commentator.scale')); return v >= 0.6 && v <= 2 ? v : 1; });
-  useEffect(() => { writeLs('commentator.light', light ? '1' : '0'); document.documentElement.classList.toggle('theme-light', light); return () => document.documentElement.classList.remove('theme-light'); }, [light]);
   useEffect(() => writeLs('commentator.scale', String(scale)), [scale]);
   const zoom = (d: number) => setScale((v) => Math.round(Math.min(2, Math.max(0.6, v + d)) * 10) / 10);
 
@@ -86,7 +87,7 @@ export function CommentatorPage({ live = false }: { live?: boolean }) {
       if (e.key === 'i' || e.key === 'I') { setInfo((v) => !v); return; }
       if (e.key === 't' || e.key === 'T') { setView((v) => (v === 'tracking' ? 'dashboard' : 'tracking')); return; }
       if (e.key === 'd' || e.key === 'D') { setView('dashboard'); return; }
-      if (e.key === 'l' || e.key === 'L') { setLight((v) => !v); return; }
+      if (e.key === 'l' || e.key === 'L') { flipLight(); return; }
       if (e.key === 'r' || e.key === 'R') { setFleetId((v) => (v === RESULTS ? '' : RESULTS)); setFocus(null); return; }
       if (e.key === '+' || e.key === '=') { zoom(0.1); return; }
       if (e.key === '-' || e.key === '_') { zoom(-0.1); return; }
@@ -103,7 +104,7 @@ export function CommentatorPage({ live = false }: { live?: boolean }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [fleets, fleetId, focus, info]);
+  }, [fleets, fleetId, focus, info, light]);
 
   const teamById = new Map((data.data?.teams ?? []).map((t) => [t.id, t]));
   const x = extra.data;
@@ -120,7 +121,7 @@ export function CommentatorPage({ live = false }: { live?: boolean }) {
   const tracking = x?.tracking ?? '';
   const onTracking = view === 'tracking' && !!tracking;
   return (
-    <div className={cx('mx-auto flex max-w-[1920px] flex-col gap-2 px-3 py-2', live ? 'h-screen' : 'h-[calc(100vh-53px)]')} style={{ ['--cs' as string]: scale }}>
+    <div className={cx('mx-auto flex w-full max-w-[1920px] flex-col gap-2 px-3 py-2', live ? 'h-screen' : 'h-[calc(100vh-49px)]')} style={{ ['--cs' as string]: scale }}>
       <SailorPopover />
       {tracking && (
         <nav className="flex shrink-0 items-center gap-1" aria-label="Screen">
@@ -170,7 +171,7 @@ export function CommentatorPage({ live = false }: { live?: boolean }) {
               <button onClick={() => setScale(1)} title="Normal size (key 0)" className="border-x border-ink-700 px-2 py-1 tabular-nums text-ink-400 hover:bg-ink-800">{Math.round(scale * 100)}%</button>
               <button onClick={() => zoom(0.1)} title="Larger text (key +)" className="px-2.5 py-1 text-base font-bold text-ink-200 hover:bg-ink-800">A+</button>
             </div>
-            <button onClick={() => setLight((v) => !v)} title="Light or dark screen (key L)" className="rounded-md border border-ink-700 px-2.5 py-1 text-ink-200 hover:bg-ink-800">{light ? '☾ Dark' : '☀ Light'}</button>
+            <button onClick={flipLight} title="Light or dark screen (key L)" className="rounded-md border border-ink-700 px-2.5 py-1 text-ink-200 hover:bg-ink-800">{light ? '☾ Dark' : '☀ Light'}</button>
             <button onClick={() => setInfo((v) => !v)} title="Officials, commentators, socials, all groups (key I)" className="rounded-md border border-ink-700 px-2.5 py-1 font-semibold text-ink-200 hover:bg-ink-800">Info</button>
           </div>
         </div>

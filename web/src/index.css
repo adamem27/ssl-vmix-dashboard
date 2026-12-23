@@ -2,46 +2,33 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --ink-50: 244 246 249;
-  --ink-100: 230 234 240;
-  --ink-200: 201 209 220;
-  --ink-300: 163 175 191;
-  --ink-400: 122 136 156;
-  --ink-500: 91 104 123;
-  --ink-600: 67 78 95;
-  --ink-700: 50 59 73;
-  --ink-800: 35 42 53;
-  --ink-850: 27 33 42;
-  --ink-900: 21 26 33;
-  --ink-950: 14 18 23;
+/* Every colour is a variable, so a class on <html> turns the whole dashboard light: there each scale runs the other
+   way round (300 = text on dark becomes the readable dark tone on white, 800-950 = the tints). */
+:root, .theme-dark {
+  --ink-50: 247 248 249; --ink-100: 230 232 235; --ink-200: 211 214 220; --ink-300: 185 190 199; --ink-400: 155 161 173; --ink-500: 127 133 146; --ink-600: 88 93 104; --ink-700: 61 65 73; --ink-800: 45 48 54; --ink-850: 38 41 46; --ink-900: 30 32 36; --ink-950: 22 24 27;
+  --accent-50: 238 244 255; --accent-100: 220 231 255; --accent-200: 188 209 255; --accent-300: 141 178 255; --accent-400: 92 141 251; --accent-500: 58 111 242; --accent-600: 42 91 215; --accent-700: 35 73 173; --accent-800: 32 63 138; --accent-900: 30 55 111; --accent-950: 21 35 71;
+  --red-50: 254 242 242; --red-100: 254 226 226; --red-200: 254 202 202; --red-300: 252 165 165; --red-400: 248 113 113; --red-500: 239 68 68; --red-600: 220 38 38; --red-700: 185 28 28; --red-800: 153 27 27; --red-900: 127 29 29; --red-950: 69 10 10;
+  --amber-50: 255 251 235; --amber-100: 254 243 199; --amber-200: 253 230 138; --amber-300: 252 211 77; --amber-400: 251 191 36; --amber-500: 245 158 11; --amber-600: 217 119 6; --amber-700: 180 83 9; --amber-800: 146 64 14; --amber-900: 120 53 15; --amber-950: 69 26 3;
+  --emerald-50: 236 253 245; --emerald-100: 209 250 229; --emerald-200: 167 243 208; --emerald-300: 110 231 183; --emerald-400: 52 211 153; --emerald-500: 16 185 129; --emerald-600: 5 150 105; --emerald-700: 4 120 87; --emerald-800: 6 95 70; --emerald-900: 6 78 59; --emerald-950: 2 44 34;
+  --sky-50: 240 249 255; --sky-100: 224 242 254; --sky-200: 186 230 253; --sky-300: 125 211 252; --sky-400: 56 189 248; --sky-500: 14 165 233; --sky-600: 2 132 199; --sky-700: 3 105 161; --sky-800: 7 89 133; --sky-900: 12 74 110; --sky-950: 8 47 73;
+  --rose-50: 255 241 242; --rose-100: 255 228 230; --rose-200: 254 205 211; --rose-300: 253 164 175; --rose-400: 251 113 133; --rose-500: 244 63 94; --rose-600: 225 29 72; --rose-700: 190 18 60; --rose-800: 159 18 57; --rose-900: 136 19 55; --rose-950: 76 5 25;
+  --violet-50: 245 243 255; --violet-100: 237 233 254; --violet-200: 221 214 254; --violet-300: 196 181 253; --violet-400: 167 139 250; --violet-500: 139 92 246; --violet-600: 124 58 237; --violet-700: 109 40 217; --violet-800: 91 33 182; --violet-900: 76 29 149; --violet-950: 46 16 101;
+  --fuchsia-50: 253 244 255; --fuchsia-100: 250 232 255; --fuchsia-200: 245 208 254; --fuchsia-300: 240 171 252; --fuchsia-400: 232 121 249; --fuchsia-500: 217 70 239; --fuchsia-600: 192 38 211; --fuchsia-700: 162 28 175; --fuchsia-800: 134 25 143; --fuchsia-900: 112 26 117; --fuchsia-950: 74 4 78;
+  --teal-50: 240 253 250; --teal-100: 204 251 241; --teal-200: 153 246 228; --teal-300: 94 234 212; --teal-400: 45 212 191; --teal-500: 20 184 166; --teal-600: 13 148 136; --teal-700: 15 118 110; --teal-800: 17 94 89; --teal-900: 19 78 74; --teal-950: 4 47 46;
 }
-/* light theme (commentator screen): the ink scale mirrored, and the bright accents made darker to read on white */
 html.theme-light {
-  --ink-50: 14 18 23;
-  --ink-100: 21 26 33;
-  --ink-200: 35 42 53;
-  --ink-300: 59 69 84;
-  --ink-400: 79 91 109;
-  --ink-500: 107 119 136;
-  --ink-600: 138 150 167;
-  --ink-700: 179 189 202;
-  --ink-800: 211 217 225;
-  --ink-850: 227 231 236;
-  --ink-900: 255 255 255;
-  --ink-950: 238 241 245;
+  --ink-50: 20 23 29; --ink-100: 32 36 44; --ink-200: 48 53 63; --ink-300: 69 75 88; --ink-400: 88 96 112; --ink-500: 107 115 130; --ink-600: 160 167 180; --ink-700: 208 213 221; --ink-800: 228 231 236; --ink-850: 238 240 243; --ink-900: 255 255 255; --ink-950: 247 248 250;
+  --accent-50: 21 35 71; --accent-100: 30 55 111; --accent-200: 32 63 138; --accent-300: 35 73 173; --accent-400: 42 91 215; --accent-500: 58 111 242; --accent-600: 42 91 215; --accent-700: 141 178 255; --accent-800: 141 178 255; --accent-900: 188 209 255; --accent-950: 220 231 255;
+  --red-50: 69 10 10; --red-100: 127 29 29; --red-200: 153 27 27; --red-300: 185 28 28; --red-400: 220 38 38; --red-500: 239 68 68; --red-600: 248 113 113; --red-700: 252 165 165; --red-800: 252 165 165; --red-900: 254 202 202; --red-950: 254 226 226;
+  --amber-50: 69 26 3; --amber-100: 120 53 15; --amber-200: 146 64 14; --amber-300: 180 83 9; --amber-400: 217 119 6; --amber-500: 245 158 11; --amber-600: 251 191 36; --amber-700: 252 211 77; --amber-800: 252 211 77; --amber-900: 253 230 138; --amber-950: 254 243 199;
+  --emerald-50: 2 44 34; --emerald-100: 6 78 59; --emerald-200: 6 95 70; --emerald-300: 4 120 87; --emerald-400: 5 150 105; --emerald-500: 16 185 129; --emerald-600: 52 211 153; --emerald-700: 110 231 183; --emerald-800: 110 231 183; --emerald-900: 167 243 208; --emerald-950: 209 250 229;
+  --sky-50: 8 47 73; --sky-100: 12 74 110; --sky-200: 7 89 133; --sky-300: 3 105 161; --sky-400: 2 132 199; --sky-500: 14 165 233; --sky-600: 56 189 248; --sky-700: 125 211 252; --sky-800: 125 211 252; --sky-900: 186 230 253; --sky-950: 224 242 254;
+  --rose-50: 76 5 25; --rose-100: 136 19 55; --rose-200: 159 18 57; --rose-300: 190 18 60; --rose-400: 225 29 72; --rose-500: 244 63 94; --rose-600: 251 113 133; --rose-700: 253 164 175; --rose-800: 253 164 175; --rose-900: 254 205 211; --rose-950: 255 228 230;
+  --violet-50: 46 16 101; --violet-100: 76 29 149; --violet-200: 91 33 182; --violet-300: 109 40 217; --violet-400: 124 58 237; --violet-500: 139 92 246; --violet-600: 167 139 250; --violet-700: 196 181 253; --violet-800: 196 181 253; --violet-900: 221 214 254; --violet-950: 237 233 254;
+  --fuchsia-50: 74 4 78; --fuchsia-100: 112 26 117; --fuchsia-200: 134 25 143; --fuchsia-300: 162 28 175; --fuchsia-400: 192 38 211; --fuchsia-500: 217 70 239; --fuchsia-600: 232 121 249; --fuchsia-700: 240 171 252; --fuchsia-800: 240 171 252; --fuchsia-900: 245 208 254; --fuchsia-950: 250 232 255;
+  --teal-50: 4 47 46; --teal-100: 19 78 74; --teal-200: 17 94 89; --teal-300: 15 118 110; --teal-400: 13 148 136; --teal-500: 20 184 166; --teal-600: 45 212 191; --teal-700: 94 234 212; --teal-800: 94 234 212; --teal-900: 153 246 228; --teal-950: 204 251 241;
   color-scheme: light;
 }
-html.theme-light .text-sky-300 { color: #0369a1; }
-html.theme-light .text-amber-200, html.theme-light .text-amber-300 { color: #b45309; }
-html.theme-light .text-amber-400 { color: #d97706; }
-html.theme-light .text-emerald-300 { color: #047857; }
-html.theme-light .text-red-300 { color: #b91c1c; }
-html.theme-light .text-accent-200 { color: #0369a1; }
-html.theme-light .bg-sky-950\/40 { background-color: rgb(224 242 254); }
-html.theme-light .bg-red-950\/50, html.theme-light .bg-red-950\/70 { background-color: rgb(254 226 226); }
-html.theme-light .bg-emerald-950\/60, html.theme-light .bg-emerald-950\/70 { background-color: rgb(209 250 229); }
-html.theme-light .bg-amber-500\/10 { background-color: rgb(254 243 199); }
 
 @layer base {
   html { color-scheme: dark; }
@@ -53,11 +40,28 @@ html.theme-light .bg-amber-500\/10 { background-color: rgb(254 243 199); }
 
 @layer components {
   .input {
-    @apply w-full rounded-md border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-ink-50 placeholder:text-ink-500
-      focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 disabled:opacity-50;
+    @apply w-full rounded-md border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-ink-50 placeholder:text-ink-500 transition-colors
+      hover:border-ink-600 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500 disabled:opacity-50;
   }
-  .label { @apply mb-1 block text-xs font-medium uppercase tracking-wide text-ink-400; }
-  .card { @apply rounded-xl border border-ink-800 bg-ink-900; }
+  /* text above, field below */
+  label.block > :where(.input) { display: block; }
+  .label { @apply mb-1 block text-xs font-medium text-ink-400; }
+  .card { @apply rounded-lg border border-ink-800 bg-ink-900; }
+
+  /* Data tables: one row height, thin lines, quiet headings, the first column stays in view when the table scrolls. */
+  .tbl { @apply w-full border-separate border-spacing-0 whitespace-nowrap text-sm; }
+  /* :where = no weight, so a class on a cell always wins */
+  :where(.tbl th) { @apply h-9 border-b border-ink-800 bg-ink-900 px-3 text-left text-xs font-medium text-ink-500; }
+  :where(.tbl td) { @apply h-10 border-b border-ink-800 bg-ink-900 px-3 py-0 text-ink-200; }
+  :where(.tbl th + th), :where(.tbl td + td) { @apply border-l border-ink-800; }
+  :where(.tbl tbody tr:last-child > td) { @apply border-b-0; }
+  :where(.tbl tbody tr:hover > td) { @apply bg-ink-850; }
+  :where(.tbl th:first-child), :where(.tbl td:first-child) { @apply sticky left-0 z-[1]; }
+  .num { @apply text-right tabular-nums; }
+  /* a field inside a cell looks like text until it is pointed at */
+  .cell { @apply -mx-2 h-8 w-[calc(100%+1rem)] cursor-pointer rounded border border-transparent bg-transparent px-2 text-sm text-ink-200
+      hover:border-ink-700 hover:bg-ink-900 focus:border-accent-500 focus:bg-ink-900 focus:outline-none; }
+  .cell.empty { @apply text-ink-600; }
   .checker {
     background-color: #ffffff;
     background-image:

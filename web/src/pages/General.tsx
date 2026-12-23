@@ -21,7 +21,7 @@ const shiftDate = (d: string, days: number) => new Date(Date.parse(d + 'T00:00:0
 export function GeneralPage() {
   return (
     <div className="space-y-4">
-      <nav className="sticky top-[60px] z-10 -mx-1 flex flex-wrap gap-1 rounded-lg border border-ink-800 bg-ink-950/90 px-2 py-1.5 backdrop-blur" aria-label="Sections">
+      <nav className="sticky top-[52px] z-10 -mx-1 flex flex-wrap gap-1 rounded-lg border border-ink-800 bg-ink-950/90 px-2 py-1.5 backdrop-blur" aria-label="Sections">
         {SECTIONS.map(([id, label]) => (
           <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
             className="rounded px-2 py-1 text-xs font-medium text-ink-400 hover:bg-ink-850 hover:text-ink-100">{label}</a>
@@ -65,7 +65,7 @@ function WeatherPanel() {
   const d = w.data!;
   const field = (label: string, node: ReactNode) => (
     <div className="min-w-0">
-      <div className="px-1 text-[10px] font-semibold uppercase tracking-wide text-ink-500">{label}</div>
+      <div className="px-1 text-[10px] font-semibold  text-ink-500">{label}</div>
       {node}
     </div>
   );
@@ -164,7 +164,7 @@ function SchedulePanel() {
     }>
       {items.error ? <ErrorBox error={items.error} /> : (
         <table className="w-full table-fixed text-sm max-md:block max-md:overflow-x-auto">
-          <thead className="text-left text-[10px] uppercase tracking-wide text-ink-500">
+          <thead className="text-left text-[10px]  text-ink-500">
             <tr><th className="w-12 px-1 py-1" title="The next race: highlighted on the board">Next</th><th className={`w-24 px-1 py-1 ${showTime ? '' : 'line-through opacity-50'}`}>Time</th><th className="px-1 py-1">Race</th><th className="w-56 px-1 py-1">Group</th><th className="w-20 px-1 py-1 text-center" title="A race called off: greyed out on the board">Off</th><th className="w-10" /></tr>
           </thead>
           <tbody>
@@ -179,7 +179,7 @@ function SchedulePanel() {
                 <td><Cell value={it.race} onSave={(v) => save(it.id, { race: v })} label="Race" className="text-ink-50" /></td>
                 <td><Cell value={groupLabel(it.fleet)} onSave={(v) => save(it.id, { fleet: v })} label="Group" suggestions={fleetNames} /></td>
                 <td className="text-center">
-                  <label className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wide text-ink-400" title="Race called off: the row greyed out on the board">
+                  <label className="inline-flex items-center gap-1 text-[10px]  text-ink-400" title="Race called off: the row greyed out on the board">
                     <input type="checkbox" checked={called.has(it.id)} onChange={(e) => void setOpts({ cancel: it.id, cancelled: e.target.checked })} aria-label="Race called off" /> Off</label>
                 </td>
                 <td className="text-center"><button onClick={() => remove(it.id)} className="invisible px-1 text-ink-500 hover:text-red-300 group-hover:visible" aria-label="Delete row">✕</button></td>
@@ -253,7 +253,7 @@ function PeoplePanel() {
     <Panel title="People" right={<Button size="sm" onClick={addSet}>+ 3 commentators</Button>}>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : (
         <table className="w-full table-fixed text-sm max-md:block max-md:overflow-x-auto">
-          <thead className="text-left text-[10px] uppercase tracking-wide text-ink-500">
+          <thead className="text-left text-[10px]  text-ink-500">
             <tr><th className="w-14 px-1 py-1">Photo</th><th className="px-1 py-1">Name</th><th className="px-1 py-1">Surname</th><th className="w-52 px-1 py-1">Role</th><th className="w-20" /><th className="w-8" /></tr>
           </thead>
           <tbody>

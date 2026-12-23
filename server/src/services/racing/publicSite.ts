@@ -9,6 +9,7 @@ import { getSetting, setSetting, type DB } from '../../db/db.js';
 import { previewFile, type AssetCtx } from '../assets.js';
 import { notFound } from '../errors.js';
 import { nationColours } from '../nationColours.js';
+import { hiddenLayers } from './layers.js';
 import type { LiveRaces, Snapshot } from './live.js';
 import { overview, REHEARSAL } from './manage.js';
 
@@ -33,9 +34,10 @@ const IMG = (id: string | undefined) => (id ? `/api/public/img/${id}` : null);
 export interface PublicFinish { teamId: string; rank: number | null; timeS: number | null; gapS?: number | null; status: string | null }
 
 export function publicSnapshot(s: Snapshot, look: (id: string) => { flag: string | null; colors: string[] }) {
+  const noRank = s.race.hidden.includes('ranking'); // the operator is not showing the order for now
   return {
     ...s,
-    actors: s.actors.map(({ trackers: _t, tracker: _n, onBackup: _o, battery: _b, trackerInfo: _i, ...a }) => ({ ...a, ...look(a.id) })),
+    actors: s.actors.map(({ trackers: _t, tracker: _n, onBackup: _o, battery: _b, trackerInfo: _i, ...a }) => ({ ...a, ...(noRank ? { rank: null, gapS: null } : {}), ...look(a.id) })),
   };
 }
 
@@ -113,7 +115,8 @@ export function registerPublicSite(app: FastifyInstance, ctx: AssetCtx, live: Li
     const race = (r: (typeof o.otherRaces)[number]) => {
       const rows = order(r.id, r.state);
       if (r.state === 'replay' && !rows) pending++;
-      return { id: r.id, no: r.raceNo, name: r.name, state: r.state, status: r.status, startAt: r.startAt, order: rows ?? [] };
+      const shown = hiddenLayers((db.prepare('SELECT hidden FROM trk_races WHERE id = ?').get(r.id) as { hidden: string }).hidden).includes('ranking') ? [] : rows ?? [];
+      return { id: r.id, no: r.raceNo, name: r.name, state: r.state, status: r.status, startAt: r.startAt, order: shown };
     };
     return {
       event: { name: o.event.name, timezone: o.event.timezone }, now: Date.now(),

@@ -11,7 +11,7 @@ export function useFold(id: string, openByDefault = true): [boolean, (v: boolean
 }
 
 /** The ▾ / ▸ in front of a section title; the whole title folds the section. */
-export function FoldTitle({ open, onToggle, children, className = 'text-sm font-bold uppercase tracking-wide text-ink-200' }: { open: boolean; onToggle: () => void; children: ReactNode; className?: string }) {
+export function FoldTitle({ open, onToggle, children, className = 'text-sm font-bold  text-ink-200' }: { open: boolean; onToggle: () => void; children: ReactNode; className?: string }) {
   return (
     <button type="button" onClick={onToggle} aria-expanded={open} title={open ? 'Fold this section' : 'Open this section'} className={`flex items-center gap-1.5 text-left hover:text-ink-50 ${className}`}>
       <span className="inline-block w-3 text-[10px] text-ink-500">{open ? '▾' : '▸'}</span>

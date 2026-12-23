@@ -9,12 +9,16 @@ import { RaceEngine, type Fix, type RaceConfig, type Waypoint } from './engine.j
 import { project, type LatLon } from './geo.js';
 import { PositionHistory } from './history.js';
 import { analyseRace, type RaceAnalysis } from './analytics/race.js';
+import { checkPassings } from './passingCheck.js';
+import { hiddenLayers } from './layers.js';
 import type { RawPt } from './analytics/kinematics.js';
 
 export interface RaceRow {
   id: number; event_id: string; fleet_id: string | null; race_no: number; name: string;
   scheduled_start: number | null; actual_start: number | null; status: string; available_from: number | null; ends_at: number | null;
   circle_m: number; upwind_angle: number; downwind_angle: number; results_sent_at: string | null; notes: string;
+  /** layers switched off for viewers, comma separated */
+  hidden: string;
 }
 export interface PointRow {
   id: number; race_id: number; seq: number; kind: 'start_line' | 'mark' | 'gate' | 'finish_line' | 'extra_mark';
@@ -307,6 +311,24 @@ export class LiveRace {
     return data;
   }
 
+  /** How sure each detected passing is, per boat (Tracking → race → Split times). */
+  checks() {
+    const l = this.loaded, now = Date.now();
+    const rows = new Map(this.engine.ranking(now).map((r) => [r.id, r]));
+    const age = (id: number | null, t: number) => {
+      const seen = (id != null ? l.markKeys.get(id) ?? [] : []).map((k) => this.markHist.at(k, t)?.age).filter((x): x is number => x != null);
+      return seen.length ? Math.min(...seen) / 1000 : null;
+    };
+    return {
+      course: l.wpRows.map((w, i) => ({ index: i, label: w.label || w.kind, shortName: w.short_name || null })),
+      boats: checkPassings({
+        cfg: l.cfg,
+        boats: l.actors.map((a) => ({ id: a.id, track: this.full.get(a.id) ?? [], passings: rows.get(a.id)?.passings ?? [], out: !!a.status })),
+        markAgeS: (i, t) => { const w = l.wpRows[i], x = [age(w?.mark_a_id ?? null, t), age(w?.mark_b_id ?? null, t)].filter((v): v is number => v != null); return x.length ? Math.max(...x) : null; },
+      }),
+    };
+  }
+
   snapshot() {
     const l = this.loaded;
     const now = Date.now();
@@ -376,6 +398,7 @@ export class LiveRace {
         name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, fleetId: l.race.fleet_id, raceNo: l.race.race_no,
         status: l.race.status, state, resultsSentAt: l.race.results_sent_at, startAt: start ? new Date(start).toISOString() : null,
         upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144,
+        hidden: hiddenLayers(l.race.hidden),
       },
       now: new Date(now).toISOString(),
       course,
@@ -420,6 +443,7 @@ export class LiveRaces {
     }
   }
   snapshot(raceId: number) { return this.get(raceId)?.snapshot() ?? null; }
+  checks(raceId: number) { return this.get(raceId)?.checks() ?? null; }
   analysis(raceId: number) { return this.get(raceId)?.analyse() ?? null; }
   tracks(raceId: number, since: number) { return this.get(raceId)?.tracksSince(since) ?? null; }
 }

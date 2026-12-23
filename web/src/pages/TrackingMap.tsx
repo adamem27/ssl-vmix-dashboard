@@ -62,15 +62,15 @@ export function TrackingMapPage({ standalone = false }: { standalone?: boolean }
   const d = q.data;
 
   return (
-    <div className={cx('flex flex-col gap-3 lg:flex-row', standalone ? 'min-h-screen bg-ink-950 p-3 lg:h-screen' : 'lg:h-[calc(100vh-7rem)]')}>
-      <div className="relative h-[55vh] min-w-0 shrink-0 overflow-hidden rounded-xl border border-ink-800 bg-[#0b1a2b] lg:h-auto lg:flex-1 lg:shrink" ref={box.ref}>
+    <div className={cx('flex flex-col gap-3 lg:flex-row', standalone ? 'min-h-screen bg-ink-950 p-3 lg:h-screen' : 'lg:h-[calc(100vh-6rem)]')}>
+      <div className="relative h-[55vh] min-w-0 shrink-0 overflow-hidden rounded-lg border border-ink-800 theme-dark bg-[#0b1a2b] text-ink-100 lg:h-auto lg:flex-1 lg:shrink" ref={box.ref}>
         {d && <MapCanvas d={d} w={box.w} h={box.h} windUp={windUp} lay={lay} pick={pick} />}
         {!d && <div className="grid h-full place-items-center text-sm text-ink-400">{q.error ? 'No map: the dashboard does not answer.' : 'Loading…'}</div>}
         {d && !d.marks.length && !d.boats.length && <div className="absolute inset-0 grid place-items-center text-sm text-ink-300">No race with a course or boats picked in Tracking GFX.</div>}
       </div>
       {/* race control (Adam, 11 Dec): what changes during a race is set here, beside the map; TRACKING GFX keeps the rest */}
       <aside className="flex w-full shrink-0 flex-col lg:w-[460px] gap-3 overflow-y-auto pr-1">
-        <section className="space-y-2 rounded-xl border border-ink-800 bg-ink-900/50 p-3">
+        <section className="space-y-2 rounded-lg border border-ink-800 bg-ink-900/50 p-3">
           <div className="flex items-baseline gap-2">
             <div className="min-w-0 flex-1 truncate text-sm font-bold text-ink-50">{d?.raceName || 'No race'}</div>
             <span className="text-xs uppercase text-ink-400">{d?.phase ?? ''}</span>
@@ -94,8 +94,8 @@ export function TrackingMapPage({ standalone = false }: { standalone?: boolean }
             {!standalone && <a href="/tracking-map" target="_blank" rel="noreferrer" className="ml-auto text-accent-300 hover:underline">Full screen ↗</a>}
           </div>
         </section>
-        <section className="rounded-xl border border-ink-800 bg-ink-900/50 p-2">
-          <div className="px-1 pb-1 text-[10px] font-bold uppercase tracking-widest text-ink-500">Boats · click to pick out</div>
+        <section className="rounded-lg border border-ink-800 bg-ink-900/50 p-2">
+          <div className="px-1 pb-1 text-[10px] font-bold  text-ink-500">Boats · click to pick out</div>
           {(d?.boats ?? []).slice().sort((a, b) => a.position - b.position).map((b) => {
             const next = d!.marks[Math.min(d!.marks.length - 1, Math.max(1, b.passed))];
             const c = next?.points.length ? { lat: next.points.reduce((a, p) => a + p.lat, 0) / next.points.length, lng: next.points.reduce((a, p) => a + p.lng, 0) / next.points.length } : null;
@@ -135,7 +135,7 @@ function RaceControl() {
       <div className="flex gap-1" role="tablist" aria-label="Race control">
         {CONTROL_TABS.map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => pickTab(k)}
-            className={cx('h-9 flex-1 rounded-md border px-2 text-xs font-bold uppercase tracking-wide', tab === k ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>{l}</button>
+            className={cx('h-9 flex-1 rounded-md border px-2 text-xs font-bold ', tab === k ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>{l}</button>
         ))}
       </div>
       {tab === 'wind' && (q.data ? <WindCard v={q.data} save={save} /> : <div className="text-sm text-ink-400">Loading…</div>)}
@@ -148,7 +148,7 @@ function RaceControl() {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="pb-1 text-[10px] font-bold uppercase tracking-widest text-ink-500">{label}</div>
+      <div className="pb-1 text-[10px] font-bold  text-ink-500">{label}</div>
       <div className="flex flex-wrap gap-1">{children}</div>
     </div>
   );

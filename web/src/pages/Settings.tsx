@@ -32,7 +32,7 @@ export function SettingsPage() {
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-bold">Settings</h1>
+      <h1 className="text-xl font-semibold text-ink-50">Settings</h1>
       <nav className="flex flex-wrap gap-2 text-xs">
         {[['event', 'Event'], ['commentator-online', 'Commentator online'], ['commentator-tracking', 'Tracking tab'], ['presets', 'Matchboard'], ['sync', 'Declaration sync'], ['paths', 'Files & vMix paths'], ['demo', 'Demo data'], ['backup', 'Backup']].map(([id, l]) => (
           <a key={id} href={`#${id}`} className="rounded-md border border-ink-700 px-2.5 py-1 text-ink-300 hover:bg-ink-800">{l}</a>
@@ -126,7 +126,7 @@ function SyncSection() {
           </Field>
           <div className="flex flex-wrap items-end gap-4">
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
+              <input type="checkbox" className="h-4 w-4 accent-accent-500" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
               Automatic sync
             </label>
             <Field label="Interval (min)"><input className="input w-28 tabular-nums" type="number" min={5} max={1440} value={f.intervalMinutes} onChange={(e) => setF({ ...f, intervalMinutes: Number(e.target.value) })} /></Field>
@@ -154,7 +154,7 @@ function SyncSection() {
       </div>
 
 
-      <h3 className="mb-2 mt-5 text-sm font-semibold uppercase tracking-wide text-ink-400">Sync history</h3>
+      <h3 className="mb-2 mt-5 text-sm font-semibold  text-ink-400">Sync history</h3>
       {!runs.data?.length ? <p className="text-sm text-ink-500">No entries.</p> : (
         // five runs show at once, the rest scroll
         <div className="max-h-[232px] overflow-auto rounded border border-ink-800">
@@ -410,7 +410,7 @@ function StaticPageSection() {
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-sky-500" checked={d.enabled} disabled={busy !== null}
+          <input type="checkbox" className="h-4 w-4 accent-accent-500" checked={d.enabled} disabled={busy !== null}
             onChange={(e) => run('toggle', send({ enabled: e.target.checked }), e.target.checked ? 'Publishing switched on' : 'Publishing switched off')} />
           Publish automatically
         </label>

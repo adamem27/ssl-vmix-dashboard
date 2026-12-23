@@ -38,7 +38,7 @@ export function SailorPage() {
       <div>
         <Link to={`/vmix/teams/${s.teamId}`} className="text-xs text-ink-400 hover:text-ink-100">← {team.data?.name ?? 'Team'}</Link>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">{s.firstName} <span className="uppercase">{s.lastName}</span></h1>
+          <h1 className="text-xl font-semibold text-ink-50">{s.firstName} <span className="uppercase">{s.lastName}</span></h1>
           {team.data && <span className="rounded bg-ink-800 px-2 py-0.5 font-mono text-sm">{team.data.code}</span>}
           {s.isDemo && <Badge tone="demo">Demo</Badge>}
           <Button variant="danger" className="ml-auto" onClick={del}>Delete sailor</Button>
@@ -47,13 +47,13 @@ export function SailorPage() {
       <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
         <AssetSlot ownerKind="sailors" ownerId={s.id} slot={{ key: 'photo', label: 'Photo' }} asset={s.photo} bg="dark" accept="png+jpg" aspect="aspect-[4/5]" onChanged={refresh} />
         <form onSubmit={save} className="card space-y-4 p-5">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-400">Profile</h2>
+          <h2 className="text-sm font-semibold  text-ink-400">Profile</h2>
           <SailorFields value={form} onChange={setForm} />
           <div className="flex justify-end"><Button type="submit" variant="primary" busy={busy}>Save profile</Button></div>
         </form>
       </div>
       <section className="card overflow-hidden">
-        <h2 className="border-b border-ink-800 px-4 py-3 text-sm font-semibold uppercase tracking-wide text-ink-400">Crew history</h2>
+        <h2 className="border-b border-ink-800 px-4 py-3 text-sm font-semibold  text-ink-400">Crew history</h2>
         {!s.history.length ? <p className="p-4 text-sm text-ink-500">This sailor is not in any declaration yet.</p> : (
           <table className="w-full text-sm">
             <thead className="text-left text-xs uppercase text-ink-500"><tr><th className="px-4 py-2">Day</th><th>Position</th><th>Number</th><th>Origin</th><th /></tr></thead>
