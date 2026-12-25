@@ -28,6 +28,13 @@ export function createSet(db: DB, eventId: string, name: string, fleetCount = 0,
   return id;
 }
 
+/** The event a stage belongs to. */
+export function setEvent(db: DB, setId: string): string {
+  const s = db.prepare('SELECT event_id FROM fleet_sets WHERE id = ?').get(setId) as { event_id: string } | undefined;
+  if (!s) throw notFound('Stage');
+  return s.event_id;
+}
+
 export function renameSet(db: DB, setId: string, name: string) {
   const r = db.prepare('UPDATE fleet_sets SET name = ?, updated_at = ? WHERE id = ?').run(name, nowIso(), setId);
   if (!r.changes) throw notFound('Stage');

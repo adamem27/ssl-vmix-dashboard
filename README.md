@@ -261,6 +261,12 @@ Zestaw flot (runda) należy do wydarzenia; drużyna może być w jednym miejscu 
 Własny system trackingu jest częścią dashboardu: te same eventy, etapy, grupy i drużyny co w reszcie dashboardu.
 
 - **Eventy** (Tracking → Events): lista wszystkich eventów z datami i liczbą wyścigów. **New event** pyta o nazwę, pierwszy dzień, liczbę dni (zwykle 5) i strefę czasową. Jeden event jest **bieżący** (Current): na nim pracuje cały dashboard, czyli grupy, składy, trackery, boje i grafiki vMix. Inny event można otworzyć i obejrzeć bez przełączania; „Make current” przełącza dashboard (nie w trakcie wyścigu).
+- **Konfiguracja eventu** (Tracking → Event setup, klawisz C, też przycisk **Setup** na liście wyścigów) ma wszystko w jednym miejscu, w 7 krokach: Event, Participants, Groups, Trackers, Buoys, Course, Races. Po lewej widać, czego jeszcze brakuje. Działa dla każdego eventu, także następnego, zanim stanie się bieżący.
+  - **Participants**: drużyny z bazy albo wklejona lista (`POL Poland` w każdej linii). Kliknięcie drużyny otwiera ustawienia: łódź, kolor na mapie, trackery, notatka, „Out of the event” (tylko w tym evencie) oraz nazwa, kod, przydomek i inne pisownie (w każdym evencie).
+  - **Groups**: etapy i grupy, podział po kodzie albo losowanie, przeciąganie. Wyścigi, które się jeszcze nie zaczęły, same przejmują zmiany w grupach.
+  - **Trackers**: w menu „⋯” rozdanie wolnych trackerów po kolei i zdjęcie wszystkich na nowy poranek. **Buoys**: standardowy zestaw jednym kliknięciem.
+  - **Course**: trasa, którą dostaje każdy nowy wyścig. Bez niej nowy wyścig bierze trasę poprzedniego.
+  - **Event** → „Start from another event” kopiuje uczestników, układ grup, boje i trasę z innego eventu.
 - **Wyścigi eventu** są ułożone po dniach (Day 1, Day 2…), strona otwiera się na dzisiejszym. **Plan a day** dodaje cały dzień naraz: godzina pierwszego startu, odstęp, grupy i liczba wyścigów na grupę. Godziny są w strefie eventu.
 - **Stany**: `Upcoming` (jeszcze nie można otworzyć), `Live` (od 30 min przed startem, gdy słychać trackery), `No signal` (pora na wyścig, ale żaden tracker się nie odezwał), `Replay` (po wyścigu, są zapisane pozycje), `No data` (po czasie, bez pozycji), `Cancelled`. Tę samą listę pokazuje SSL 3D.
 - **Trackery zakładane codziennie rano**: zmiana trackera na łodzi albo boi dotyczy wyścigów, które dopiero będą. Zakończone zachowują swoje, więc ich replay się nie zmienia.

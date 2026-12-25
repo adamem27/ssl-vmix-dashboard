@@ -4,6 +4,7 @@ import { cx } from './ui';
 
 /** Line icons (24×24, stroke = text colour). */
 const ICON = {
+  sliders: 'M4 7h9M17 7h3M15 7m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M4 17h3M11 17h9M9 17m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   calendar: 'M4 6h16v14H4zM4 10.500h16M8 3.500v4M16 3.500v4',
   races: 'M5 21V4M5 4h13l-3 4.5L18 13H5',
   signal: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 16.2a6 6 0 0 0 0-8.4M5 5a10 10 0 0 0 0 14M19 19a10 10 0 0 0 0-14',

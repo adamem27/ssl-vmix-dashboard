@@ -6,7 +6,7 @@ import { api } from '../../api';
 import { ALL_TIMEZONES, COMMON_TIMEZONES, tzLabel } from '../../timezones';
 import { Button, cx, ErrorBox, Field, Loading, Modal, useConfirm } from '../../components/ui';
 import { Icon, Menu, PageHead, Pill } from '../../components/kit';
-import { dayName, eventDays, EventItem, fmtTime, Overview, useAct, useEvents, zonedMs } from './data';
+import { dayName, eventDays, EventItem, fmtTime, Overview, setupPath, useAct, useEvents, zonedMs } from './data';
 
 const dayMonth = (d: string, year = false) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }).format(Date.parse(d));
 export function eventDates(e: Pick<EventItem, 'startsOn' | 'days' | 'from' | 'to' | 'timezone' | 'year'>) {
@@ -26,17 +26,17 @@ export function useMakeCurrent() {
 
 export function EventsPage() {
   const q = useEvents(), act = useAct(), nav = useNavigate(), { ask, dialog } = useConfirm(), cur = useMakeCurrent();
-  const [form, setForm] = useState<EventItem | 'new' | null>(null);
+  const [form, setForm] = useState(false);
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const list = q.data ?? [];
   return (
     <div className="space-y-4">
       {dialog}{cur.dialog}
-      <PageHead title="Events" sub="Open an event to see its races by day." actions={<Button variant="primary" className="!h-8 !py-0" onClick={() => setForm('new')}><Icon name="plus" size={15} />New event</Button>} />
+      <PageHead title="Events" sub="Open an event to see its races by day." actions={<Button variant="primary" className="!h-8 !py-0" onClick={() => setForm(true)}><Icon name="plus" size={15} />New event</Button>} />
       <div className="card overflow-x-auto">
         <table className="tbl min-w-[760px] table-fixed">
-          <colgroup><col /><col className="w-52" /><col className="w-64" /><col className="w-40" /><col className="w-32" /><col className="w-12" /></colgroup>
+          <colgroup><col /><col className="w-52" /><col className="w-64" /><col className="w-40" /><col className="w-40" /><col className="w-12" /></colgroup>
           <thead><tr><th>Event</th><th>Dates</th><th>Races</th><th>Time zone</th><th aria-label="Open" /><th aria-label="More" /></tr></thead>
           <tbody>
             {list.map((e) => (
@@ -45,9 +45,9 @@ export function EventsPage() {
                 <td className="tabular-nums">{eventDates(e)}</td>
                 <td><span className="flex items-center gap-2.5">{e.live > 0 && <Pill tone="live">{e.live} live</Pill>}<span className="text-ink-300">{e.races ? [e.upcoming && `${e.upcoming} upcoming`, e.over && `${e.over} past`].filter(Boolean).join(', ') : 'No races yet'}</span></span></td>
                 <td className="truncate text-ink-400">{e.timezone.replace(/^.*\//, '').replace(/_/g, ' ')}</td>
-                <td><Button size="sm" onClick={(x) => { x.stopPropagation(); nav(eventPath(e)); }}>Open races</Button></td>
+                <td><span className="flex justify-end gap-1.5"><Button size="sm" variant="ghost" onClick={(x) => { x.stopPropagation(); nav(setupPath(e.id)); }}>Set up</Button><Button size="sm" onClick={(x) => { x.stopPropagation(); nav(eventPath(e)); }}>Races</Button></span></td>
                 <td className="!px-2.5"><Menu label={`More for ${e.name}`} items={[
-                  { label: 'Name, dates, time zone…', onClick: () => setForm(e) },
+                  { label: 'Set up', onClick: () => nav(setupPath(e.id)) },
                   !e.active && { label: 'Make current…', onClick: () => void cur.make(e) },
                   !e.active && e.empty && { label: 'Delete', danger: true, onClick: async () => { if (await ask(`Delete ${e.name}?`, 'It has no races and no groups.', 'Delete')) void act(() => api.del(`/api/racing/events/${e.id}`), 'Deleted.'); } },
                 ]} /></td>
@@ -56,36 +56,40 @@ export function EventsPage() {
           </tbody>
         </table>
       </div>
-      {form && <EventForm key={form === 'new' ? 'new' : form.id} e={form === 'new' ? null : form} tz={list.find((x) => x.active)?.timezone} onClose={() => setForm(null)} />}
+      {form && <NewEvent tz={list.find((x) => x.active)?.timezone} onClose={() => setForm(false)} />}
     </div>
   );
 }
 /** The current event keeps the short address, so old links still work. */
 export const eventPath = (e: { id: string; active: boolean }) => (e.active ? '/racing' : `/racing/event/${e.id}`);
 
-export function EventForm({ e, tz, onClose }: { e: Pick<EventItem, 'id' | 'name' | 'timezone' | 'startsOn' | 'days'> | null; tz?: string; onClose: () => void }) {
-  const act = useAct(), nav = useNavigate(), qc = useQueryClient();
-  const [f, setF] = useState({ name: e?.name ?? '', startsOn: e?.startsOn ?? '', days: String(e?.days ?? 5), timezone: e?.timezone ?? tz ?? 'Europe/Warsaw' });
-  const days = Number(f.days), ok = f.name.trim() && Number.isInteger(days) && days >= 1 && days <= 60 && (!!e || f.startsOn);
-  const save = async () => {
-    const body = { name: f.name, startsOn: f.startsOn || null, days, timezone: f.timezone };
-    const r: any = await act(() => (e ? api.patch(`/api/racing/events/${e.id}`, body) : api.post('/api/racing/events', body)), e ? 'Saved.' : 'Event added.');
-    if (!r) return; void qc.invalidateQueries({ queryKey: ['meta'] }); onClose(); if (!e) nav(`/racing/event/${r.id}`);
-  };
+type EventFieldsV = { name: string; startsOn: string; days: string; timezone: string };
+export const eventFields = (e: Pick<EventItem, 'name' | 'timezone' | 'startsOn' | 'days'> | null, tz?: string): EventFieldsV => ({ name: e?.name ?? '', startsOn: e?.startsOn ?? '', days: String(e?.days ?? 5), timezone: e?.timezone ?? tz ?? 'Europe/Warsaw' });
+export const eventBody = (f: EventFieldsV) => ({ name: f.name, startsOn: f.startsOn || null, days: Number(f.days), timezone: f.timezone });
+export const eventOk = (f: EventFieldsV) => !!f.name.trim() && Number.isInteger(Number(f.days)) && Number(f.days) >= 1 && Number(f.days) <= 60;
+export function EventFields({ f, setF }: { f: EventFieldsV; setF: (f: EventFieldsV) => void }) {
   return (
-    <Modal open onClose={onClose} title={e ? 'Event' : 'New event'} footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => void save()}>{e ? 'Save' : 'Add event'}</Button></>}>
-      <form className="space-y-4" onSubmit={(x) => { x.preventDefault(); if (ok) void save(); }}>
-        <Field label="Name"><input className="input" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} /></Field>
-        <div className="grid grid-cols-[1fr_120px] gap-3">
-          <Field label="First day"><input className="input tabular-nums" type="date" value={f.startsOn} onChange={(x) => setF({ ...f, startsOn: x.target.value })} /></Field>
-          <Field label="Days"><input className="input tabular-nums" type="number" min={1} max={60} value={f.days} onChange={(x) => setF({ ...f, days: x.target.value })} /></Field>
-        </div>
-        <Field label="Time zone" hint="Race times are shown and typed in it."><select className="input" value={f.timezone} onChange={(x) => setF({ ...f, timezone: x.target.value })}>
-          <optgroup label="Common">{COMMON_TIMEZONES.map((t) => <option key={t} value={t}>{tzLabel(t)}</option>)}</optgroup>
-          <optgroup label="All">{ALL_TIMEZONES.filter((t) => !COMMON_TIMEZONES.includes(t)).map((t) => <option key={t} value={t}>{tzLabel(t)}</option>)}</optgroup>
-        </select></Field>
-        <button type="submit" hidden />
-      </form>
+    <>
+      <Field label="Name"><input className="input" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} /></Field>
+      <div className="grid grid-cols-[1fr_120px] gap-3">
+        <Field label="First day"><input className="input tabular-nums" type="date" value={f.startsOn} onChange={(x) => setF({ ...f, startsOn: x.target.value })} /></Field>
+        <Field label="Days"><input className="input tabular-nums" type="number" min={1} max={60} value={f.days} onChange={(x) => setF({ ...f, days: x.target.value })} /></Field>
+      </div>
+      <Field label="Time zone" hint="Race times are shown and typed in it."><select className="input" value={f.timezone} onChange={(x) => setF({ ...f, timezone: x.target.value })}>
+        <optgroup label="Common">{COMMON_TIMEZONES.map((t) => <option key={t} value={t}>{tzLabel(t)}</option>)}</optgroup>
+        <optgroup label="All">{ALL_TIMEZONES.filter((t) => !COMMON_TIMEZONES.includes(t)).map((t) => <option key={t} value={t}>{tzLabel(t)}</option>)}</optgroup>
+      </select></Field>
+    </>
+  );
+}
+
+/** A new event; its setup opens afterwards. */
+export function NewEvent({ tz, onClose }: { tz?: string; onClose: () => void }) {
+  const act = useAct(), nav = useNavigate(), [f, setF] = useState(() => eventFields(null, tz)), ok = eventOk(f) && !!f.startsOn;
+  const save = async () => { const r: any = await act(() => api.post('/api/racing/events', eventBody(f)), 'Event added.'); if (r) { onClose(); nav(setupPath(r.id, 'event')); } };
+  return (
+    <Modal open onClose={onClose} title="New event" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => void save()}>Add event</Button></>}>
+      <form className="space-y-4" onSubmit={(x) => { x.preventDefault(); if (ok) void save(); }}><EventFields f={f} setF={setF} /><button type="submit" hidden /></form>
     </Modal>
   );
 }
@@ -123,7 +127,7 @@ export function PlanDay({ ov, day, onClose }: { ov: Overview; day: string; onClo
                     </label>))}</div>
                 </div>
               ))}
-              {!stages.length && <p className="text-sm text-ink-400">This event has no groups yet. {ov.event.active ? <Link to="/vmix/groups" className="text-accent-300 hover:underline">Create them in Groups</Link> : 'Make it the current event, then create them in Teams & results → Groups.'}</p>}
+              {!stages.length && <p className="text-sm text-ink-400">This event has no groups yet. <Link to={setupPath(ov.event.id, 'groups')} className="text-accent-300 hover:underline">Create them in Event setup</Link></p>}
             </div>
           </fieldset>
         </div>
@@ -142,5 +146,5 @@ export function PlanDay({ ov, day, onClose }: { ov: Overview; day: string; onClo
 /** Shown over the races of an event the dashboard is not working on. */
 export function NotCurrent({ event }: { event: Overview['event'] }) {
   const cur = useMakeCurrent();
-  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-ink-700 bg-ink-900 px-4 py-2.5 text-sm text-ink-300">{cur.dialog}<span className="flex-1">You are looking at an event that is not the current one. Trackers, buoys, groups and vMix graphics belong to the current event.</span><Button size="sm" onClick={() => void cur.make(event)}>Make current</Button></div>;
+  return <div className="flex flex-wrap items-center gap-3 rounded-lg border border-ink-700 bg-ink-900 px-4 py-2.5 text-sm text-ink-300">{cur.dialog}<span className="flex-1">This is not the current event. You can set it up ahead of time; vMix graphics, line-ups and live signals work on the current one.</span><Button size="sm" onClick={() => void cur.make(event)}>Make current</Button></div>;
 }

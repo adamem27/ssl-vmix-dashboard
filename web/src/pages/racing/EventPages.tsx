@@ -5,8 +5,8 @@ import { api } from '../../api';
 import { Button, cx, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useToast } from '../../components/ui';
 import { Colour, Icon, Menu, MenuItem, PageHead, Pill, PillTone, Popover, Search, Tabs } from '../../components/kit';
 import { SignalTable } from './Signals';
-import { EventForm, eventDates, NotCurrent, PlanDay } from './Events';
-import { dayKey, dayName, eventDays, fmtAge, fmtTime, Mark, Overview, RaceItem, raceShow, RaceShow, realTrackers, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { eventDates, NotCurrent, PlanDay } from './Events';
+import { dayKey, dayName, eventDays, fmtAge, fmtTime, Mark, Overview, RaceItem, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
 
 function Page({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return <div className="space-y-4"><PageHead title={title} sub={sub} actions={actions} />{children}</div>;
@@ -19,40 +19,13 @@ function useOv(eventId?: string): [Overview | undefined, React.ReactNode] {
   return [ov.data, null];
 }
 
-/** What an event needs before racing, each with the way to the page that settles it. */
-function EventChecklist({ ov, races }: { ov: Overview; races: RaceItem[] }) {
-  const pub = useQuery({ queryKey: ['racing', 'public-site'], queryFn: () => api.get<{ on: boolean }>('/api/racing/public-site') });
-  const real = realTrackers(ov.trackers), online = real.filter(trackerFresh).length;
-  const noTracker = ov.teams.filter((t) => !t.trackers.some(Boolean)).length;
-  const buoys = ov.marks.filter((m) => !m.name.startsWith('SIM '));
-  const ahead = races.filter((r) => r.state === 'upcoming' || r.state === 'live');
-  const noCourse = ahead.filter((r) => !r.hasCourse).length, noStart = ahead.filter((r) => !r.startAt).length;
-  const items: [string, string, boolean, string][] = [
-    ['Teams', noTracker ? `${noTracker} without a tracker` : `${ov.teams.length} with trackers`, !noTracker && ov.teams.length > 0, '/racing/teams'],
-    ['Trackers', `${online} of ${real.length} online`, online > 0 && online === real.length, '/racing/signals'],
-    ['Buoys', buoys.length ? `${buoys.length} ready` : 'none yet', buoys.length > 0, '/racing/marks'],
-    ['Courses', !ahead.length ? 'no races ahead' : noCourse ? `${noCourse} races without` : 'every race has one', !noCourse && ahead.length > 0, noCourse ? `/racing/race/${ahead.find((r) => !r.hasCourse)!.id}/course` : '/racing'],
-    ['Start times', !ahead.length ? 'no races ahead' : noStart ? `${noStart} races without` : 'all set', !noStart && ahead.length > 0, '/racing'],
-    ['Website module', pub.data?.on ? 'open to the public' : 'closed', !!pub.data?.on, '/racing/import'],
-  ];
-  const done = items.filter((i) => i[2]).length;
+/** How far the setup is, and the way into it. */
+function SetupButton({ ov }: { ov: Overview }) {
+  const steps = setupSteps(ov), done = steps.filter((x) => x.ok).length, next = steps.find((x) => !x.ok);
   return (
-    <Popover width={320} button={({ open, toggle }) => (
-      <button onClick={toggle} aria-expanded={open} title="What the event needs before racing" className="flex h-8 items-center gap-2 rounded-md border border-ink-700 px-2.5 text-sm font-medium text-ink-200 hover:bg-ink-800">
-        <span className="h-1.5 w-12 overflow-hidden rounded-full bg-ink-700"><span className="block h-full rounded-full bg-emerald-500" style={{ width: `${(done / items.length) * 100}%` }} /></span>Setup {done}/{items.length}
-      </button>
-    )}>
-      {(close) => (
-        <ul aria-label="Event checklist">
-          {items.map(([l, v, ok, to]) => (
-            <li key={l}><Link to={to} onClick={close} className="flex items-center gap-2.5 rounded-md px-2.5 py-2 hover:bg-ink-800">
-              <span className={cx('grid h-5 w-5 shrink-0 place-items-center rounded-full', ok ? 'bg-emerald-500 text-white' : 'border-2 border-ink-600')} aria-label={ok ? 'done' : 'to do'}>{ok && <Icon name="check" size={12} />}</span>
-              <span className="font-medium text-ink-100">{l}</span><span className={cx('ml-auto text-xs', ok ? 'text-ink-500' : 'text-amber-300')}>{v}</span>
-            </Link></li>
-          ))}
-        </ul>
-      )}
-    </Popover>
+    <Link to={setupPath(ov.event.id)} title={next ? `Next: ${next.label}, ${next.note.toLowerCase()}` : 'Participants, groups, trackers, buoys, course and races'} className="flex h-8 items-center gap-2 rounded-md border border-ink-700 px-2.5 text-sm font-medium text-ink-200 hover:bg-ink-800">
+      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-ink-700"><span className="block h-full rounded-full bg-emerald-500" style={{ width: `${(done / steps.length) * 100}%` }} /></span>Setup {done}/{steps.length}
+    </Link>
   );
 }
 
@@ -69,7 +42,6 @@ export function RaceBoardPage() {
   const { eventId } = useParams();
   const [ov, fallback] = useOv(eventId);
   const [plan, setPlan] = useState<string | null>(null);
-  const [edit, setEdit] = useState(false);
   const [show, setShow] = useState<Show>('all');
   const [by, setBy] = useState<By>('day');
   const [q, setQ] = useState('');
@@ -90,7 +62,7 @@ export function RaceBoardPage() {
   if (by === 'stage') {
     sections = ov.stages.map((s, i) => {
       const mine = rows.filter(({ r }) => s.groups.some((g) => g.races.some((x) => x.id === r.id)));
-      return { key: s.id, name: s.name, rows: mine, colour: COLOURS[i % COLOURS.length], open: ahead(mine), empty: s.groups.length ? 'No races yet.' : 'No groups yet. Create them in Groups.', add: s.groups.length > 0 && <AddRace stage={s} /> };
+      return { key: s.id, name: s.name, rows: mine, colour: COLOURS[i % COLOURS.length], open: ahead(mine), empty: s.groups.length ? 'No races yet.' : 'No groups yet. Create them in Event setup.', add: s.groups.length > 0 && <AddRace stage={s} /> };
     });
     const other = rows.filter(({ r }) => ov.otherRaces.some((x) => x.id === r.id));
     if (other.length) sections.push({ key: 'other', name: 'Not in a group', rows: other, colour: COLOURS[6], open: ahead(other) });
@@ -115,12 +87,11 @@ export function RaceBoardPage() {
   const count = (k: Show) => (k === 'all' ? all.length : all.filter(({ r }) => r.state === k).length);
   return (
     <Page title={ov.event.name} sub={<><Link to="/racing/events" className="hover:text-ink-100 hover:underline">All events</Link> · {eventDates({ ...ov.event, year: new Date().getFullYear(), from: first(all, 1), to: first(all, -1) })} · times in {tz.replace(/^.*\//, '').replace(/_/g, ' ')}</>} actions={<>
-      {ov.event.active && <EventChecklist ov={ov} races={all.map((x) => x.r).filter((r) => !r.rehearsal)} />}
-      <Menu label="Event" width={300} items={[
-        { label: 'Name, dates, time zone…', onClick: () => setEdit(true) },
-        ov.event.active && { label: 'Rehearsal with simulated boats…', onClick: () => setRehearse(true) },
-        ov.event.active && { label: ov.autoResults ? 'Stop sending results by itself' : 'Send results to vMix by itself', onClick: () => void act(() => api.put('/api/racing/auto-results', { on: !ov.autoResults }), ov.autoResults ? 'Results are sent by hand.' : 'Every finished race sends its points to Results.') },
-      ]} />
+      <SetupButton ov={ov} />
+      {ov.event.active && <Menu label="Event" width={300} items={[
+        { label: 'Rehearsal with simulated boats…', onClick: () => setRehearse(true) },
+        { label: ov.autoResults ? 'Stop sending results by itself' : 'Send results to vMix by itself', onClick: () => void act(() => api.put('/api/racing/auto-results', { on: !ov.autoResults }), ov.autoResults ? 'Results are sent by hand.' : 'Every finished race sends its points to Results.') },
+      ]} />}
       <Button className="!h-8 !py-0" onClick={() => setPlan(ov.event.startsOn && ov.event.startsOn > today ? ov.event.startsOn : today)}>Plan a day</Button>
       <NewRace ov={ov} />
     </>}>
@@ -134,7 +105,6 @@ export function RaceBoardPage() {
       {!sections.length && <Empty title="No races here">{narrowed ? 'Change the search or the view above.' : 'Create groups first, then add a race.'}</Empty>}
       <Rehearsal ov={ov} open={rehearse} onClose={() => setRehearse(false)} />
       {plan && <PlanDay ov={ov} day={plan} onClose={() => setPlan(null)} />}
-      {edit && <EventForm e={ov.event} onClose={() => setEdit(false)} />}
     </Page>
   );
 }
@@ -258,7 +228,7 @@ function AddRace({ stage }: { stage: Stage }) {
 function NewRace({ ov }: { ov: Overview }) {
   const act = useAct();
   const stages = ov.stages.filter((s) => s.groups.length);
-  return <Menu width={300} items={stages.length ? stages.flatMap((s) => [s.name, ...raceItems(s, act)]) : ['Create groups first: Teams & results → Groups']}
+  return <Menu width={300} items={stages.length ? stages.flatMap((s) => [s.name, ...raceItems(s, act)]) : ['Create groups first: Setup → Groups']}
     button={({ toggle, open }) => <Button variant="primary" className="!h-8 !py-0" onClick={toggle} aria-expanded={open} aria-haspopup="menu"><Icon name="plus" size={15} />New race</Button>} />;
 }
 
@@ -275,7 +245,7 @@ export function TrackerSelect({ value, trackers, onChange, className, allowEmpty
   );
 }
 
-function TrackerDot({ t }: { t: Tracker | undefined }) {
+export function TrackerDot({ t }: { t: Tracker | undefined }) {
   if (!t) return null;
   const fresh = trackerFresh(t);
   return (
@@ -288,32 +258,45 @@ function TrackerDot({ t }: { t: Tracker | undefined }) {
 
 export function TeamsTrackersPage() {
   const [ov, fallback] = useOv();
+  return ov ? <Page title="Trackers" sub="Which tracker is on which boat. A new race of a group takes them from here."><TrackersPanel ov={ov} /></Page> : <>{fallback}</>;
+}
+
+/** The trackers of an event's boats, whichever event is current. */
+export function TrackersPanel({ ov }: { ov: Overview }) {
   const act = useAct();
+  const { ask, dialog } = useConfirm();
   const [q, setQ] = useState('');
   const [showArchive, setShowArchive] = useState(false);
   const [view, setView] = useState<'teams' | 'trackers'>('teams');
   const [onlyMissing, setOnlyMissing] = useState(false);
-  if (!ov) return <>{fallback}</>;
   const byId = new Map(ov.trackers.map((t) => [t.id, t]));
-  const teams = ov.teams.filter((t) => (!onlyMissing || !t.trackers.some(Boolean)) && (!q || `${t.code} ${t.name}`.toLowerCase().includes(q.toLowerCase())));
-  const setSlot = (teamId: string, slot: number, trackerId: number | null) => act(() => api.put(`/api/racing/teams/${teamId}/trackers/${slot}`, { trackerId }));
-  const missing = ov.teams.filter((t) => !t.trackers.some(Boolean)).length;
+  const racing = ov.teams.filter((t) => !t.out || t.trackers.some(Boolean)), url = `/api/racing/events/${ov.event.id}/trackers`;
+  const teams = racing.filter((t) => (!onlyMissing || !t.trackers.some(Boolean)) && (!q || `${t.code} ${t.name}`.toLowerCase().includes(q.toLowerCase())));
+  const setSlot = (teamId: string, slot: number, trackerId: number | null) => act(() => api.put(`/api/racing/teams/${teamId}/trackers/${slot}?event=${ov.event.id}`, { trackerId }));
+  const missing = racing.filter((t) => !t.trackers.some(Boolean)).length, given = racing.length - missing;
+  const spare = realTrackers(ov.trackers).filter((t) => !t.team && !t.mark).length;
   return (
-    <Page title="Trackers" sub="Which tracker is on which boat. A new race of a group takes them from here.">
-      <Tabs label="Trackers" value={view} onChange={setView} items={[{ key: 'teams', label: 'By team', count: ov.teams.length }, { key: 'trackers', label: 'All trackers', count: realTrackers(ov.trackers).length }]}
+    <div className="space-y-4">
+      {dialog}
+      <Tabs label="Trackers" value={view} onChange={setView} items={[{ key: 'teams', label: 'By team', count: racing.length }, { key: 'trackers', label: 'All trackers', count: realTrackers(ov.trackers).length }]}
         right={view === 'teams' && <>
           {missing > 0 && <button aria-pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)} className={cx('h-8 rounded-md border px-2.5 text-sm', onlyMissing ? 'border-accent-500 bg-accent-500/15 text-accent-300' : 'border-ink-700 text-ink-300 hover:bg-ink-800')}>{missing} without a tracker</button>}
           <Search value={q} onChange={setQ} placeholder="Team" />
-          <Menu items={[{ label: showArchive ? 'Hide imported archive trackers' : 'Show imported archive trackers', onClick: () => setShowArchive(!showArchive) }]} width={270} />
+          <Menu items={[
+            { label: 'Give free trackers in order', hint: `${spare} free`, disabled: !spare || !missing, onClick: () => void act(() => api.post(`${url}/fill`), 'Trackers given, in the order of their names.') },
+            { label: 'Take all off for a new morning…', disabled: !given, onClick: async () => { if (await ask('Take all trackers off the boats?', 'Every boat of this event is left without a tracker until you give them out again. Races already sailed keep theirs.', 'Take all off')) void act(() => api.post(`${url}/clear`), 'All trackers are free.'); } },
+            null,
+            { label: showArchive ? 'Hide imported archive trackers' : 'Show imported archive trackers', onClick: () => setShowArchive(!showArchive) },
+          ]} width={300} />
         </>} />
-      {view === 'trackers' ? <TrackerList ov={ov} /> : (
+      {view === 'trackers' ? <TrackerList ov={ov} /> : !racing.length ? <Empty title="No teams yet">Add the participants first: <Link to={setupPath(ov.event.id, 'participants')} className="text-accent-300 hover:underline">Event setup</Link></Empty> : (
         <div className="card overflow-x-auto"><table className="tbl min-w-[820px] table-fixed">
           <colgroup><col className="w-[26%]" /><col /><col /><col /><col className="w-36" /></colgroup>
           <thead><tr><th>Team</th><th>Main tracker</th><th>Backup 1</th><th>Backup 2</th><th>Signal</th></tr></thead>
           <tbody>
             {teams.map((t) => (
               <tr key={t.id}>
-                <td className="truncate"><Colour c={t.color} /><b className="font-semibold text-ink-50">{t.code}</b> <span className="text-ink-400">{t.name}</span></td>
+                <td className="truncate"><Colour c={t.color} /><b className="font-semibold text-ink-50">{t.code}</b> <span className="text-ink-400">{t.name}{t.boat && ` · ${t.boat}`}</span></td>
                 {[0, 1, 2].map((i) => <td key={i}><TrackerSelect value={t.trackers[i] ?? null} trackers={showArchive ? ov.trackers : realTrackers(ov.trackers, t.trackers[i])} onChange={(v) => setSlot(t.id, i + 1, v)} /></td>)}
                 <td><TrackerDot t={byId.get(t.trackers.find(Boolean) ?? -1)} /></td>
               </tr>
@@ -321,7 +304,7 @@ export function TeamsTrackersPage() {
           </tbody>
         </table></div>
       )}
-    </Page>
+    </div>
   );
 }
 
@@ -369,21 +352,25 @@ const ROLES: [string, string][] = [['mark', 'Buoy'], ['committee', 'Committee bo
 
 export function MarksPage() {
   const [ov, fallback] = useOv();
+  return ov ? <Page title="Buoys & committee boat" sub="Every element of the course, with a tracker or a fixed position. The course of each race is built from them."><MarksPanel ov={ov} /></Page> : <>{fallback}</>;
+}
+
+/** The buoys of an event, whichever event is current. */
+export function MarksPanel({ ov }: { ov: Overview }) {
   const act = useAct();
   const { ask, dialog } = useConfirm();
   const [name, setName] = useState('');
-  if (!ov) return <>{fallback}</>;
   const byId = new Map(ov.trackers.map((t) => [t.id, t]));
   const save = (m: Mark, patch: Partial<Mark>) => act(() => api.patch(`/api/racing/marks/${m.id}`, patch));
-  const marks = ov.marks.filter((m) => !m.name.startsWith('SIM ')); // those of the rehearsal look after themselves
+  const marks = ownMarks(ov), standard = () => act(() => api.post(`/api/racing/events/${ov.event.id}/marks/standard`), 'Standard set added.');
   return (
-    <Page title="Buoys & committee boat" sub="Every element of the course, with a tracker or a fixed position. The course of each race is built from them."
-      actions={<form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; void act(() => api.post('/api/racing/marks', { name: name.trim(), role: 'mark' }), 'Added.').then(() => setName('')); }}>
-        <input className="input !h-8 !w-56 !py-0" placeholder="New: M1, Pin, Committee boat" aria-label="Name of the new element" value={name} onChange={(e) => setName(e.target.value)} />
-        <Button variant="primary" className="!h-8 !py-0" type="submit"><Icon name="plus" size={15} />Add</Button>
-      </form>}>
+    <div className="space-y-4">
       {dialog}
-      {!marks.length ? <Empty title="No buoys yet">Add them here, or import a Georacing archive: its buoys come with it.</Empty> : (
+      <div className="flex flex-wrap items-center gap-2"><form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; void act(() => api.post(`/api/racing/marks?event=${ov.event.id}`, { name: name.trim(), role: 'mark' }), 'Added.').then(() => setName('')); }}>
+        <input className="input !h-8 !w-56 !py-0" placeholder="New: M1, Pin, Committee boat" aria-label="Name of the new element" value={name} onChange={(e) => setName(e.target.value)} />
+        <Button className="!h-8 !py-0" type="submit"><Icon name="plus" size={15} />Add</Button>
+      </form>{marks.length > 0 && marks.length < 5 && <Button variant="ghost" className="!h-8 !py-0" onClick={() => void standard()}>Add the rest of the standard set</Button>}</div>
+      {!marks.length ? <Empty title="No buoys yet" action={<Button variant="primary" onClick={() => void standard()}>Add the standard set</Button>}>Committee boat, pin, M1 and the two gate buoys: all a windward-leeward course needs. Others can be added by name.</Empty> : (
         <div className="card overflow-x-auto"><table className="tbl min-w-[860px] table-fixed">
           <colgroup><col className="w-[20%]" /><col className="w-40" /><col /><col /><col className="w-52" /><col className="w-32" /><col className="w-12" /></colgroup>
           <thead><tr><th>Name</th><th>Type</th><th>Tracker</th><th>Second tracker</th><th>Fixed position</th><th>Signal</th><th aria-label="More" /></tr></thead>
@@ -403,7 +390,7 @@ export function MarksPage() {
           </tbody>
         </table></div>
       )}
-    </Page>
+    </div>
   );
 }
 
