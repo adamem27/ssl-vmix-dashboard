@@ -29,6 +29,15 @@ GET /api/racing/races/<id>/feed/scene
 GET /api/racing/races/<id>/feed/frames?from=<ms|ISO>&to=<ms|ISO>&hz=5     at most one hour per request
 ```
 
+## Which races there are
+
+```
+GET /api/racing/events                  every event: id, name, timezone, from, to, number of races, how many are live
+GET /api/racing/schedule?event=<id>     its races in order of start (the active event without `event`)
+```
+
+A race has `state` (`upcoming`, `live`, `replay`, `cancelled`, the same as on the Races page), `startAt` (ms), `boats`, `online` (boats heard in the last minute) and `hasData` (positions of its boats are stored). Play a race when it is `live` or `replay` and has either.
+
 ## Coordinates and units
 
 - `origin` (in the scene) is the centre of the course area. `x` is metres east and `y` metres north of it (local tangent plane, accurate to centimetres within a few kilometres). In Unreal, use `X = y * 100`, `Y = x * 100` (cm, X forward = north) or your own convention; `z` is 0 for now.

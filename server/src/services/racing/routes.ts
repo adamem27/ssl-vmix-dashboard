@@ -10,6 +10,7 @@ import { importGeoracing } from './importGeoracing.js';
 import { raceTitle } from './live.js';
 import * as m from './manage.js';
 import * as courses from './raceCourses.js';
+import { eventList, schedule } from './schedule.js';
 import { signals, trackerMessages } from './signals.js';
 import { autoResults, setAutoResults } from './raceday.js';
 import { tile } from './tiles.js';
@@ -25,6 +26,8 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   // ---------- overview, trackers, marks ----------
   app.get('/api/racing/overview', async (req: any) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, autoResults: autoResults(db), simulating: racing.sim.running() }));
   app.get('/api/racing/templates', async () => TEMPLATES);
+  app.get('/api/racing/events', async () => eventList(db));
+  app.get('/api/racing/schedule', async (req: any) => schedule(db, live, req.query?.event || undefined));
   app.get('/api/racing/races', async (req: any) => {
     const o = m.overview(db, live, req.query?.event || undefined);
     return [...o.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ ...r, name: `${s.name} · ${r.name}` })))), ...o.otherRaces].map((r) => ({ id: r.id, name: r.name, startAt: r.startAt ? new Date(r.startAt).toISOString() : null, state: r.state }));
