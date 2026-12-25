@@ -9,11 +9,12 @@ export function eventList(db, now = Date.now()) {
     const events = db.prepare('SELECT * FROM events').all();
     const races = db.prepare('SELECT * FROM trk_races').all();
     const groups = new Map(db.prepare('SELECT event_id, COUNT(*) AS n FROM fleet_sets GROUP BY event_id').all().map((x) => [x.event_id, x.n]));
+    const joined = new Set(db.prepare('SELECT DISTINCT event_id FROM event_teams').all().map((x) => x.event_id));
     return events.map((e) => {
         const own = races.filter((r) => r.event_id === e.id), starts = own.map(raceStartMs).filter((t) => t != null), is = (s) => own.filter((r) => raceState(r, now) === s).length;
         return {
             id: e.id, name: e.name, timezone: e.timezone, year: e.year, active: !!e.is_active, startsOn: e.starts_on, days: e.days,
-            races: own.length, live: is('live'), upcoming: is('upcoming'), over: is('replay'), empty: !own.length && !groups.get(e.id),
+            races: own.length, live: is('live'), upcoming: is('upcoming'), over: is('replay'), empty: !own.length && !groups.get(e.id) && !joined.has(e.id),
             from: starts.length ? Math.min(...starts) : null, to: starts.length ? Math.max(...starts) : null,
         };
     }).sort((a, b) => when(b) - when(a) || a.name.localeCompare(b.name));
@@ -62,7 +63,7 @@ export function deleteEvent(db, id) {
     if (find(db, id).is_active)
         throw badRequest('This is the current event. Make another one current first.');
     if (!eventList(db).find((e) => e.id === id).empty)
-        throw badRequest('This event has races or groups, so it stays.');
+        throw badRequest('This event has races, groups or participants, so it stays.');
     db.prepare('DELETE FROM events WHERE id = ?').run(id);
 }
 /** An event's races in order of start, with the states of the Races page and who sails. */

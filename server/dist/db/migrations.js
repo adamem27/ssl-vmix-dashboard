@@ -612,4 +612,22 @@ CREATE TABLE trk_race_marks (
 );
 `,
     },
+    {
+        version: 17,
+        name: 'event setup: participants with their settings, the usual course',
+        sql: `
+-- Teams that take part in an event, also before they are in a group, and what is set for them in that event only.
+CREATE TABLE event_teams (
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  boat TEXT NOT NULL DEFAULT '',
+  color TEXT,
+  out INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (event_id, team_id)
+);
+-- The course new races of the event get (JSON of a course template); NULL = the course of the race before.
+ALTER TABLE events ADD COLUMN course TEXT;
+`,
+    },
 ];

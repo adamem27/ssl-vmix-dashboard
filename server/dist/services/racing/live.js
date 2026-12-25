@@ -52,13 +52,13 @@ function loadRace(db, raceId, hist) {
         fixedMarks.set(m.id, m.lat != null && m.lon != null ? { lat: m.lat, lon: m.lon } : null);
         markNames.set(m.id, m.name);
     }
-    const parts = db.prepare(`SELECT b.team_id, b.committee_status, b.penalty_s, b.penalty_note, b.tracker1_id, b.tracker2_id, b.tracker3_id, t.name, t.code, t.nickname
-    FROM trk_race_boats b JOIN teams t ON t.id = b.team_id WHERE b.race_id = ? AND b.active = 1 ORDER BY t.code`).all(raceId);
+    const parts = db.prepare(`SELECT b.team_id, b.committee_status, b.penalty_s, b.penalty_note, b.tracker1_id, b.tracker2_id, b.tracker3_id, t.name, t.code, t.nickname, x.color
+    FROM trk_race_boats b JOIN teams t ON t.id = b.team_id LEFT JOIN event_teams x ON x.team_id = b.team_id AND x.event_id = ? WHERE b.race_id = ? AND b.active = 1 ORDER BY t.code`).all(race.event_id, raceId);
     const actors = parts.map((p) => ({
         id: p.team_id,
         name: p.name,
         sail: p.code,
-        color: teamColour(db, p.code),
+        color: p.color ?? teamColour(db, p.code),
         keys: [p.tracker1_id, p.tracker2_id, p.tracker3_id].filter((x) => x != null).map(String),
         status: p.committee_status ?? null,
         penaltyS: Number(p.penalty_s ?? 0),

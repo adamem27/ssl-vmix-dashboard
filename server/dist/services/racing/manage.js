@@ -7,6 +7,7 @@ import { saveResults, getResults, MAX_RACES } from '../results.js';
 import { copyCourseList } from './raceCourses.js';
 import { packLayers } from './layers.js';
 import { buildCourse } from './courses.js';
+import { eventCourse } from './setup.js';
 import { raceState, raceStartMs, raceTitle, teamColour } from './live.js';
 /** `notes` of a rehearsal race (simulated boats) */
 export const REHEARSAL = 'rehearsal';
@@ -67,6 +68,8 @@ export function addTracker(db, key, label = '') {
         updateTracker(db, id, { label });
     return id;
 }
+/** Races of an event that have not started yet: they follow the event's setup. */
+export const racesAhead = (db, eventId) => db.prepare(`SELECT id, fleet_id FROM trk_races WHERE event_id = ? AND status IN ('scheduled', 'postponed') AND actual_start IS NULL AND COALESCE(scheduled_start, 9e15) > ? AND notes <> '${REHEARSAL}'`).all(eventId, now());
 /** A team's own tracker for the event (slot 1–3), or none. */
 export function setTeamTracker(db, eventId, teamId, slot, trackerId) {
     if (slot < 1 || slot > 3)
@@ -78,12 +81,11 @@ export function setTeamTracker(db, eventId, teamId, slot, trackerId) {
         if (trackerId != null)
             db.prepare('INSERT INTO trk_team_trackers (event_id, team_id, slot, tracker_id) VALUES (?, ?, ?, ?)').run(eventId, teamId, slot, trackerId);
         // races of the event that have not started yet follow (a race under way or over keeps the trackers it was sailed with)
-        const races = db.prepare(`SELECT id FROM trk_races WHERE event_id = ? AND status IN ('scheduled', 'postponed') AND actual_start IS NULL AND COALESCE(scheduled_start, 9e15) > ? AND notes <> '${REHEARSAL}'`).all(eventId, now());
-        for (const r of races) {
+        for (const { id } of racesAhead(db, eventId)) {
             if (trackerId != null)
                 for (const k of [1, 2, 3])
-                    db.prepare(`UPDATE trk_race_boats SET tracker${k}_id = NULL WHERE race_id = ? AND tracker${k}_id = ?`).run(r.id, trackerId);
-            db.prepare(`UPDATE trk_race_boats SET tracker${slot}_id = ? WHERE race_id = ? AND team_id = ?`).run(trackerId, r.id, teamId);
+                    db.prepare(`UPDATE trk_race_boats SET tracker${k}_id = NULL WHERE race_id = ? AND tracker${k}_id = ?`).run(id, trackerId);
+            db.prepare(`UPDATE trk_race_boats SET tracker${slot}_id = ? WHERE race_id = ? AND team_id = ?`).run(trackerId, id, teamId);
         }
     })();
 }
@@ -131,6 +133,12 @@ export function saveMark(db, eventId, m) {
     return Number(db.prepare('INSERT INTO trk_marks (event_id, name, role, tracker1_id, tracker2_id, lat, lon, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
         .run(eventId, name, m.role ?? 'mark', m.tracker1_id ?? null, m.tracker2_id ?? null, m.lat ?? null, m.lon ?? null, sort, nowIso(), nowIso()).lastInsertRowid);
 }
+export function markEvent(db, id) {
+    const m = db.prepare('SELECT event_id FROM trk_marks WHERE id = ?').get(id);
+    if (!m)
+        throw notFound('Mark');
+    return m.event_id;
+}
 export function deleteMark(db, eventId, id) {
     db.prepare('DELETE FROM trk_marks WHERE id = ? AND event_id = ?').run(id, eventId);
 }
@@ -141,16 +149,17 @@ export function getRace(db, id) {
         throw notFound('Race');
     return r;
 }
-/** Fills a race's boats from its group (teams not in it yet), with each team's own trackers. */
+/** Fills a race's boats from its group (teams not in it yet), with each team's own trackers. A team that left the event is not racing. */
 export function addGroupBoats(db, raceId) {
     const r = getRace(db, raceId);
     if (!r.fleet_id)
         return 0;
     const teams = db.prepare('SELECT team_id FROM fleet_slots WHERE fleet_id = ? ORDER BY position').all(r.fleet_id);
-    const ins = db.prepare('INSERT OR IGNORE INTO trk_race_boats (race_id, team_id, tracker1_id, tracker2_id, tracker3_id) VALUES (?, ?, ?, ?, ?)');
+    const out = new Set(db.prepare('SELECT team_id FROM event_teams WHERE event_id = ? AND out = 1').all(r.event_id).map((x) => x.team_id));
+    const ins = db.prepare('INSERT OR IGNORE INTO trk_race_boats (race_id, team_id, active, tracker1_id, tracker2_id, tracker3_id) VALUES (?, ?, ?, ?, ?, ?)');
     let n = 0;
     for (const t of teams)
-        n += ins.run(raceId, t.team_id, ...teamTrackers(db, r.event_id, t.team_id)).changes;
+        n += ins.run(raceId, t.team_id, out.has(t.team_id) ? 0 : 1, ...teamTrackers(db, r.event_id, t.team_id)).changes;
     return n;
 }
 /** Puts each team's own trackers on its boat in this race (where the team has any). */
@@ -166,7 +175,7 @@ export function applyTeamTrackers(db, raceId) {
     }
     return n;
 }
-/** A new race: the group's next race number, its teams as boats, the course of the previous race of the stage. */
+/** A new race: the group's next race number, its teams as boats, the event's usual course (without one: the course of the previous race). */
 export function createRace(db, input) {
     const fleetId = input.fleetId || null;
     const group = fleetId ? db.prepare('SELECT s.event_id FROM fleets f JOIN fleet_sets s ON s.id = f.fleet_set_id WHERE f.id = ?').get(fleetId) : undefined;
@@ -180,7 +189,12 @@ export function createRace(db, input) {
         const id = Number(db.prepare(`INSERT INTO trk_races (event_id, fleet_id, race_no, name, scheduled_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
             .run(eventId, fleetId, raceNo, input.name ?? '', input.scheduledStart ?? null, nowIso(), nowIso()).lastInsertRowid);
         addGroupBoats(db, id);
-        // the course: from the race asked for, else the latest race of the event that has one
+        // the course: from the race asked for, else the event's usual one, else the latest race of the event that has one
+        const usual = input.copyCourseFrom ? null : eventCourse(db, eventId);
+        if (usual) {
+            courseFromTemplate(db, id, usual);
+            return id;
+        }
         const from = input.copyCourseFrom ?? db.prepare(`SELECT r.id FROM trk_races r WHERE r.event_id = ? AND r.id <> ? AND r.notes <> '${REHEARSAL}' AND EXISTS (SELECT 1 FROM trk_course_points p WHERE p.race_id = r.id)
       ORDER BY COALESCE(r.actual_start, r.scheduled_start, 0) DESC, r.id DESC LIMIT 1`).get(eventId, id)?.id;
         if (from) {
@@ -380,7 +394,7 @@ export function overview(db, live, eventId) {
     if (!ev)
         throw notFound('Event');
     const sets = db.prepare('SELECT id, name FROM fleet_sets WHERE event_id = ? ORDER BY sort, created_at').all(ev.id);
-    const fleets = db.prepare(`SELECT f.id, f.name, f.fleet_set_id AS setId FROM fleets f JOIN fleet_sets s ON s.id = f.fleet_set_id WHERE s.event_id = ? ORDER BY s.sort, f.sort, f.created_at`).all(ev.id);
+    const fleets = db.prepare(`SELECT f.id, f.name, f.size, f.fleet_set_id AS setId FROM fleets f JOIN fleet_sets s ON s.id = f.fleet_set_id WHERE s.event_id = ? ORDER BY s.sort, f.sort, f.created_at`).all(ev.id);
     const slots = db.prepare(`SELECT fs.fleet_id, t.id, t.code, t.name FROM fleet_slots fs JOIN teams t ON t.id = fs.team_id JOIN fleets f ON f.id = fs.fleet_id JOIN fleet_sets s ON s.id = f.fleet_set_id WHERE s.event_id = ? ORDER BY fs.position`).all(ev.id);
     const races = db.prepare('SELECT * FROM trk_races WHERE event_id = ? ORDER BY COALESCE(actual_start, scheduled_start, 9e15), race_no, id').all(ev.id);
     const boats = db.prepare(`SELECT b.race_id, COUNT(*) AS n, SUM(CASE WHEN b.tracker1_id IS NULL AND b.tracker2_id IS NULL AND b.tracker3_id IS NULL THEN 1 ELSE 0 END) AS noTracker
@@ -404,16 +418,21 @@ export function overview(db, live, eventId) {
     };
     const teams = db.prepare(`SELECT DISTINCT t.id, t.code, t.name, t.nickname FROM teams t
     WHERE t.id IN (SELECT fs.team_id FROM fleet_slots fs JOIN fleet_sets s ON s.id = fs.fleet_set_id WHERE s.event_id = ?) OR t.id IN (SELECT team_id FROM trk_team_trackers WHERE event_id = ?)
-    ORDER BY t.code`).all(ev.id, ev.id);
+      OR t.id IN (SELECT team_id FROM event_teams WHERE event_id = ?)
+    ORDER BY t.code`).all(ev.id, ev.id, ev.id);
     const tt = db.prepare('SELECT team_id, slot, tracker_id FROM trk_team_trackers WHERE event_id = ?').all(ev.id);
+    const own = new Map(db.prepare('SELECT * FROM event_teams WHERE event_id = ?').all(ev.id).map((x) => [x.team_id, x]));
     return {
-        event: { id: ev.id, name: ev.name, timezone: ev.timezone, startsOn: ev.starts_on, days: ev.days, active: !!ev.is_active },
+        event: { id: ev.id, name: ev.name, timezone: ev.timezone, startsOn: ev.starts_on, days: ev.days, active: !!ev.is_active, course: eventCourse(db, ev.id) },
         stages: sets.map((s) => ({
             id: s.id, name: s.name,
-            groups: fleets.filter((f) => f.setId === s.id).map((f) => ({ id: f.id, name: f.name, teams: slots.filter((x) => x.fleet_id === f.id).map((x) => ({ id: x.id, code: x.code, name: x.name })), races: races.filter((r) => r.fleet_id === f.id).map(raceDto) })),
+            groups: fleets.filter((f) => f.setId === s.id).map((f) => ({ id: f.id, name: f.name, size: f.size, teams: slots.filter((x) => x.fleet_id === f.id).map((x) => ({ id: x.id, code: x.code, name: x.name })), races: races.filter((r) => r.fleet_id === f.id).map(raceDto) })),
         })),
         otherRaces: races.filter((r) => !r.fleet_id || !fleetName.has(r.fleet_id)).map(raceDto),
-        teams: teams.map((x) => ({ id: x.id, code: x.code, name: x.name, color: teamColour(db, x.code), trackers: [1, 2, 3].map((s) => tt.find((y) => y.team_id === x.id && y.slot === s)?.tracker_id ?? null) })),
+        teams: teams.map((x) => ({
+            id: x.id, code: x.code, name: x.name, color: own.get(x.id)?.color ?? teamColour(db, x.code), ownColor: own.get(x.id)?.color ?? null, boat: own.get(x.id)?.boat ?? '', out: !!own.get(x.id)?.out, note: own.get(x.id)?.note ?? '',
+            trackers: [1, 2, 3].map((s) => tt.find((y) => y.team_id === x.id && y.slot === s)?.tracker_id ?? null)
+        })),
         trackers: listTrackers(db, ev.id),
         marks: listMarks(db, ev.id),
         live: [...races].filter((r) => raceState(r, t) === 'live' && r.status === 'started').map((r) => r.id),

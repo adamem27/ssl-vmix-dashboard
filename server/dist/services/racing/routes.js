@@ -9,6 +9,7 @@ import { raceTitle } from './live.js';
 import * as m from './manage.js';
 import * as courses from './raceCourses.js';
 import * as events from './events.js';
+import * as setup from './setup.js';
 import { signals, trackerMessages } from './signals.js';
 import { autoResults, setAutoResults } from './raceday.js';
 import { tile } from './tiles.js';
@@ -36,7 +37,7 @@ export function registerRacingRoutes(app, db, racing) {
     app.patch('/api/racing/trackers/:id', async (req) => { m.updateTracker(db, id(req.params.id), req.body ?? {}); changed(); return { ok: true }; });
     app.put('/api/racing/teams/:teamId/trackers/:slot', async (req) => {
         const ev = m.overview(db, live).event.id;
-        m.setTeamTracker(db, req.body?.eventId ?? ev, String(req.params.teamId), Number(req.params.slot), req.body?.trackerId == null || req.body.trackerId === '' ? null : id(req.body.trackerId));
+        m.setTeamTracker(db, req.query?.event ?? req.body?.eventId ?? ev, String(req.params.teamId), Number(req.params.slot), req.body?.trackerId == null || req.body.trackerId === '' ? null : id(req.body.trackerId));
         return { ok: true };
     });
     app.post('/api/racing/teams/:teamId/main-tracker', async (req) => { m.makeMainTracker(db, m.overview(db, live).event.id, String(req.params.teamId), Number(req.body?.slot)); changed(); return { ok: true }; });
@@ -46,9 +47,21 @@ export function registerRacingRoutes(app, db, racing) {
     });
     app.get('/api/racing/trackers/:id/messages', async (req) => trackerMessages(db, id(req.params.id)));
     app.get('/api/racing/marks', async () => m.listMarks(db, m.overview(db, live).event.id));
-    app.post('/api/racing/marks', async (req) => { const r = m.saveMark(db, m.overview(db, live).event.id, req.body ?? {}); changed(); return { id: r }; });
-    app.patch('/api/racing/marks/:id', async (req) => { m.saveMark(db, m.overview(db, live).event.id, { ...(req.body ?? {}), id: id(req.params.id) }); changed(); return { ok: true }; });
-    app.delete('/api/racing/marks/:id', async (req) => { m.deleteMark(db, m.overview(db, live).event.id, id(req.params.id)); changed(); return { ok: true }; });
+    app.post('/api/racing/marks', async (req) => { const r = m.saveMark(db, m.overview(db, live, req.query?.event || undefined).event.id, req.body ?? {}); changed(); return { id: r }; });
+    app.patch('/api/racing/marks/:id', async (req) => { const k = id(req.params.id); m.saveMark(db, m.markEvent(db, k), { ...(req.body ?? {}), id: k }); changed(); return { ok: true }; });
+    app.delete('/api/racing/marks/:id', async (req) => { const k = id(req.params.id); m.deleteMark(db, m.markEvent(db, k), k); changed(); return { ok: true }; });
+    // ---------- setup of an event, whichever is current ----------
+    const change = (method, url, f) => app[method](`/api/racing/events/:id/${url}`, async (req) => { const r = f(setup.checkEvent(db, String(req.params.id)), req); changed(); return r ?? { ok: true }; });
+    change('post', 'participants', (e, req) => setup.addParticipants(db, e, req.body ?? {}));
+    change('patch', 'participants/:teamId', (e, req) => setup.updateParticipant(db, e, String(req.params.teamId), req.body ?? {}));
+    change('delete', 'participants/:teamId', (e, req) => setup.removeParticipant(db, e, String(req.params.teamId)));
+    change('post', 'stages', (e, req) => ({ id: setup.createStage(db, e, req.body ?? {}) }));
+    change('post', 'stages/:setId/fill', (e, req) => ({ placed: setup.fillStage(db, e, String(req.params.setId), req.body ?? {}) }));
+    change('post', 'trackers/fill', (e) => ({ placed: setup.fillTrackers(db, e) }));
+    change('post', 'trackers/clear', (e) => setup.clearTrackers(db, e));
+    change('post', 'marks/standard', (e) => ({ added: setup.standardMarks(db, e) }));
+    change('put', 'course', (e, req) => ({ races: setup.setEventCourse(db, e, req.body?.course ?? null, req.body?.apply) }));
+    change('post', 'copy', (e, req) => setup.copySetup(db, String(req.body?.from ?? ''), e, req.body ?? {}));
     app.get('/tiles/:style/:z/:x/:y', async (req, reply) => {
         const p = req.params, data = await tile(String(p.style), Number(p.z), Number(p.x), Number(String(p.y).replace(/\.png$/, '')));
         if (!data)

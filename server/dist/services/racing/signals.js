@@ -32,12 +32,13 @@ export function signals(db, eventId, raceId) {
         FROM teams t LEFT JOIN trk_team_trackers x ON x.team_id = t.id AND x.event_id = ?
         WHERE x.team_id IS NOT NULL OR t.id IN (SELECT fs.team_id FROM fleet_slots fs JOIN fleet_sets s ON s.id = fs.fleet_set_id WHERE s.event_id = ?)
         GROUP BY t.id ORDER BY t.code`).all(eventId, eventId);
+    const own = new Map(db.prepare('SELECT team_id, color FROM event_teams WHERE event_id = ? AND color IS NOT NULL').all(eventId).map((x) => [x.team_id, x.color]));
     const marks = raceId
         ? db.prepare(`SELECT id, name, role, tracker1_id AS a, tracker2_id AS b FROM trk_marks WHERE id IN
         (SELECT mark_a_id FROM trk_course_points WHERE race_id = ? UNION SELECT mark_b_id FROM trk_course_points WHERE race_id = ?) ORDER BY sort, name`).all(raceId, raceId)
         : db.prepare(`SELECT id, name, role, tracker1_id AS a, tracker2_id AS b FROM trk_marks WHERE event_id = ? AND name NOT LIKE 'SIM %' ORDER BY sort, name`).all(eventId);
     const rows = [
-        ...boats.map((x) => ({ type: 'boat', id: String(x.id), code: x.code, name: x.name, color: teamColour(db, x.code), trackers: many([x.a, x.b, x.c]) })),
+        ...boats.map((x) => ({ type: 'boat', id: String(x.id), code: x.code, name: x.name, color: own.get(x.id) ?? teamColour(db, x.code), trackers: many([x.a, x.b, x.c]) })),
         ...marks.map((x) => ({ type: 'mark', id: String(x.id), code: x.name, name: x.role, color: null, trackers: many([x.a, x.b]) })),
     ];
     // trackers that send but are given to nobody: a new device shows up here first
