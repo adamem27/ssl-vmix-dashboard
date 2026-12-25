@@ -12,7 +12,10 @@ export interface RaceItem {
   rehearsal: boolean;
 }
 export interface TeamRef { id: string; code: string; name: string }
-export interface Group { id: string; name: string; teams: TeamRef[]; races: RaceItem[] }
+export interface Group { id: string; name: string; /** places */ size: number; teams: TeamRef[]; races: RaceItem[] }
+/** A team in the event; boat, own colour, note and `out` (left the event) are set for this event only. */
+export interface Participant extends TeamRef { color: string; ownColor: string | null; boat: string; out: boolean; note: string; trackers: (number | null)[] }
+export interface CourseBuild { template: string; laps: number; finishAfterGate?: boolean; rounding?: 'port' | 'starboard' | null; elements: Record<string, number | [number, number]> }
 export interface Stage { id: string; name: string; groups: Group[] }
 export interface Tracker {
   id: number; key: string; label: string; kind: string; notes: string; battery: number | null; lastFixAt: number | null; ageS: number | null;
@@ -20,10 +23,10 @@ export interface Tracker {
 }
 export interface Mark { id: number; name: string; role: string; tracker1_id: number | null; tracker2_id: number | null; lat: number | null; lon: number | null; sort: number }
 export interface Overview {
-  event: { id: string; name: string; timezone: string; startsOn: string | null; days: number; active: boolean };
+  event: { id: string; name: string; timezone: string; startsOn: string | null; days: number; active: boolean; /** what new races get */ course: CourseBuild | null };
   stages: Stage[];
   otherRaces: RaceItem[];
-  teams: (TeamRef & { color: string; trackers: (number | null)[] })[];
+  teams: Participant[];
   trackers: Tracker[];
   marks: Mark[];
   live: number[];
@@ -156,4 +159,29 @@ export function parseDur(v: string): number | null {
   const p = v.trim().split(':');
   if (!p.length || p.length > 3 || p.some((x) => !/^\d+(\.\d+)?$/.test(x))) return null;
   return p.reduce((s, x) => s * 60 + Number(x), 0);
+}
+
+// ---------- setup of an event ----------
+
+export type StepKey = 'event' | 'participants' | 'groups' | 'trackers' | 'buoys' | 'course' | 'races';
+export const setupPath = (eventId: string, step?: StepKey) => `/racing/setup/${eventId}${step ? `/${step}` : ''}`;
+/** Buoys to look after; those of a rehearsal look after themselves. */
+export const ownMarks = (ov: Overview) => ov.marks.filter((m) => !m.name.startsWith('SIM '));
+export const allRaces = (ov: Overview) => [...ov.stages.flatMap((s) => s.groups.flatMap((g) => g.races)), ...ov.otherRaces].filter((r) => !r.rehearsal);
+/** The steps of the setup with what each still needs. */
+export function setupSteps(ov: Overview): { key: StepKey; label: string; ok: boolean; note: string }[] {
+  const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : many}`;
+  const teams = ov.teams.filter((t) => !t.out), grouped = new Set(ov.stages.flatMap((s) => s.groups.flatMap((g) => g.teams.map((t) => t.id))));
+  const loose = teams.filter((t) => !grouped.has(t.id)).length, bare = teams.filter((t) => !t.trackers.some(Boolean)).length;
+  const marks = ownMarks(ov), lost = marks.filter((m) => m.tracker1_id == null && m.tracker2_id == null && m.lat == null).length;
+  const races = allRaces(ov), ahead = races.filter((r) => r.state === 'upcoming' || r.state === 'live'), noCourse = ahead.filter((r) => !r.hasCourse).length, noStart = ahead.filter((r) => !r.startAt).length;
+  return [
+    { key: 'event', label: 'Event', ok: !!ov.event.startsOn || races.some((r) => r.startAt), note: ov.event.startsOn ? n(ov.event.days, 'day') : races.some((r) => r.startAt) ? 'Days from its races' : 'No first day' },
+    { key: 'participants', label: 'Participants', ok: teams.length > 0, note: teams.length ? n(teams.length, 'team') : 'No teams yet' },
+    { key: 'groups', label: 'Groups', ok: grouped.size > 0 && !loose, note: !grouped.size ? 'No groups yet' : loose ? `${loose} without a group` : n(ov.stages.length, 'stage') },
+    { key: 'trackers', label: 'Trackers', ok: teams.length > 0 && !bare, note: !teams.length ? 'No teams yet' : bare ? `${bare} without a tracker` : 'Every boat has one' },
+    { key: 'buoys', label: 'Buoys', ok: marks.length > 0 && !lost, note: !marks.length ? 'No buoys yet' : lost ? `${lost} without a tracker` : `${marks.length} ready` },
+    { key: 'course', label: 'Course', ok: noCourse ? false : !!ov.event.course || ahead.length > 0, note: noCourse ? `${n(noCourse, 'race')} without` : ov.event.course ? n(ov.event.course.laps, 'lap') : ahead.length ? 'Every race has one' : 'Not set' },
+    { key: 'races', label: 'Races', ok: races.length > 0 && !noStart, note: !races.length ? 'No races yet' : noStart ? `${n(noStart, 'race')} without a start` : ahead.length ? `${ahead.length} ahead` : `${races.length} sailed` },
+  ];
 }

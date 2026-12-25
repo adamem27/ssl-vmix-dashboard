@@ -22,6 +22,7 @@ import { TrackingPage } from './pages/Tracking';
 import { TrackingMapPage } from './pages/TrackingMap';
 import { ImportOutputsPage, MarksPage, RaceBoardPage, SignalsPage, TeamsTrackersPage } from './pages/racing/EventPages';
 import { EventsPage } from './pages/racing/Events';
+import { SetupPage } from './pages/racing/Setup';
 import { RacePage } from './pages/racing/RacePage';
 
 export function useMeta() {
@@ -71,6 +72,9 @@ function MainApp() {
           <Route index element={<RaceBoardPage />} />
           <Route path="events" element={<EventsPage />} />
           <Route path="event/:eventId" element={<RaceBoardPage key="other" />} />
+          <Route path="setup" element={<SetupPage />} />
+          <Route path="setup/:eventId" element={<SetupPage />} />
+          <Route path="setup/:eventId/:step" element={<SetupPage />} />
           <Route path="signals" element={<SignalsPage />} />
           <Route path="teams" element={<TeamsTrackersPage />} />
           <Route path="marks" element={<MarksPage />} />

@@ -13,6 +13,7 @@ import { OwnerType, SAILOR_SLOTS, TEAM_SLOTS } from './services/slots.js';
 import { createTeam, deleteTeam, getTeam, listTeams, updateTeam } from './services/teams.js';
 import { createSailor, setCaptain, deleteSailor, getSailor, listSailors, updateSailor } from './services/sailors.js';
 import * as fleets from './services/fleets.js';
+import { followGroups } from './services/racing/setup.js';
 import { prepareFinalSeries, starredForSet } from './services/stages.js';
 import * as decl from './services/declarations.js';
 import * as ranking from './services/ranking.js';
@@ -244,7 +245,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // the 1/32 Finals … Quarterfinals, groups A–D of four places, ready to be filled (nothing existing is removed)
   app.post('/api/fleet-sets/prepare-final-series', async (req) => {
     const b = z.object({ fromMatchboard: z.boolean().optional(), clear: z.boolean().optional() }).parse(req.body ?? {});
-    return { stages: prepareFinalSeries(db, ev().id, b), sets: fleets.listSets(db, ev().id) };
+    return { stages: followGroups(db, ev().id, () => prepareFinalSeries(db, ev().id, b)), sets: fleets.listSets(db, ev().id) };
   });
   app.get<{ Params: { id: string } }>('/api/fleet-sets/:id', async (req) => fleets.getSetDetail(db, req.params.id));
   // teams starred (through) on the matchboard in the stages before this one
@@ -280,12 +281,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       if (free === null) throw badRequest('This group is full. Choose a specific place to swap, or add places to the group.');
       position = free;
     }
-    const result = fleets.placeTeam(db, req.params.id, { teamId: b.teamId, fleetId: b.fleetId, position, onOccupied: b.onOccupied });
+    const place = { teamId: b.teamId, fleetId: b.fleetId, position, onOccupied: b.onOccupied };
+    const result = followGroups(db, fleets.setEvent(db, req.params.id), () => fleets.placeTeam(db, req.params.id, place));
     return { ...fleets.getSetDetail(db, req.params.id), result };
   });
   app.post<{ Params: { id: string } }>('/api/fleet-sets/:id/unassign', async (req) => {
     const b = z.object({ teamId: id, fleetId: id.optional() }).parse(req.body);
-    fleets.unassignTeam(db, req.params.id, b.teamId, b.fleetId);
+    followGroups(db, fleets.setEvent(db, req.params.id), () => fleets.unassignTeam(db, req.params.id, b.teamId, b.fleetId));
     return fleets.getSetDetail(db, req.params.id);
   });
 

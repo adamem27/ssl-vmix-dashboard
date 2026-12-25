@@ -12,11 +12,12 @@ export function eventList(db: DB, now = Date.now()) {
   const events = db.prepare('SELECT * FROM events').all() as Row[];
   const races = db.prepare('SELECT * FROM trk_races').all() as RaceRow[];
   const groups = new Map((db.prepare('SELECT event_id, COUNT(*) AS n FROM fleet_sets GROUP BY event_id').all() as { event_id: string; n: number }[]).map((x) => [x.event_id, x.n]));
+  const joined = new Set((db.prepare('SELECT DISTINCT event_id FROM event_teams').all() as { event_id: string }[]).map((x) => x.event_id));
   return events.map((e) => {
     const own = races.filter((r) => r.event_id === e.id), starts = own.map(raceStartMs).filter((t): t is number => t != null), is = (s: string) => own.filter((r) => raceState(r, now) === s).length;
     return {
       id: e.id, name: e.name, timezone: e.timezone, year: e.year, active: !!e.is_active, startsOn: e.starts_on, days: e.days,
-      races: own.length, live: is('live'), upcoming: is('upcoming'), over: is('replay'), empty: !own.length && !groups.get(e.id),
+      races: own.length, live: is('live'), upcoming: is('upcoming'), over: is('replay'), empty: !own.length && !groups.get(e.id) && !joined.has(e.id),
       from: starts.length ? Math.min(...starts) : null, to: starts.length ? Math.max(...starts) : null,
     };
   }).sort((a, b) => when(b) - when(a) || a.name.localeCompare(b.name));
@@ -55,7 +56,7 @@ export function setCurrentEvent(db: DB, id: string) {
 /** Only one added by mistake: an event with races or groups is never deleted. */
 export function deleteEvent(db: DB, id: string) {
   if (find(db, id).is_active) throw badRequest('This is the current event. Make another one current first.');
-  if (!eventList(db).find((e) => e.id === id)!.empty) throw badRequest('This event has races or groups, so it stays.');
+  if (!eventList(db).find((e) => e.id === id)!.empty) throw badRequest('This event has races, groups or participants, so it stays.');
   db.prepare('DELETE FROM events WHERE id = ?').run(id);
 }
 

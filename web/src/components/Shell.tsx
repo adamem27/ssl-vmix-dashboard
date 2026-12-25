@@ -16,6 +16,7 @@ const NAV: { label: string; items: Item[] }[] = [
   { label: 'Tracking', items: [
     { to: '/racing/events', label: 'Events', icon: 'calendar', keys: 'E' },
     { to: '/racing', label: 'Races', icon: 'races', end: true, keys: 'B' },
+    { to: '/racing/setup', label: 'Event setup', icon: 'sliders', keys: 'C' },
     { to: '/racing/signals', label: 'Live signals', icon: 'signal', keys: 'S' },
     { to: '/racing/teams', label: 'Trackers', icon: 'tracker', keys: 'T' },
     { to: '/racing/marks', label: 'Buoys & committee boat', icon: 'buoy', keys: 'M' },
