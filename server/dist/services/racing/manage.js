@@ -102,12 +102,24 @@ function teamTrackers(db, eventId, teamId) {
 export function listMarks(db, eventId) {
     return db.prepare('SELECT * FROM trk_marks WHERE event_id = ? ORDER BY sort, name').all(eventId);
 }
+/** Before a buoy gets another tracker or place: races that are over keep the one they were sailed with. */
+function keepMarkForPastRaces(db, mark) {
+    if (mark.tracker1_id == null && mark.tracker2_id == null && mark.lat == null)
+        return; // nothing to keep: what is set now is the missing answer
+    const races = db.prepare('SELECT * FROM trk_races WHERE id IN (SELECT race_id FROM trk_course_points WHERE mark_a_id = ? OR mark_b_id = ?)').all(mark.id, mark.id);
+    const ins = db.prepare('INSERT OR IGNORE INTO trk_race_marks (race_id, mark_id, tracker1_id, tracker2_id, lat, lon) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const r of races)
+        if (raceState(r) === 'replay')
+            ins.run(r.id, mark.id, mark.tracker1_id, mark.tracker2_id, mark.lat, mark.lon);
+}
 export function saveMark(db, eventId, m) {
     if (m.id) {
         const cur = db.prepare('SELECT * FROM trk_marks WHERE id = ? AND event_id = ?').get(m.id, eventId);
         if (!cur)
             throw notFound('Mark');
         const n = { ...cur, ...Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) };
+        if (['tracker1_id', 'tracker2_id', 'lat', 'lon'].some((k) => n[k] !== cur[k]))
+            keepMarkForPastRaces(db, cur);
         db.prepare('UPDATE trk_marks SET name = ?, role = ?, tracker1_id = ?, tracker2_id = ?, lat = ?, lon = ?, updated_at = ? WHERE id = ?')
             .run(String(n.name).trim() || cur.name, n.role, n.tracker1_id, n.tracker2_id, n.lat, n.lon, nowIso(), m.id);
         return m.id;
@@ -156,10 +168,11 @@ export function applyTeamTrackers(db, raceId) {
 }
 /** A new race: the group's next race number, its teams as boats, the course of the previous race of the stage. */
 export function createRace(db, input) {
-    const eventId = input.eventId ?? activeEvent(db).id;
     const fleetId = input.fleetId || null;
-    if (fleetId && !db.prepare('SELECT 1 FROM fleets WHERE id = ?').get(fleetId))
+    const group = fleetId ? db.prepare('SELECT s.event_id FROM fleets f JOIN fleet_sets s ON s.id = f.fleet_set_id WHERE f.id = ?').get(fleetId) : undefined;
+    if (fleetId && !group)
         throw notFound('Group');
+    const eventId = group?.event_id ?? input.eventId ?? activeEvent(db).id; // a group's race belongs to the group's event, whichever is current
     const raceNo = input.raceNo ?? (fleetId ? (db.prepare('SELECT COALESCE(MAX(race_no), 0) + 1 AS n FROM trk_races WHERE fleet_id = ?').get(fleetId).n) : 1);
     if (raceNo < 1 || raceNo > MAX_RACES)
         throw badRequest(`Race number 1 to ${MAX_RACES}.`);
@@ -186,6 +199,12 @@ export function createStageRaces(db, setId, opts = {}) {
     if (!ev)
         throw notFound('Stage');
     return fleets.map((f, i) => createRace(db, { eventId: ev, fleetId: f.id, scheduledStart: opts.firstStart ? opts.firstStart + i * (opts.everyMin ?? 15) * 60_000 : null }));
+}
+/** A day of racing at once: one race for each entry, all or none. */
+export function planRaces(db, races) {
+    if (!races.length || races.length > 60)
+        throw badRequest('Plan 1 to 60 races at a time.');
+    return db.transaction(() => races.map((r) => createRace(db, { fleetId: r.fleetId, scheduledStart: r.scheduledStart })))();
 }
 export function copyCourse(db, fromRace, toRace) {
     const pts = db.prepare('SELECT * FROM trk_course_points WHERE race_id = ? ORDER BY seq, id').all(fromRace);
@@ -343,6 +362,18 @@ export function sendResults(db, live, raceId) {
     return out;
 }
 // ---------- overview ----------
+const DATA_MS = 2 * 3600_000; // trackers stay on all day: only positions near the start speak for a race
+/** Whether positions of a race's boats are stored, from half an hour before its start on. */
+function dataCheck(db, eventId) {
+    const boats = new Map();
+    for (const b of db.prepare('SELECT b.race_id, b.tracker1_id AS a, b.tracker2_id AS b, b.tracker3_id AS c FROM trk_race_boats b JOIN trk_races r ON r.id = b.race_id WHERE r.event_id = ? AND b.active = 1').all(eventId))
+        boats.set(b.race_id, [...(boats.get(b.race_id) ?? []), ...[b.a, b.b, b.c].filter((x) => x != null)]);
+    const heard = db.prepare('SELECT 1 FROM trk_positions WHERE tracker_id = ? AND t BETWEEN ? AND ? LIMIT 1');
+    return (r) => {
+        const start = raceStartMs(r), from = r.available_from ?? (start != null ? start - 30 * 60_000 : null);
+        return from != null && (boats.get(r.id) ?? []).some((t) => !!heard.get(t, from, Math.min(r.ends_at ?? Infinity, (start ?? from) + DATA_MS)));
+    };
+}
 /** Everything the Tracking section's sidebar and overview show: stages → groups → races, teams, trackers. */
 export function overview(db, live, eventId) {
     const ev = eventId ? db.prepare('SELECT * FROM events WHERE id = ?').get(eventId) : activeEvent(db);
@@ -362,12 +393,13 @@ export function overview(db, live, eventId) {
     const fleetName = new Map(fleets.map((f) => [f.id, f]));
     const setName = new Map(sets.map((s) => [s.id, s.name]));
     const t = now();
+    const stored = dataCheck(db, ev.id);
     const raceDto = (r) => {
         const f = r.fleet_id ? fleetName.get(r.fleet_id) : null;
         return {
             id: r.id, name: raceTitle({ name: r.name, group: f?.name ?? null, stage: null, race_no: r.race_no }), fleetId: r.fleet_id, setId: f?.setId ?? null, stage: f ? setName.get(f.setId) ?? null : null,
             raceNo: r.race_no, status: r.status, state: raceState(r, t), startAt: raceStartMs(r), scheduledStart: r.scheduled_start, actualStart: r.actual_start,
-            boats: bm.get(r.id)?.n ?? 0, noTracker: bm.get(r.id)?.noTracker ?? 0, online: online.get(r.id) ?? 0, hasCourse: course.has(r.id), resultsSentAt: r.results_sent_at, rehearsal: r.notes === REHEARSAL,
+            boats: bm.get(r.id)?.n ?? 0, noTracker: bm.get(r.id)?.noTracker ?? 0, online: online.get(r.id) ?? 0, hasData: stored(r), hasCourse: course.has(r.id), resultsSentAt: r.results_sent_at, rehearsal: r.notes === REHEARSAL,
         };
     };
     const teams = db.prepare(`SELECT DISTINCT t.id, t.code, t.name, t.nickname FROM teams t
@@ -375,7 +407,7 @@ export function overview(db, live, eventId) {
     ORDER BY t.code`).all(ev.id, ev.id);
     const tt = db.prepare('SELECT team_id, slot, tracker_id FROM trk_team_trackers WHERE event_id = ?').all(ev.id);
     return {
-        event: { id: ev.id, name: ev.name, timezone: ev.timezone },
+        event: { id: ev.id, name: ev.name, timezone: ev.timezone, startsOn: ev.starts_on, days: ev.days, active: !!ev.is_active },
         stages: sets.map((s) => ({
             id: s.id, name: s.name,
             groups: fleets.filter((f) => f.setId === s.id).map((f) => ({ id: f.id, name: f.name, teams: slots.filter((x) => x.fleet_id === f.id).map((x) => ({ id: x.id, code: x.code, name: x.name })), races: races.filter((r) => r.fleet_id === f.id).map(raceDto) })),

@@ -1,8 +1,20 @@
 {
-  "version": "1.0.384",
-  "commit": "1aac36c",
-  "date": "2026-12-23T01:32:28+01:00",
+  "version": "1.0.387",
+  "commit": "e2cc7ff",
+  "date": "2026-12-26T00:07:27+01:00",
   "changes": [
+    {
+      "version": "1.0.386",
+      "commit": "29292f2",
+      "date": "2026-12-25T22:58:54Z",
+      "text": "Tracking: list of events, races by day, states that say if there is data"
+    },
+    {
+      "version": "1.0.385",
+      "commit": "01d2926",
+      "date": "2026-12-25T22:47:05Z",
+      "text": "Tracking: events and race schedule for programs that play races"
+    },
     {
       "version": "1.0.383",
       "commit": "71dd265",
@@ -470,18 +482,6 @@
       "commit": "d34e93d",
       "date": "2026-12-04T15:26:28Z",
       "text": "Matchboard: switch for the light on the round racing now (Final Series only view)"
-    },
-    {
-      "version": "1.0.305",
-      "commit": "76896cc",
-      "date": "2026-12-04T15:20:49Z",
-      "text": "Matchboard (Final Series): the column of the round racing now a little lighter, wide enough for the 1st / 2nd tags"
-    },
-    {
-      "version": "1.0.304",
-      "commit": "aa914fc",
-      "date": "2026-12-03T18:31:30Z",
-      "text": "Race Committee: the video's own file name finds its input too"
     }
   ]
 }

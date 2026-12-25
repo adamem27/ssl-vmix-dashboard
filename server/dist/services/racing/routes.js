@@ -8,6 +8,7 @@ import { importGeoracing } from './importGeoracing.js';
 import { raceTitle } from './live.js';
 import * as m from './manage.js';
 import * as courses from './raceCourses.js';
+import * as events from './events.js';
 import { signals, trackerMessages } from './signals.js';
 import { autoResults, setAutoResults } from './raceday.js';
 import { tile } from './tiles.js';
@@ -20,6 +21,12 @@ export function registerRacingRoutes(app, db, racing) {
     // ---------- overview, trackers, marks ----------
     app.get('/api/racing/overview', async (req) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, autoResults: autoResults(db), simulating: racing.sim.running() }));
     app.get('/api/racing/templates', async () => TEMPLATES);
+    app.get('/api/racing/events', async () => events.eventList(db));
+    app.post('/api/racing/events', async (req) => ({ id: events.createEvent(db, req.body ?? {}) }));
+    app.patch('/api/racing/events/:id', async (req) => { events.updateEvent(db, String(req.params.id), req.body ?? {}); changed(); return { ok: true }; });
+    app.post('/api/racing/events/:id/current', async (req) => { events.setCurrentEvent(db, String(req.params.id)); changed(); return { ok: true }; });
+    app.delete('/api/racing/events/:id', async (req) => { events.deleteEvent(db, String(req.params.id)); return { ok: true }; });
+    app.get('/api/racing/schedule', async (req) => events.schedule(db, live, req.query?.event || undefined));
     app.get('/api/racing/races', async (req) => {
         const o = m.overview(db, live, req.query?.event || undefined);
         return [...o.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ ...r, name: `${s.name} · ${r.name}` })))), ...o.otherRaces].map((r) => ({ id: r.id, name: r.name, startAt: r.startAt ? new Date(r.startAt).toISOString() : null, state: r.state }));
@@ -56,6 +63,7 @@ export function registerRacingRoutes(app, db, racing) {
         const b = req.body ?? {};
         return { id: m.createRace(db, { fleetId: b.fleetId || null, raceNo: b.raceNo ? Number(b.raceNo) : undefined, name: b.name ?? '', scheduledStart: ms(b.scheduledStart), copyCourseFrom: b.copyCourseFrom ? id(b.copyCourseFrom) : null }) };
     });
+    app.post('/api/racing/plan', async (req) => ({ ids: m.planRaces(db, (Array.isArray(req.body?.races) ? req.body.races : []).map((r) => ({ fleetId: String(r?.fleetId ?? ''), scheduledStart: ms(r?.scheduledStart) }))) }));
     app.post('/api/racing/stages/:setId/races', async (req) => ({ ids: m.createStageRaces(db, String(req.params.setId), { firstStart: ms(req.body?.firstStart), everyMin: Number(req.body?.everyMin) || 15 }) }));
     app.get('/api/racing/races/:id', async (req) => {
         const r = m.getRace(db, id(req.params.id));
