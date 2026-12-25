@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Button, cx, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useToast } from '../../components/ui';
 import { Colour, Icon, Menu, MenuItem, PageHead, Pill, PillTone, Popover, Search, Tabs } from '../../components/kit';
 import { SignalTable } from './Signals';
-import { fmtAge, fmtTime, Mark, Overview, RaceItem, realTrackers, Stage, stateLabel, toLocalInput, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { EventForm, eventDates, NotCurrent, PlanDay } from './Events';
+import { dayKey, dayName, eventDays, fmtAge, fmtTime, Mark, Overview, RaceItem, raceShow, RaceShow, realTrackers, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
 
 function Page({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return <div className="space-y-4"><PageHead title={title} sub={sub} actions={actions} />{children}</div>;
 }
 
-function useOv(): [Overview | undefined, React.ReactNode] {
-  const ov = useOverview();
+function useOv(eventId?: string): [Overview | undefined, React.ReactNode] {
+  const ov = useOverview(eventId);
   if (ov.isLoading) return [undefined, <Loading key="l" />];
   if (ov.error) return [undefined, <ErrorBox key="e" error={ov.error} onRetry={() => ov.refetch()} />];
   return [ov.data, null];
@@ -61,18 +62,21 @@ type Show = 'all' | 'live' | 'upcoming' | 'replay';
 type By = 'stage' | 'day' | 'state';
 /** One race as a row, with what the row shows about its group. */
 interface Row { r: RaceItem; label: string; stage: string; codes: string[] }
-interface Section { key: string; name: string; rows: Row[]; colour: string; open: boolean; add?: React.ReactNode; empty?: string }
+interface Section { key: string; name: string; today?: boolean; rows: Row[]; colour: string; open: boolean; add?: React.ReactNode; empty?: string }
 const COLOURS = ['#3a6ff2', '#00a884', '#e8912d', '#a25ddc', '#e2445c', '#0ea5c6', '#7a8794'];
 
 export function RaceBoardPage() {
-  const [ov, fallback] = useOv();
+  const { eventId } = useParams();
+  const [ov, fallback] = useOv(eventId);
+  const [plan, setPlan] = useState<string | null>(null);
+  const [edit, setEdit] = useState(false);
   const [show, setShow] = useState<Show>('all');
-  const [by, setBy] = useState<By>('stage');
+  const [by, setBy] = useState<By>('day');
   const [q, setQ] = useState('');
   const [rehearse, setRehearse] = useState(false);
   const act = useAct();
   if (!ov) return <>{fallback}</>;
-  const tz = ov.event.timezone;
+  const tz = ov.event.timezone, today = dayKey(Date.now(), tz);
   const all: Row[] = [
     ...ov.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ r, label: `${g.name} · Race ${r.raceNo}`, stage: s.name, codes: g.teams.map((t) => t.code) })))),
     ...ov.otherRaces.map((r) => ({ r, label: r.name, stage: 'Not in a group', codes: [] })),
@@ -90,90 +94,114 @@ export function RaceBoardPage() {
     });
     const other = rows.filter(({ r }) => ov.otherRaces.some((x) => x.id === r.id));
     if (other.length) sections.push({ key: 'other', name: 'Not in a group', rows: other, colour: COLOURS[6], open: ahead(other) });
+  } else if (by === 'day') {
+    // every day of the event, also one without races yet; days with races outside the planned ones join in
+    const has = new Map<string, Row[]>();
+    for (const x of rows) { const k = x.r.startAt ? dayKey(x.r.startAt, tz) : ''; has.set(k, [...(has.get(k) ?? []), x]); }
+    const starts = all.map((x) => x.r.startAt).filter((x): x is number => x != null);
+    const sailed = [...new Set(starts.map((t) => dayKey(t, tz)))], planned = ov.event.startsOn ? eventDays({ ...ov.event, from: null, to: null }) : [];
+    const days = [...new Set([...planned, ...sailed])].sort();
+    sections = days.map((d, i) => ({ key: d, name: `Day ${i + 1} · ${dayName(d)}`, today: d === today, rows: has.get(d) ?? [], colour: d === today ? COLOURS[4] : COLOURS[0], open: d === today || ahead(has.get(d) ?? []), empty: 'No races planned.', add: <PlanButton onClick={() => setPlan(d)} /> }));
+    if (has.get('')?.length) sections.push({ key: 'none', name: 'No start time yet', rows: has.get('')!, colour: COLOURS[6], open: true });
   } else {
-    const day = (r: RaceItem) => (r.startAt ? new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' }).format(r.startAt) : 'No start time');
-    const m = new Map<string, Row[]>();
-    for (const x of rows) { const k = by === 'day' ? day(x.r) : stateLabel[x.r.state]; m.set(k, [...(m.get(k) ?? []), x]); }
-    sections = [...m].map(([k, l], i) => ({ key: k, name: k, rows: l, colour: by === 'state' ? (l[0].r.state === 'live' ? COLOURS[4] : l[0].r.state === 'upcoming' ? COLOURS[0] : COLOURS[6]) : COLOURS[i % 6], open: ahead(l) }));
+    const m = new Map<RaceShow, Row[]>();
+    for (const x of rows) { const k = raceShow(x.r); m.set(k, [...(m.get(k) ?? []), x]); }
+    sections = [...m].map(([k, l]) => ({ key: k, name: showLabel[k], rows: l, colour: k === 'live' ? COLOURS[4] : k === 'upcoming' ? COLOURS[0] : COLOURS[6], open: ahead(l) }));
   }
   if (narrowed) sections = sections.filter((s) => s.rows.length).map((s) => ({ ...s, open: true }));
   // nothing ahead (a rehearsal does not count): the last races sailed are the ones wanted
-  else if (!sections.some((s) => s.open && s.rows.some(({ r }) => !r.rehearsal))) { const last = [...sections].reverse().find((s) => s.rows.some(({ r }) => !r.rehearsal)) ?? sections.at(-1); if (last) last.open = true; }
+  else if (!sections.some((s) => s.open && s.rows.some(({ r }) => !r.rehearsal))) { const last = [...sections].reverse().find((s) => s.rows.some(({ r }) => !r.rehearsal)) ?? sections[by === 'day' ? 0 : sections.length - 1]; if (last) last.open = true; }
 
   const count = (k: Show) => (k === 'all' ? all.length : all.filter(({ r }) => r.state === k).length);
   return (
-    <Page title="Races" actions={<>
-      <EventChecklist ov={ov} races={all.map((x) => x.r).filter((r) => !r.rehearsal)} />
-      <Menu label="Race day" width={300} items={[
-        { label: 'Rehearsal with simulated boats…', onClick: () => setRehearse(true) },
-        { label: ov.autoResults ? 'Stop sending results by itself' : 'Send results to vMix by itself', onClick: () => void act(() => api.put('/api/racing/auto-results', { on: !ov.autoResults }), ov.autoResults ? 'Results are sent by hand.' : 'Every finished race sends its points to Results.') },
+    <Page title={ov.event.name} sub={<><Link to="/racing/events" className="hover:text-ink-100 hover:underline">All events</Link> · {eventDates({ ...ov.event, year: new Date().getFullYear(), from: first(all, 1), to: first(all, -1) })} · times in {tz.replace(/^.*\//, '').replace(/_/g, ' ')}</>} actions={<>
+      {ov.event.active && <EventChecklist ov={ov} races={all.map((x) => x.r).filter((r) => !r.rehearsal)} />}
+      <Menu label="Event" width={300} items={[
+        { label: 'Name, dates, time zone…', onClick: () => setEdit(true) },
+        ov.event.active && { label: 'Rehearsal with simulated boats…', onClick: () => setRehearse(true) },
+        ov.event.active && { label: ov.autoResults ? 'Stop sending results by itself' : 'Send results to vMix by itself', onClick: () => void act(() => api.put('/api/racing/auto-results', { on: !ov.autoResults }), ov.autoResults ? 'Results are sent by hand.' : 'Every finished race sends its points to Results.') },
       ]} />
+      <Button className="!h-8 !py-0" onClick={() => setPlan(ov.event.startsOn && ov.event.startsOn > today ? ov.event.startsOn : today)}>Plan a day</Button>
       <NewRace ov={ov} />
     </>}>
-      <Tabs label="Races by state" value={show} onChange={setShow} items={[{ key: 'all', label: 'All', count: count('all') }, { key: 'live', label: 'Live', count: count('live') }, { key: 'upcoming', label: 'Upcoming', count: count('upcoming') }, { key: 'replay', label: 'Finished', count: count('replay') }]}
+      {!ov.event.active && <NotCurrent event={ov.event} />}
+      <Tabs label="Races by state" value={show} onChange={setShow} items={[{ key: 'all', label: 'All', count: count('all') }, { key: 'live', label: 'Live', count: count('live') }, { key: 'upcoming', label: 'Upcoming', count: count('upcoming') }, { key: 'replay', label: 'Replay', count: count('replay') }]}
         right={<>
           <Search value={q} onChange={setQ} placeholder="Race or team" />
-          <label className="flex items-center gap-1.5 text-sm text-ink-500">Group by<select className="input !h-8 !w-auto !py-0" value={by} onChange={(e) => setBy(e.target.value as By)}><option value="stage">Stage</option><option value="day">Day</option><option value="state">State</option></select></label>
+          <label className="flex items-center gap-1.5 text-sm text-ink-500">Group by<select className="input !h-8 !w-auto !py-0" value={by} onChange={(e) => setBy(e.target.value as By)}><option value="day">Day</option><option value="stage">Stage</option><option value="state">State</option></select></label>
         </>} />
-      {sections.map((s) => <RaceSection key={`${by}${s.key}`} s={s} tz={tz} narrowed={narrowed} />)}
+      {sections.map((s) => <RaceSection key={`${by}${s.key}`} s={s} tz={tz} narrowed={narrowed} by={by} />)}
       {!sections.length && <Empty title="No races here">{narrowed ? 'Change the search or the view above.' : 'Create groups first, then add a race.'}</Empty>}
       <Rehearsal ov={ov} open={rehearse} onClose={() => setRehearse(false)} />
+      {plan && <PlanDay ov={ov} day={plan} onClose={() => setPlan(null)} />}
+      {edit && <EventForm e={ov.event} onClose={() => setEdit(false)} />}
     </Page>
   );
 }
+/** Start of the first (1) or the last (-1) race. */
+const first = (l: Row[], way: 1 | -1) => { const t = l.map(({ r }) => r.startAt).filter((x): x is number => x != null); return t.length ? (way > 0 ? Math.min(...t) : Math.max(...t)) : null; };
+const PlanButton = ({ onClick }: { onClick: () => void }) => <button onClick={onClick} className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-sm text-ink-500 hover:bg-ink-800 hover:text-ink-50"><Icon name="plus" size={14} />Add races</button>;
 
 /** A coloured, foldable block of races. */
-function RaceSection({ s, tz, narrowed }: { s: Section; tz: string; narrowed: boolean }) {
+function RaceSection({ s, tz, narrowed, by }: { s: Section; tz: string; narrowed: boolean; by: By }) {
   const [mine, setMine] = useState<boolean | null>(null); // null = as suggested
   const open = narrowed || (mine ?? s.open);
-  const live = s.rows.filter(({ r }) => r.state === 'live').length;
+  const live = s.rows.filter(({ r }) => raceShow(r) === 'live').length;
+  // on a race day the page opens at today, however many days went before
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => { if (s.today && !narrowed && box.current && box.current.getBoundingClientRect().top > window.innerHeight / 2) box.current.scrollIntoView({ block: 'center' }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <section>
+    <section ref={box}>
       <div className="flex h-10 items-center gap-2">
         <button onClick={() => setMine(!open)} aria-expanded={open} className="flex min-w-0 items-center gap-1.5 rounded-md py-1 pr-2 text-left hover:bg-ink-800">
           <Icon name="chevron" className={cx('transition-transform', open && 'rotate-90')} />
           <h2 className="truncate text-[15px] font-semibold" style={{ color: `color-mix(in srgb, ${s.colour} 75%, rgb(var(--ink-50)))` }}>{s.name}</h2>
           <span className="shrink-0 text-xs text-ink-500">{s.rows.length} {s.rows.length === 1 ? 'race' : 'races'}</span>
         </button>
+        {s.today && <Pill tone="amber">Today</Pill>}
         {live > 0 && <Pill tone="live">{live} live</Pill>}
         <span className="ml-auto">{s.add}</span>
       </div>
-      {open && (s.rows.length ? <RaceTable rows={s.rows} tz={tz} colour={s.colour} /> : <p className="rounded-lg border border-dashed border-ink-700 px-4 py-2.5 text-sm text-ink-500">{s.empty}</p>)}
+      {open && (s.rows.length ? <RaceTable rows={s.rows} tz={tz} colour={s.colour} by={by} /> : <p className="rounded-lg border border-dashed border-ink-700 px-4 py-2.5 text-sm text-ink-500">{s.empty}</p>)}
     </section>
   );
 }
 
-const TONE: Record<RaceItem['state'], PillTone> = { live: 'live', upcoming: 'blue', replay: 'grey', cancelled: 'grey' };
-export const RaceState = ({ state }: { state: RaceItem['state'] }) => <Pill tone={TONE[state]} className="w-20">{stateLabel[state]}</Pill>;
+const TONE: Record<RaceShow, PillTone> = { live: 'live', waiting: 'amber', upcoming: 'blue', replay: 'green', nodata: 'grey', cancelled: 'grey' };
+const WHY: Partial<Record<RaceShow, string>> = { waiting: 'It is time for this race, but none of its trackers has been heard yet', nodata: 'The start is over and no positions of its boats are stored', upcoming: 'Can be watched from half an hour before the start' };
+export const RaceState = ({ state }: { state: RaceShow }) => <Pill tone={TONE[state]} title={WHY[state]} className="w-20">{showLabel[state]}</Pill>;
+const WATCH = 'inline-flex h-7 w-24 items-center justify-center gap-1.5 rounded-md text-[13px] font-semibold';
 
-function RaceTable({ rows, tz, colour }: { rows: Row[]; tz: string; colour: string }) {
+function RaceTable({ rows, tz, colour, by }: { rows: Row[]; tz: string; colour: string; by: By }) {
   const act = useAct();
   const nav = useNavigate();
   const { ask, dialog } = useConfirm();
   const open = (r: RaceItem, tab = '') => nav(`/racing/race/${r.id}${tab && `/${tab}`}`);
-  const setStart = (r: RaceItem, v: string) => act(() => api.patch(`/api/racing/races/${r.id}`, { scheduled_start: v ? new Date(v).getTime() : null }), v ? 'Start time saved.' : 'Start time removed.');
+  const setStart = (r: RaceItem, v: string) => act(() => api.patch(`/api/racing/races/${r.id}`, { scheduled_start: v ? zonedMs(v.slice(0, 10), v.slice(11, 16), tz) : null }), v ? 'Start time saved.' : 'Start time removed.');
   return (
     <div className="card overflow-x-auto border-l-[3px]" style={{ borderLeftColor: colour }}>
       {dialog}
-      <table className="tbl min-w-[860px] table-fixed">
-        <colgroup><col className="w-[21%]" /><col className="w-24" /><col className="w-44" /><col /><col className="w-32" /><col className="w-24" /><col className="w-24" /><col className="w-12" /></colgroup>
-        <thead><tr><th>Race</th><th>State</th><th>Start</th><th>Boats</th><th>Signal</th><th>Course</th><th>Results</th><th aria-label="More" /></tr></thead>
+      <table className="tbl min-w-[1000px] table-fixed">
+        <colgroup><col className="w-[13.5rem]" /><col className="w-28" /><col className="w-[19%]" /><col /><col className="w-28" /><col className="w-20" /><col className="w-24" /><col className="w-32" /><col className="w-12" /></colgroup>
+        <thead><tr><th>Start</th><th>State</th><th>Race</th><th>Boats</th><th>Signal</th><th>Course</th><th>Results</th><th aria-label="Watch" /><th aria-label="More" /></tr></thead>
         <tbody>
-          {rows.map(({ r, label, codes }) => (
+          {rows.map(({ r, label, stage, codes }) => (
             <tr key={r.id} className="cursor-pointer" onClick={() => open(r)}>
-              <td><Link to={`/racing/race/${r.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium text-ink-50 hover:text-accent-300">{label}</Link></td>
-              <td><RaceState state={r.state} /></td>
               <td onClick={(e) => r.state === 'upcoming' && e.stopPropagation()}>
                 {r.state === 'upcoming' && !r.actualStart
-                  ? <StartInput key={r.scheduledStart ?? 0} value={r.scheduledStart} onSave={(v) => setStart(r, v)} />
-                  : <span className="tabular-nums">{fmtTime(r.startAt, tz, true)}</span>}
+                  ? <StartInput key={r.scheduledStart ?? 0} value={r.scheduledStart} tz={tz} onSave={(v) => setStart(r, v)} />
+                  : <span className={cx('tabular-nums', by === 'day' && 'text-[15px] font-medium text-ink-50')}>{fmtTime(r.startAt, tz, by !== 'day')}</span>}
               </td>
+              <td><RaceState state={raceShow(r)} /></td>
+              <td><Link to={`/racing/race/${r.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium text-ink-50 hover:text-accent-300">{label}</Link>{by !== 'stage' && <span className="block truncate text-xs text-ink-500">{stage}{r.rehearsal && ' · rehearsal'}</span>}</td>
               <td className="truncate" title={codes.join(' ')}>{!r.boats ? <span className="text-amber-300">No boats</span> : codes.length ? <span className="inline-flex gap-1">{codes.slice(0, 5).map((c) => <span key={c} className="rounded bg-ink-800 px-1.5 py-0.5 text-xs font-medium text-ink-300">{c}</span>)}{codes.length > 5 && <span className="text-xs text-ink-500">+{codes.length - 5}</span>}</span> : <span className="text-ink-400">{r.boats}</span>}</td>
               <td className="tabular-nums">{r.state === 'replay' || r.state === 'cancelled' ? null : r.noTracker > 0 ? <span className="text-amber-300">{r.noTracker} no tracker</span> : <span className={r.online === r.boats && r.boats ? 'text-emerald-300' : ''}>{r.online} of {r.boats} online</span>}</td>
               <td>{r.hasCourse ? <Icon name="check" className="text-emerald-400" /> : <button onClick={(e) => { e.stopPropagation(); open(r, 'course'); }} className="font-medium text-amber-300 hover:underline">Set course</button>}</td>
               <td>{r.resultsSentAt ? <Pill tone="green">Sent</Pill> : r.state === 'replay' && r.fleetId ? <button onClick={(e) => { e.stopPropagation(); open(r, 'results'); }} className="text-ink-500 hover:text-ink-100 hover:underline">Not sent</button> : null}</td>
+              <td onClick={(e) => e.stopPropagation()}>{r.state === 'live' && raceShow(r) === 'live' ? <button onClick={() => open(r)} className={cx(WATCH, 'bg-red-600 text-white hover:brightness-110 [.theme-light_&]:bg-red-500')}>Open LIVE</button> : raceShow(r) === 'replay' ? <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className={cx(WATCH, 'border border-ink-700 text-ink-100 hover:bg-ink-800')}><Icon name="play" size={13} />Replay</a> : null}</td>
               <td className="!px-2.5"><Menu label={`More for ${label}`} items={[
-                { label: 'Open the player', href: `/player.html?race=${r.id}` },
+                { label: 'Race office', onClick: () => open(r) },
+                (raceShow(r) === 'live' || raceShow(r) === 'replay') && { label: 'Open the player', href: `/player.html?race=${r.id}` },
                 !!r.fleetId && { label: 'Create the next race', onClick: () => void act(() => api.post(`/api/racing/races/${r.id}/duplicate`), 'Next race created.') },
                 null,
                 { label: 'Delete', danger: true, onClick: async () => { if (await ask(`Delete ${label}?`, 'Its courses, boats and messages are removed. Tracker positions stay.', 'Delete')) void act(() => api.del(`/api/racing/races/${r.id}`), 'Deleted.'); } },
@@ -187,9 +215,9 @@ function RaceTable({ rows, tz, colour }: { rows: Row[]; tz: string; colour: stri
 }
 
 /** Saved when left or on Enter, not at every digit typed. */
-function StartInput({ value, onSave }: { value: number | null; onSave: (v: string) => unknown }) {
-  const [v, setV] = useState(toLocalInput(value));
-  return <input type="datetime-local" aria-label="Start time" title="Start (your computer's time)" className={cx('cell tabular-nums', !value && 'empty')} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== toLocalInput(value) && onSave(v)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
+function StartInput({ value, tz, onSave }: { value: number | null; tz: string; onSave: (v: string) => unknown }) {
+  const [v, setV] = useState(toZonedInput(value, tz));
+  return <input type="datetime-local" aria-label="Start time" title={`Start, time in ${tz}`} className={cx('cell tabular-nums', !value && 'empty')} value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== toZonedInput(value, tz) && onSave(v)} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />;
 }
 
 export function SignalsPage() {

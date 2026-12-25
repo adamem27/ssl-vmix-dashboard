@@ -7,7 +7,7 @@ import { Colour, Icon, Menu, Pill, Tabs } from '../../components/kit';
 import { InlineText, RaceState, TrackerSelect } from './EventPages';
 import { SignalTable } from './Signals';
 import {
-  Actor, fmtAge, fmtDur, fmtTime, Live, Mark, parseDur, PassingCheck, RaceCourse, RaceDetail, realTrackers, Template, toLocalInput, useAct, useChecks, useLive, useOverview, useRace,
+  Actor, fmtAge, fmtDur, fmtTime, Live, Mark, parseDur, PassingCheck, RaceCourse, RaceDetail, realTrackers, Template, toZonedInput, useAct, zonedMs, useChecks, useLive, useOverview, useRace,
 } from './data';
 
 const TABS = [
@@ -27,7 +27,7 @@ export function RacePage() {
   const nav = useNavigate();
   const race = useRace(id);
   const live = useLive(id);
-  const ov = useOverview();
+  const ov = useOverview(race.data?.event_id);
   const tz = ov.data?.event.timezone;
 
   // keys 1–7 switch tabs, P opens the player
@@ -130,7 +130,7 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
               <>
                 <span className="text-sm text-ink-500">Start in</span>
                 <span className="inline-flex overflow-hidden rounded-md border border-ink-700">{[1, 3, 5, 10].map((m) => <button key={m} onClick={() => startIn(m)} title={`Set the start ${m} min from now`} className="h-8 border-l border-ink-700 px-2.5 text-sm font-medium text-ink-200 first:border-l-0 hover:bg-ink-800">{m} min</button>)}</span>
-                <input type="datetime-local" aria-label="Scheduled start" className="input !h-8 !w-48 !py-0" value={toLocalInput(r.scheduled_start)} onChange={(e) => patch({ scheduled_start: e.target.value ? new Date(e.target.value).getTime() : null })} title="Scheduled start (your computer's time)" />
+                <input type="datetime-local" aria-label="Scheduled start" className="input !h-8 !w-48 !py-0" value={toZonedInput(r.scheduled_start, tz ?? 'UTC')} onChange={(e) => patch({ scheduled_start: e.target.value ? zonedMs(e.target.value.slice(0, 10), e.target.value.slice(11, 16), tz ?? 'UTC') : null })} title="Scheduled start (time zone of the event)" />
                 {r.status !== 'postponed' && <Button size="sm" className="!h-8" onClick={() => patch({ status: 'postponed' }, 'Postponed: set a new start when ready.')}>Postpone</Button>}
                 <TwoStep variant="primary" onConfirm={startNow} title="Gun now: start = this second">Start now</TwoStep>
               </>

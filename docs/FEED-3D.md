@@ -32,7 +32,7 @@ GET /api/racing/races/<id>/feed/frames?from=<ms|ISO>&to=<ms|ISO>&hz=5     at mos
 ## Which races there are
 
 ```
-GET /api/racing/events                  every event: id, name, timezone, from, to, number of races, how many are live
+GET /api/racing/events                  every event: id, name, timezone, startsOn, days, from, to, number of races, how many are live
 GET /api/racing/schedule?event=<id>     its races in order of start (the active event without `event`)
 ```
 
