@@ -82,7 +82,9 @@ function loadRace(db: DB, raceId: number, hist: PositionHistory): Loaded | null 
   const extraRows = allRows.filter((w) => w.kind === 'extra_mark');
   const markIds = [...new Set(allRows.flatMap((w) => [w.mark_a_id, w.mark_b_id]).filter((x): x is number => x != null))];
   const marks = markIds.length
-    ? db.prepare(`SELECT id, name, lat, lon, tracker1_id AS k0, tracker2_id AS k1 FROM trk_marks WHERE id IN (${inList(markIds.length)})`).all(...markIds) as { id: number; name: string; lat: number | null; lon: number | null; k0: number | null; k1: number | null }[]
+    ? db.prepare(`SELECT m.id, m.name, CASE WHEN x.mark_id IS NULL THEN m.lat ELSE x.lat END AS lat, CASE WHEN x.mark_id IS NULL THEN m.lon ELSE x.lon END AS lon,
+        CASE WHEN x.mark_id IS NULL THEN m.tracker1_id ELSE x.tracker1_id END AS k0, CASE WHEN x.mark_id IS NULL THEN m.tracker2_id ELSE x.tracker2_id END AS k1
+        FROM trk_marks m LEFT JOIN trk_race_marks x ON x.mark_id = m.id AND x.race_id = ? WHERE m.id IN (${inList(markIds.length)})`).all(raceId, ...markIds) as { id: number; name: string; lat: number | null; lon: number | null; k0: number | null; k1: number | null }[]
     : [];
   const markKeys = new Map<number, string[]>();
   const fixedMarks = new Map<number, LatLon | null>();

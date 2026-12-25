@@ -148,7 +148,8 @@ function minuteArchive(db: DB, raceId: number, data: string) {
   const who = new Map<number, { id: string; type: number }>();
   for (const b of db.prepare('SELECT team_id, tracker1_id, tracker2_id, tracker3_id FROM trk_race_boats WHERE race_id = ?').all(raceId) as any[])
     for (const t of [b.tracker1_id, b.tracker2_id, b.tracker3_id]) if (t != null) who.set(t, { id: b.team_id, type: 1 });
-  for (const k of db.prepare(`SELECT DISTINCT mk.id, mk.tracker1_id, mk.tracker2_id FROM trk_course_points p JOIN trk_marks mk ON mk.id IN (p.mark_a_id, p.mark_b_id) WHERE p.race_id = ?`).all(raceId) as any[])
+  for (const k of db.prepare(`SELECT DISTINCT mk.id, CASE WHEN x.mark_id IS NULL THEN mk.tracker1_id ELSE x.tracker1_id END AS tracker1_id, CASE WHEN x.mark_id IS NULL THEN mk.tracker2_id ELSE x.tracker2_id END AS tracker2_id
+    FROM trk_course_points p JOIN trk_marks mk ON mk.id IN (p.mark_a_id, p.mark_b_id) LEFT JOIN trk_race_marks x ON x.mark_id = mk.id AND x.race_id = p.race_id WHERE p.race_id = ?`).all(raceId) as any[])
     for (const t of [k.tracker1_id, k.tracker2_id]) if (t != null) who.set(t, { id: markRef(k.id), type: 2 });
   const ids = [...who.keys()];
   if (!ids.length) return [];

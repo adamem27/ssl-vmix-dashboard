@@ -14,6 +14,7 @@ interface Item { to: string; label: string; icon: IconName; end?: boolean; keys?
 /** The whole dashboard in one menu. */
 const NAV: { label: string; items: Item[] }[] = [
   { label: 'Tracking', items: [
+    { to: '/racing/events', label: 'Events', icon: 'calendar', keys: 'E' },
     { to: '/racing', label: 'Races', icon: 'races', end: true, keys: 'B' },
     { to: '/racing/signals', label: 'Live signals', icon: 'signal', keys: 'S' },
     { to: '/racing/teams', label: 'Trackers', icon: 'tracker', keys: 'T' },
@@ -212,7 +213,7 @@ function Crumbs() {
   const { pathname } = useLocation();
   const raceId = Number(pathname.match(/^\/racing\/race\/(\d+)/)?.[1]) || 0;
   const all = [...NAV.flatMap((g) => g.items.map((i) => ({ ...i, group: g.label }))), { ...SETTINGS, group: '' }];
-  const here = raceId ? all[0] : all.filter((i) => pathname === i.to || (!i.end && pathname.startsWith(`${i.to}/`))).sort((a, b) => b.to.length - a.to.length)[0]
+  const here = raceId ? all.find((i) => i.to === '/racing') : pathname.startsWith('/racing/event/') ? all[0] : all.filter((i) => pathname === i.to || (!i.end && pathname.startsWith(`${i.to}/`))).sort((a, b) => b.to.length - a.to.length)[0]
     ?? (/^\/vmix\/(teams|sailors)\//.test(pathname) ? all.find((i) => i.to === '/vmix/overview') : undefined);
   if (!here) return null;
   const deeper = raceId || pathname !== here.to;

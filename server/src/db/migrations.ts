@@ -592,5 +592,25 @@ CREATE INDEX trk_courses_race_idx ON trk_courses(race_id, id);
 ALTER TABLE trk_races ADD COLUMN hidden TEXT NOT NULL DEFAULT '';
 `,
   },
+  {
+    version: 16,
+    name: 'events with days, buoys as they were in each race',
+    sql: `
+-- The first day of an event (YYYY-MM-DD in its own time zone) and how many days it lasts.
+ALTER TABLE events ADD COLUMN starts_on TEXT;
+ALTER TABLE events ADD COLUMN days INTEGER NOT NULL DEFAULT 5;
+-- Trackers go on the buoys anew every morning. What a buoy carried in a race that is over is kept here at the first
+-- change afterwards, so the race can still be replayed. No row = the buoy as it is now.
+CREATE TABLE trk_race_marks (
+  race_id INTEGER NOT NULL REFERENCES trk_races(id) ON DELETE CASCADE,
+  mark_id INTEGER NOT NULL REFERENCES trk_marks(id) ON DELETE CASCADE,
+  tracker1_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  tracker2_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  lat REAL,
+  lon REAL,
+  PRIMARY KEY (race_id, mark_id)
+);
+`,
+  },
 ];
 

@@ -5,11 +5,7 @@ import { useLocation } from 'react-router-dom';
 import { api, EventInfo, ImportSummary, RunOutcome, SettingsInfo, SyncRun, SyncStatus } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, fmtDateTime, Loading, Modal, useConfirm, useToast } from '../components/ui';
 import { FoldTitle, useFold } from '../components/fold';
-
-const COMMON_TIMEZONES = ['Europe/Warsaw', 'America/Sao_Paulo', 'Europe/London', 'Europe/Lisbon', 'Europe/Madrid', 'Europe/Paris', 'Europe/Berlin', 'Europe/Rome', 'Europe/Athens', 'Atlantic/Canary', 'UTC'];
-const ALL_TIMEZONES: string[] = (() => { try { return (Intl as any).supportedValuesOf('timeZone'); } catch { return COMMON_TIMEZONES; } })();
-const CITY_HINT: Record<string, string> = { 'America/Sao_Paulo': 'Rio de Janeiro, São Paulo', 'Europe/Warsaw': 'Poland', 'Atlantic/Canary': 'Canary Islands' };
-const tzLabel = (t: string) => `${t.replace(/_/g, ' ')}${CITY_HINT[t] ? ` (${CITY_HINT[t]})` : ''}`;
+import { ALL_TIMEZONES, COMMON_TIMEZONES, tzLabel } from '../timezones';
 
 function Section({ id, title, children, desc }: { id: string; title: string; desc?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useFold(`settings:${id}`);
