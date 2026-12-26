@@ -133,7 +133,7 @@ export function fillStage(db: DB, eventId: string, setId: string, v: { size?: un
 export function fillTrackers(db: DB, eventId: string): number {
   const has = new Set((db.prepare('SELECT team_id FROM trk_team_trackers WHERE event_id = ?').all(eventId) as { team_id: string }[]).map((x) => x.team_id));
   const outs = new Set((db.prepare('SELECT team_id FROM event_teams WHERE event_id = ? AND out = 1').all(eventId) as { team_id: string }[]).map((x) => x.team_id));
-  const free = listTrackers(db, eventId).filter((t) => t.kind !== 'archive' && t.kind !== 'sim' && !t.team && !t.mark).sort((a, b) => (a.label || a.key).localeCompare(b.label || b.key, 'en', { numeric: true }));
+  const free = listTrackers(db, eventId).filter((t) => t.kind !== 'archive' && t.kind !== 'sim' && t.state === 'ok' && !t.team && !t.mark).sort((a, b) => (a.label || a.key).localeCompare(b.label || b.key, 'en', { numeric: true }));
   const teams = participants(db, eventId).filter((t) => !has.has(t.id) && !outs.has(t.id)).slice(0, free.length);
   db.transaction(() => teams.forEach((t, i) => setTeamTracker(db, eventId, t.id, 1, free[i].id)))();
   return teams.length;

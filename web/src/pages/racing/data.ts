@@ -18,7 +18,7 @@ export interface Participant extends TeamRef { color: string; ownColor: string |
 export interface CourseBuild { template: string; laps: number; finishAfterGate?: boolean; rounding?: 'port' | 'starboard' | null; elements: Record<string, number | [number, number]> }
 export interface Stage { id: string; name: string; groups: Group[] }
 export interface Tracker {
-  id: number; key: string; label: string; kind: string; notes: string; battery: number | null; lastFixAt: number | null; ageS: number | null;
+  id: number; key: string; label: string; kind: string; notes: string; state: 'ok' | 'repair' | 'lost'; battery: number | null; lastFixAt: number | null; ageS: number | null;
   lat: number | null; lon: number | null; team: { teamId: string; code: string; slot: number } | null; mark: string | null;
 }
 export interface Mark { id: number; name: string; role: string; tracker1_id: number | null; tracker2_id: number | null; lat: number | null; lon: number | null; sort: number }

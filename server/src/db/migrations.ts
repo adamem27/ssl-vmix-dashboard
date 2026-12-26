@@ -630,5 +630,20 @@ CREATE TABLE event_teams (
 ALTER TABLE events ADD COLUMN course TEXT;
 `,
   },
+  {
+    version: 18,
+    name: 'trackers: SIM card, serial number, state',
+    sql: `
+-- The number on the sticker is the label; only the IMEI (key) is needed to receive data.
+ALTER TABLE trk_trackers ADD COLUMN phone TEXT NOT NULL DEFAULT '';
+ALTER TABLE trk_trackers ADD COLUMN iccid TEXT NOT NULL DEFAULT '';       -- number of the SIM card, typed
+ALTER TABLE trk_trackers ADD COLUMN iccid_seen TEXT;                      -- the same as the tracker itself reports it
+ALTER TABLE trk_trackers ADD COLUMN operator TEXT NOT NULL DEFAULT '';
+ALTER TABLE trk_trackers ADD COLUMN pin TEXT NOT NULL DEFAULT '';
+ALTER TABLE trk_trackers ADD COLUMN valid_until TEXT;                     -- YYYY-MM-DD, the card or its data plan
+ALTER TABLE trk_trackers ADD COLUMN serial TEXT NOT NULL DEFAULT '';
+ALTER TABLE trk_trackers ADD COLUMN state TEXT NOT NULL DEFAULT 'ok';     -- ok | repair | lost
+`,
+  },
 ];
 

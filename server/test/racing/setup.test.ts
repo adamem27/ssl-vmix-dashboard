@@ -6,6 +6,7 @@ import * as fleets from '../../src/services/fleets.js';
 import * as ev from '../../src/services/racing/events.js';
 import { LiveRaces } from '../../src/services/racing/live.js';
 import * as m from '../../src/services/racing/manage.js';
+import { addTracker } from '../../src/services/racing/trackerInfo.js';
 import * as st from '../../src/services/racing/setup.js';
 
 const cleanup: (() => unknown)[] = [];
@@ -31,7 +32,7 @@ describe('setting up an event that is not the current one', () => {
     expect(w.view().teams.map((t) => [t.code, t.name])).toEqual([['ARG', 'Team ARG'], ['BRA', 'Team BRA'], ['CHI', 'Team CHI'], ['ESP', 'Team ESP'], ['FRA', 'Team FRA'], ['XYZ', 'New Team']]);
     await w.call('POST', 'stages', { name: 'Qualifying', groups: 1, size: 4, fill: 'code' });
     expect(w.view().stages[0].groups.map((g) => [g.name, g.teams.map((t) => t.code)])).toEqual([['Group A', ['ARG', 'BRA', 'CHI', 'ESP']], ['Group B', ['FRA', 'XYZ']]]);
-    for (const k of ['T10', 'T2', 'T1']) m.addTracker(w.db, `imei-${k}`, k);
+    for (const k of ['T10', 'T2', 'T1']) addTracker(w.db, { key: `imei-${k}`, label: k });
     expect((await w.call('POST', 'trackers/fill')).body).toEqual({ placed: 3 });
     const label = (id: number | null) => w.view().trackers.find((t) => t.id === id)?.label;
     expect(w.view().teams.slice(0, 3).map((t) => label(t.trackers[0]))).toEqual(['T1', 'T2', 'T10']);
@@ -83,7 +84,7 @@ describe('setting up an event that is not the current one', () => {
 
   it('clears the trackers for a new morning, not those of races sailed', async () => {
     const w = await world(); st.addParticipants(w.db, w.next, { teamIds: [w.team.ARG] }); st.createStage(w.db, w.next, { name: 'Final', groups: 1, size: 4, fill: 'draw' });
-    const t = m.addTracker(w.db, 'imei-1'), group = w.view().stages[0].groups[0].id; m.setTeamTracker(w.db, w.next, w.team.ARG, 1, t);
+    const t = addTracker(w.db, { key: 'imei-1' }), group = w.view().stages[0].groups[0].id; m.setTeamTracker(w.db, w.next, w.team.ARG, 1, t);
     const past = m.createRace(w.db, { fleetId: group, scheduledStart: Date.now() - 30 * HOUR }), ahead = m.createRace(w.db, { fleetId: group, scheduledStart: Date.now() + HOUR });
     await w.call('POST', 'trackers/clear');
     expect([past, ahead].map((r) => m.raceBoats(w.db, r)[0].tracker1_id)).toEqual([t, null]); expect(w.view().teams).toHaveLength(1);
