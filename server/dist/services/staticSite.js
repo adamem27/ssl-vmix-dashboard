@@ -24,7 +24,10 @@ export function pageFiles(webDist) {
         const file = path.join(webDist, 'assets', name);
         if (!fs.existsSync(file))
             continue;
-        const data = fs.readFileSync(file);
+        let data = fs.readFileSync(file);
+        // the fonts lie beside the stylesheet: relative too, so the page works in any folder
+        if (name.endsWith('.css'))
+            data = Buffer.from(data.toString('utf8').replaceAll('url(/assets/', 'url('));
         out.push({ rel: `assets/${name}`, data });
         if (name.endsWith('.js') || name.endsWith('.css'))
             for (const m of data.toString('utf8').matchAll(/["'(]\.?\.?\/?(?:assets\/)?([\w-]+\.(?:js|css|woff2?|png|svg))["')]/g))

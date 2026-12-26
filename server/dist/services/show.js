@@ -2765,6 +2765,12 @@ export class Show {
         }
         return { text, bg, fg, onAir, active, empty };
     }
+    /** What is on air now, for the strip on top of every page (the whole view() is far too much to ask for that often). */
+    async tally() {
+        const snap = await this.snapshot().catch(() => null);
+        const onAir = !snap ? [] : this.graphics().filter((g) => { const i = this.resolve(g, snap.inputs); return !!i && snap.overlays[g.overlay] === i.number; }).map((g) => ({ id: g.id, label: g.label, overlay: g.overlay }));
+        return { vmix: !!snap, onAir };
+    }
     async view() {
         const snap = await this.snapshot().catch(() => null);
         const cfg = this.config;

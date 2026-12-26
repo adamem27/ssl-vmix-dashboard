@@ -1,8 +1,20 @@
 {
-  "version": "1.0.408",
-  "commit": "69a594d",
-  "date": "2026-12-26T08:54:07+01:00",
+  "version": "1.0.411",
+  "commit": "a49f27b",
+  "date": "2026-12-26T15:23:46+01:00",
   "changes": [
+    {
+      "version": "1.0.410",
+      "commit": "585ef7d",
+      "date": "2026-12-26T11:20:13Z",
+      "text": "Tracking GFX: the 3 v 4 and 1 v 4 shortcuts of head to head are back"
+    },
+    {
+      "version": "1.0.409",
+      "commit": "bab2f5f",
+      "date": "2026-12-26T10:46:45Z",
+      "text": "Operator panel: one readable look, options in folding sections, tally strip"
+    },
     {
       "version": "1.0.407",
       "commit": "92217d1",
@@ -470,18 +482,6 @@
       "commit": "edf1009",
       "date": "2026-12-07T13:39:18Z",
       "text": "Race officials: a second name under INTERNATIONAL JURY (NAME 9), later names one down"
-    },
-    {
-      "version": "1.0.322",
-      "commit": "1a98c22",
-      "date": "2026-12-07T11:49:17Z",
-      "text": "Tracking: split times board grows per boat; editable texts on the graphics (#40)"
-    },
-    {
-      "version": "1.0.321",
-      "commit": "863116f",
-      "date": "2026-12-07T02:30:57Z",
-      "text": "Tracking titles v3: ranking one space after code or full name (half-space twin fields), designed gap and distance fields (#39)"
     }
   ]
 }
