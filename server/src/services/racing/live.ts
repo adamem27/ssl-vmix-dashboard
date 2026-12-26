@@ -7,6 +7,7 @@ import { nationColours } from '../nationColours.js';
 import { Failover, STALE_MS } from './failover.js';
 import { SpikeFilter } from './filter.js';
 import { RaceEngine, type Fix, type RaceConfig, type RankRow, type Waypoint } from './engine.js';
+import { BoatsWind } from './boatsWind.js';
 import { project, type LatLon } from './geo.js';
 import { PositionHistory } from './history.js';
 import { analyseRace, type RaceAnalysis } from './analytics/race.js';
@@ -193,7 +194,9 @@ export class LiveRace {
 
   constructor(private db: DB, public raceId: number) {}
 
-  /** Wind direction (from) now: the latest committee report, else the axis of the first leg of the course. */
+  private boatsWind = new BoatsWind();
+
+  /** Wind direction (from) now: the latest committee report, else as the boats sailing show it, else the axis of the first leg of the course. */
   windNow(): number | null {
     const w = this.extras.wind, now = Date.now();
     if (w.length) {
@@ -201,6 +204,7 @@ export class LiveRace {
       for (const r of w) if (r.t <= now) cur = r; else break;
       return cur.dir;
     }
+    if (this.boatsWind.dir != null) return this.boatsWind.dir;
     const wps = this.loaded?.cfg.waypoints;
     if (!wps || wps.length < 2) return null;
     const mid = (wp: Waypoint) => { const a = wp.a(), b = wp.b?.(); return a && b ? { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 } : a; };
@@ -275,6 +279,9 @@ export class LiveRace {
     }
     if (!first) for (const [id, t] of before) if (this.full.get(id)!.at(-1)!.t > t) this.waits.set(id, [...(this.waits.get(id) ?? []), now - t].slice(-8));
     else if (!this.waits.size) this.learnWaits(now);
+    if (!this.extras.wind.length && r.status !== 'finished') {
+      this.boatsWind.update(Math.min(now, to), startMs, this.loaded.cfg.waypoints, this.loaded.actors.filter((a) => !a.status).map((a) => ({ track: this.full.get(a.id) ?? [], passed: this.engine.tracks.get(a.id)?.passed ?? [] })), { up: r.upwind_angle || 42, down: 180 - (r.downwind_angle || 145) });
+    }
     this.lastUpdate = Date.now();
     return true;
   }
