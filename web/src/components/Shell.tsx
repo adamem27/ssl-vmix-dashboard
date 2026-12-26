@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useQuery } from '@tanstack/react-query';
 import { api, Meta } from '../api';
 import { setTheme, Theme, useTheme } from '../theme';
-import { fmtAge, Overview, useOverview } from '../pages/racing/data';
+import { beforeGun, fmtAge, Overview, useOverview } from '../pages/racing/data';
 import { CommentatorLinkButton } from './CommentatorLink';
 import { Icon, IconName, Popover } from './kit';
 import { StagePicker } from './StagePicker';
@@ -104,8 +104,8 @@ function useShortcuts(find: () => void) {
 
 const liveNow = (ov: Overview | undefined) => {
   if (!ov) return [];
-  const inGroups = ov.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ id: r.id, state: r.state, label: `${g.name} · Race ${r.raceNo}` }))));
-  return [...inGroups, ...ov.otherRaces.map((r) => ({ id: r.id, state: r.state, label: r.name }))].filter((r) => r.state === 'live');
+  const inGroups = ov.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ id: r.id, state: r.state, startAt: r.startAt, label: `${g.name} · Race ${r.raceNo}` }))));
+  return [...inGroups, ...ov.otherRaces.map((r) => ({ id: r.id, state: r.state, startAt: r.startAt, label: r.name }))].filter((r) => r.state === 'live');
 };
 
 function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall: (v: boolean) => void; drawer: boolean; onFind: () => void }) {
@@ -126,7 +126,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
         {it.to === '/racing/signals' && signal && !small && <span className={cx('h-2 w-2 rounded-full', signal.tone)} title={signal.text} />}
       </NavLink>
       {it.to === '/racing' && !small && live.slice(0, 3).map((r) => (
-        <Link key={r.id} to={`/racing/race/${r.id}`} className="ml-[1.15rem] flex h-7 items-center gap-2 border-l border-ink-800 pl-3 text-[13px] text-ink-300 hover:text-ink-50"><span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-red-500" /><span className="truncate">{r.label}</span></Link>
+        <Link key={r.id} to={`/racing/race/${r.id}`} className="ml-[1.15rem] flex h-7 items-center gap-2 border-l border-ink-800 pl-3 text-[13px] text-ink-300 hover:text-ink-50"><span className={'h-1.5 w-1.5 shrink-0 animate-pulse rounded-full' + (beforeGun(r.startAt) ? ' bg-amber-400' : ' bg-red-500')} /><span className="truncate">{r.label}</span></Link>
       ))}
     </li>
   );
@@ -249,7 +249,7 @@ function RaceSwitch({ id }: { id: number }) {
               {s.races.map((r) => (
                 <button key={r.id} ref={r.id === id ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined} onClick={() => { close(); nav(`/racing/race/${r.id}${tab ? `/${tab}` : ''}`); }}
                   className={cx('flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left', r.id === id ? 'bg-accent-500/15 text-accent-300' : 'text-ink-200 hover:bg-ink-800')}>
-                  <span className={cx('h-1.5 w-1.5 rounded-full', r.state === 'live' ? 'bg-red-500' : r.state === 'upcoming' ? 'bg-accent-400' : 'bg-ink-600')} />{r.label}
+                  <span className={cx('h-1.5 w-1.5 rounded-full', r.state === 'live' ? (beforeGun(r.startAt) ? 'bg-amber-400' : 'bg-red-500') : r.state === 'upcoming' ? 'bg-accent-400' : 'bg-ink-600')} />{r.label}
                 </button>
               ))}
             </div>

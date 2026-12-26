@@ -25,6 +25,7 @@ class FeedRace {
   origin: LatLon | null = null;
   analysis: RaceAnalysis | null = null;
   lastRefresh = 0;
+  private gen = -1;
   constructor(public r: LiveRace, private live: LiveRaces) {}
 
   /** b<team code> of a boat (team id). */
@@ -41,6 +42,7 @@ class FeedRace {
       this.origin = l.cfg.waypoints.map((w) => w.a(t)).find(Boolean) ?? [...this.r.full.values()].find((x) => x.length)?.[0] ?? null;
     }
     if (!this.origin) return;
+    if (this.gen !== this.r.gen) { this.gen = this.r.gen; this.kin.clear(); } // worked out again from the beginning
     for (const [id, raw] of this.r.full) {
       const c = this.kin.get(id);
       if (c && c.rawLen === raw.length) continue;
@@ -179,15 +181,31 @@ function session(ws: WebSocket, url: URL, live: LiveRaces) {
   const hz = Math.max(1, Math.min(30, Number(url.searchParams.get('hz')) || 10));
   const sp = span(f);
   const replay = url.searchParams.get('mode') === 'replay' || raceState(f.r.loaded.race) === 'replay';
-  const delay = Math.max(0, Number(url.searchParams.get('delay') ?? 2)) * 1000; // live: render this far behind real time, so there is always a next fix to interpolate to
+  // live: render this far behind real time, so there is always a next fix to interpolate to. Unless the renderer asks for
+  // a delay of its own it follows the trackers: those that send every 5 s need more than those that send every second.
+  const asked = url.searchParams.get('delay'), own = asked == null || asked === 'auto' || !Number.isFinite(Number(asked));
+  const wanted = () => (own ? Math.min(20_000, Math.max(2000, f.r.lagMs() + 1200)) : Math.max(0, Number(asked)) * 1000);
+  let delay = wanted();
   let speed = Math.max(0.1, Math.min(64, Number(url.searchParams.get('speed')) || 1));
   let vt = parseT(url.searchParams.get('from')) ?? (f.r.loaded.cfg.startAt ? f.r.loaded.cfg.startAt - 120_000 : sp.from);
   let paused = false;
   let lastReal = Date.now();
   let lastT = replay ? vt : Date.now() - delay;
+  const begun = lastT;
   let seq = 0;
   const send = (m: unknown) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(m));
+  let sceneNow = JSON.stringify(f.scene()), sceneAt = Date.now();
   send({ ...f.scene(), mode: replay ? 'replay' : 'live', hz, span: { from: sp.from, to: sp.to } });
+  const sent: { kind: string; boat: string | null; index: unknown; t: number }[] = [];
+  /** Events up to t. One is known only when the positions after it came in, which can be later than its own time was shown. */
+  const events = (since: number, t: number) => {
+    const late = replay ? since : Math.max(begun, since - 60_000);
+    for (const e of f.events(late, t)) {
+      if (!replay && sent.some((x) => x.kind === e.kind && x.boat === e.boat && x.index === e.data.index && Math.abs(x.t - e.t) < 8000)) continue;
+      if (!replay) { sent.push({ kind: e.kind, boat: e.boat, index: e.data.index, t: e.t }); if (sent.length > 400) sent.splice(0, 100); }
+      send(e);
+    }
+  };
   // control messages from the renderer: {"type":"seek","t":...} {"type":"speed","value":4} {"type":"pause"} {"type":"play"}
   ws.on('message', (buf) => {
     try {
@@ -202,10 +220,13 @@ function session(ws: WebSocket, url: URL, live: LiveRaces) {
   const timer = setInterval(() => {
     const now = Date.now();
     if (replay && !paused) vt = Math.min(sp.to, vt + (now - lastReal) * speed);
+    if (!replay) { const step = Math.max(-0.1, Math.min(0.1, (wanted() - delay) / 2000)) * (now - lastReal); delay += step; } // eased: the boats sail a tenth faster or slower meanwhile
     lastReal = now;
     const t = replay ? vt : now - delay;
     try { f.refresh(); } catch { /* keep the last state */ }
-    for (const e of f.events(lastT, t)) send(e);
+    // a new start time, another boat, buoy or course goes out at once
+    if (now - sceneAt > 1000) { sceneAt = now; const s = JSON.stringify(f.scene()); if (s !== sceneNow) { sceneNow = s; send({ ...f.scene(), mode: replay ? 'replay' : 'live', hz }); } }
+    events(lastT, t);
     lastT = t;
     send(f.frame(t, seq++));
   }, 1000 / hz);

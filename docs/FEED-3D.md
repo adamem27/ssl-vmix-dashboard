@@ -20,7 +20,7 @@ ws://<host>/feed/v1?race=<id>&mode=replay&from=<ms|ISO> replay from a given time
 | `mode` | `live` | `replay` plays stored data; a race past its end time is always a replay |
 | `speed` | 1 | Replay speed, 0.1 to 64 |
 | `from` | gun − 2 min | Replay start: milliseconds since epoch or an ISO date |
-| `delay` | 2 | Live only: seconds behind real time, so there is always a next fix to interpolate to |
+| `delay` | `auto` | Live only: seconds behind real time, so there is always a next fix to interpolate to. `auto` follows how often the trackers send (every 5 s: about 6 s behind) and changes gently; give a number only when a fixed delay matters more than smooth boats |
 
 Without a socket (offline renders, tests):
 
@@ -46,7 +46,7 @@ A race has `state` (`upcoming`, `live`, `replay`, `cancelled`, the same as on th
 
 ## Messages from the server
 
-### `scene` (first message, and again on request)
+### `scene` (first message, again by itself when the start time, boats, marks or course change, and on request)
 
 ```json
 {"type":"scene","schema":"ssl-tracking-feed/1","mode":"replay","hz":10,

@@ -117,7 +117,7 @@ export function georacingCompat(db: DB, live: LiveRaces, q: CompatQuery): [numbe
     const ids = (db.prepare(`SELECT id FROM trk_course_points WHERE race_id = ? AND kind <> 'extra_mark' ORDER BY seq, id`).all(raceId) as { id: number }[]).map((x) => x.id);
     const start = snap.race.startAt ? Date.parse(snap.race.startAt) : null;
     return [200, snap.course.map((w, i) => {
-      const passes = boats.map((a) => ({ a, t: a.passings.find((p) => p.index === i)?.at })).filter((x) => x.t).map((x) => ({ a: x.a, t: Date.parse(x.t!) })).sort((x, y) => x.t - y.t);
+      const passes = boats.map((a) => ({ a, t: a.passings.find((p) => p.index === i && !p.est)?.at })).filter((x) => x.t).map((x) => ({ a: x.a, t: Date.parse(x.t!) })).sort((x, y) => x.t - y.t);
       const first = passes[0]?.t;
       return {
         id: String(ids[i] ?? i + 1), name: w.label || w.kind, short_name: w.shortName ?? '', lap_number: 0, role: w.kind === 'start_line' ? 'start' : w.kind === 'finish_line' ? 'finish' : 'none',
@@ -151,14 +151,24 @@ function minuteArchive(db: DB, raceId: number, data: string) {
   for (const k of db.prepare(`SELECT DISTINCT mk.id, CASE WHEN x.mark_id IS NULL THEN mk.tracker1_id ELSE x.tracker1_id END AS tracker1_id, CASE WHEN x.mark_id IS NULL THEN mk.tracker2_id ELSE x.tracker2_id END AS tracker2_id
     FROM trk_course_points p JOIN trk_marks mk ON mk.id IN (p.mark_a_id, p.mark_b_id) LEFT JOIN trk_race_marks x ON x.mark_id = mk.id AND x.race_id = p.race_id WHERE p.race_id = ?`).all(raceId) as any[])
     for (const t of [k.tracker1_id, k.tracker2_id]) if (t != null) who.set(t, { id: markRef(k.id), type: 2 });
-  const ids = [...who.keys()];
+  // a tracker changed during the race speaks for its boat or mark only while it was there
+  const swaps = db.prepare('SELECT team_id, mark_id, until, tracker1_id AS a, tracker2_id AS b, tracker3_id AS c FROM trk_swaps WHERE race_id = ? ORDER BY until, id').all(raceId) as { team_id: string | null; mark_id: number | null; until: number; a: number | null; b: number | null; c: number | null }[];
+  const then = (tracker: number, t: number) => {
+    const old = new Map<string, (typeof swaps)[number]>();
+    for (const s of swaps) { const id = s.team_id ?? markRef(s.mark_id!); if (t < s.until && !old.has(id)) old.set(id, s); }
+    for (const [id, s] of old) if ([s.a, s.b, s.c].includes(tracker)) return { id, type: s.team_id ? 1 : 2 };
+    const w = who.get(tracker);
+    return w && !old.has(w.id) ? w : null;
+  };
+  const ids = [...new Set([...who.keys(), ...swaps.flatMap((s) => [s.a, s.b, s.c]).filter((x): x is number => x != null)])];
   if (!ids.length) return [];
   const rows = db.prepare(`SELECT tracker_id, t, lat, lon, sog_kn, cog FROM trk_positions WHERE tracker_id IN (${inList(ids.length)}) AND t >= ? AND t < ? ORDER BY t`).all(...ids, from, from + 60_000) as any[];
   const frames = new Map<number, unknown[]>();
   for (const r of rows) {
     const sec = Math.floor(r.t / 1000) * 1000;
+    const w = then(r.tracker_id, r.t);
+    if (!w) continue;
     if (!frames.has(sec)) frames.set(sec, []);
-    const w = who.get(r.tracker_id)!;
     frames.get(sec)!.push({ id: w.id, type: w.type, time_received: iso(r.t), lt: r7(r.lat), lg: r7(r.lon), al: 0, s: r1((r.sog_kn ?? 0) * KN_TO_MS), h: r.cog != null ? Math.round(r.cog) : null, st: null });
   }
   return [...frames].map(([t, positions]) => ({ time: iso(t), positions }));

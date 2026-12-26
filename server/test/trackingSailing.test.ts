@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alongCourse, BoardRow, BoardSmoother, estimateWind, legAxes, recentCog, reorderByCourse, sailingDistance, windLegs } from '../src/services/tracking/calc.js';
 import { destination } from '../src/services/tracking/geo.js';
-import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, projectedVersion, standingBefore, groupRaceNow, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
+import { fieldsFor, marksFields, windFromBoats, projectedAs4, projectedCols, projectedVersion, standingBefore, groupRaceNow, projectedRace, rankAfter, rankAfterName, rankBefore, statsFields } from '../src/services/tracking/fields.js';
 import { parseRanks } from '../src/services/tracking/parse.js';
 import { syntheticRace } from '../src/services/tracking/synthetic.js';
 import { ReplayClock, simSource } from '../src/services/tracking/source.js';
@@ -512,5 +512,11 @@ describe('projected results as wide as the races so far', () => {
     expect(g.get('PTS 1.Text')).toBe('4');
     expect(projectedCols(2)).toBe(2);
     expect(projectedCols(6)).toBe(4);
+  });
+
+  it('a race of this dashboard keeps its number after its result is stored', () => {
+    const standing = [{ races: ['4', '', ''] }, { races: ['3', '', ''] }];
+    expect(projectedRace({ standing: standing as any, raceNo: 1 })).toBe(1); // not counted twice as race 2
+    expect(projectedRace({ standing: standing as any, raceNo: 1, projRace: 3 })).toBe(3); expect(projectedRace({ standing: standing as any })).toBe(2);
   });
 });

@@ -115,7 +115,12 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
     changed(r);
     return { added, trackers };
   });
-  app.put('/api/racing/races/:id/boats/:teamId', async (req: any) => { const r = id(req.params.id); m.setBoat(db, r, String(req.params.teamId), req.body ?? {}); changed(r); return { ok: true }; });
+  app.put('/api/racing/races/:id/boats/:teamId', async (req: any) => { const r = id(req.params.id); const b = req.body ?? {}, team = String(req.params.teamId);
+    m.setBoat(db, r, team, { ...b, from: b.from === 'now' ? 'now' : 'start' });
+    // a tracker changed on the water stays on that boat for the races ahead
+    if (b.ahead) for (const slot of [1, 2, 3]) if (b[`tracker${slot}_id`] !== undefined) m.setTeamTracker(db, m.getRace(db, r).event_id, team, slot, b[`tracker${slot}_id`]);
+    changed(b.ahead ? undefined : r); return { ok: true };
+  });
   app.delete('/api/racing/races/:id/boats/:teamId', async (req: any) => { const r = id(req.params.id); m.removeBoat(db, r, String(req.params.teamId)); changed(r); return { ok: true }; });
 
   app.put('/api/racing/races/:id/course', async (req: any) => { const r = id(req.params.id); m.setCourse(db, r, Array.isArray(req.body?.points) ? req.body.points : []); changed(r); return m.coursePoints(db, r); });
@@ -141,6 +146,7 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   app.post('/api/racing/races/:id/messages', async (req: any) => { const r = id(req.params.id); const x = m.addMessage(db, r, req.body ?? {}); changed(r); return { id: x }; });
   app.delete('/api/racing/messages/:id', async (req: any) => { m.deleteMessage(db, id(req.params.id)); changed(); return { ok: true }; });
   app.put('/api/racing/races/:id/passings', async (req: any) => { const r = id(req.params.id); m.setPassing(db, r, String(req.body?.teamId), Number(req.body?.waypointNo), ms(req.body?.at)); changed(r); return { ok: true }; });
+  app.post('/api/racing/races/:id/boats/:teamId/started-fine', async (req: any) => { const r = id(req.params.id); m.startedFine(db, r, req.params.teamId); changed(r); return { ok: true }; });
   app.post('/api/racing/races/:id/results', async (req: any) => m.sendResults(db, live, id(req.params.id)));
 
   // ---------- live data (player, race office) ----------

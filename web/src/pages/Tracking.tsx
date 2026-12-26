@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { useMeta } from '../App';
 import { api } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../components/ui';
 
@@ -37,10 +38,17 @@ interface ShowGraphic { id: string; input: string | null; onAir: boolean; overla
 const PHASE: Record<TrackingView['phase'], string> = {
   none: 'No race', before: 'Before the race', prestart: 'Pre-start', racing: 'Racing', finishing: 'Boats finishing', finished: 'Finished',
 };
-const fmtT = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const fmtRaceT = (iso: string) => (iso ? new Date(iso).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+/** Times of the races as people at the event read them: in the event's own time zone, whatever the computer's. */
+function useEventTime() {
+  const timeZone = useMeta().data?.event.timezone, hm = { timeZone, hour: '2-digit', minute: '2-digit' } as const;
+  return {
+    t: (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { ...hm, second: '2-digit' }),
+    hm: (iso: string) => (iso ? new Date(iso).toLocaleTimeString('en-GB', hm) : ''),
+    dayHm: (iso: string) => (iso ? new Date(iso).toLocaleString('en-GB', { ...hm, weekday: 'short' }) : ''),
+    day: (at: string | number) => new Date(at).toLocaleDateString('en-CA', { timeZone }),
+  };
+}
 
-const fmtHM = (iso: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 const fmtDur = (s: number) => {
   const a = Math.abs(Math.round(s));
   const h = Math.floor(a / 3600), m = Math.floor((a % 3600) / 60), sec = a % 60;
@@ -97,7 +105,7 @@ export function TrackingPage() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-4">
           <RaceCard v={v} save={save} onRefresh={async () => {
-            try { const r = await api.post<TrackingView>('/api/tracking/refresh'); qc.setQueryData(['tracking'], r); toast.ok('Race times read again from GeoRacing'); } catch (e) { toast.error(e); }
+            try { const r = await api.post<TrackingView>('/api/tracking/refresh'); qc.setQueryData(['tracking'], r); toast.ok('Race times read again'); } catch (e) { toast.error(e); }
           }} />
           <section className="rounded-lg border border-ink-800 bg-ink-900/50 p-4">
             <div className="mb-3 flex items-center gap-2">
@@ -151,11 +159,12 @@ function TopBar({ v, save, vmixOk }: { v: TrackingView; save: Save; vmixOk?: boo
   const stale = v.dataAgeS !== null && v.dataAgeS > v.config.staleAfterS;
   const pushAgo = v.push.at ? Math.max(0, Math.round((Date.now() - v.push.at) / 1000)) : null;
   const on = v.config.enabled;
+  const own = /^\s*own\s*$/i.test(v.config.base), from = own ? 'Trackers' : 'GeoRacing';
   const geo = v.source !== 'live' ? { tone: 'warn' as const, text: `Test data (${v.source})` }
-    : !v.hasToken ? { tone: 'error' as const, text: 'No GeoRacing token' }
-    : v.lastError ? { tone: 'error' as const, text: `GeoRacing: ${v.lastError.slice(0, 50)}` }
-    : v.dataAgeS === null ? { tone: 'neutral' as const, text: 'GeoRacing: no positions yet' }
-    : { tone: stale ? 'error' as const : 'ok' as const, text: `GeoRacing ${v.dataAgeS} s` };
+    : !own && !v.hasToken ? { tone: 'error' as const, text: 'No GeoRacing token' }
+    : v.lastError ? { tone: 'error' as const, text: `${from}: ${v.lastError.slice(0, 50)}` }
+    : v.dataAgeS === null ? { tone: 'neutral' as const, text: `${from}: no positions yet` }
+    : { tone: stale ? 'error' as const : 'ok' as const, text: `${from} ${Math.round(v.dataAgeS)} s` };
   const vm = !on ? { tone: 'neutral' as const, text: 'vMix: not written' }
     : v.push.error || vmixOk === false ? { tone: 'error' as const, text: vmixOk === false || /not answer|ECONNREFUSED|fetch failed/i.test(v.push.error) ? 'vMix: not answering' : `vMix: ${v.push.error.slice(0, 60)}`, title: v.push.error }
     : { tone: 'ok' as const, text: pushAgo !== null ? `vMix: sent ${pushAgo} s ago` : 'vMix: waiting' };
@@ -194,13 +203,13 @@ function Dot({ tone }: { tone: 'ok' | 'warn' | 'error' | 'neutral' }) {
 /** The race: the one on the graphics in big (start time, countdown), the day's races to pick from, its group. */
 function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefresh: () => void }) {
   const [all, setAll] = useState(false);
+  const time = useEventTime(), { day } = time;
   const c = v.config;
   const r = v.race;
   const startMs = r ? Date.parse(r.startTime) : NaN;
   const toStart = Number.isFinite(startMs) ? (startMs - v.now) / 1000 : NaN;
   // the day of the race on air (or today): other days only on request
-  const day = (iso: string) => new Date(iso).toDateString();
-  const refDay = r ? day(r.startTime) : new Date(v.now).toDateString();
+  const refDay = r ? day(r.startTime) : day(v.now);
   const races = [...v.races].sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
   const shown = all ? races : races.filter((x) => day(x.startTime) === refDay);
   const state = (x: GrRace) => {
@@ -214,14 +223,14 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
     <section className="rounded-lg border border-ink-800 bg-ink-900/50 p-4">
       <div className="mb-3 flex items-center gap-2">
         <h2 className="mr-auto text-sm font-bold  text-ink-300">Race</h2>
-        <Button size="sm" variant="ghost" onClick={onRefresh} title="Read the start times from GeoRacing now (they are also read every 5 s)">↻ Refresh times</Button>
+        <Button size="sm" variant="ghost" onClick={onRefresh} title="Read the start times now (they are also read every 5 s)">↻ Refresh times</Button>
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-ink-700 bg-ink-950/60 px-4 py-3">
         <div className="min-w-0 flex-1">
           <div className="text-xl font-bold text-ink-50">{r?.name ?? 'No race'}</div>
           <div className="text-sm text-ink-400">
-            {c.raceId ? 'Picked by hand' : 'Automatic'}{v.group && <> · {v.group}</>}{r && <> · start {fmtT(startMs)}</>}
+            {c.raceId ? 'Picked by hand' : 'Automatic'}{v.group && <> · {v.group}</>}{r && <> · start {time.t(startMs)}</>}
           </div>
         </div>
         {r && Number.isFinite(toStart) && (
@@ -240,7 +249,7 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
         {shown.map((x) => {
           const st = state(x);
           return <RaceRow key={x.id} selected={c.raceId === x.id} onClick={() => save({ raceId: x.id })} title={x.name}
-            sub={`${all ? fmtRaceT(x.startTime) : fmtHM(x.startTime)}`} badge={<Badge tone={st.tone}>{st.text}</Badge>} />;
+            sub={`${all ? time.dayHm(x.startTime) : time.hm(x.startTime)}`} badge={<Badge tone={st.tone}>{st.text}</Badge>} />;
         })}
         {races.length > shown.length || all ? (
           <button className="justify-self-start text-xs font-semibold text-ink-400 underline" onClick={() => setAll(!all)}>
@@ -258,7 +267,7 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
         </Field>
         <Field label="Group projected: race of the group (GROUP PROJECTED key)">
           <select className={INPUT} value={c.projRace ?? 0} onChange={(e) => save({ projRace: Number(e.target.value) })}>
-            <option value={0}>Automatic (race {v.projRace?.auto ?? 1}: the group's next race by its results)</option>
+            <option value={0}>Automatic (race {v.projRace?.auto ?? 1})</option>
             {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>Race {n}{n > 1 ? ` (races 1–${n - 1} from Results)` : ''}</option>)}
           </select>
         </Field>
@@ -1001,6 +1010,7 @@ function MappingCard({ v, save }: { v: TrackingView; save: (p: Partial<TrackingC
 }
 
 function ReplayCard({ v, onChange }: { v: TrackingView; onChange: () => void }) {
+  const time = useEventTime();
   const toast = useToast();
   const list = useQuery({ queryKey: ['tracking-replays'], queryFn: () => api.get<Replays>('/api/tracking/replays') });
   const [scenario, setScenario] = useState('normal');
@@ -1042,7 +1052,7 @@ function ReplayCard({ v, onChange }: { v: TrackingView; onChange: () => void }) 
       {ck && (
         <div className="space-y-2 rounded-lg border border-amber-700/60 bg-amber-950/20 p-3">
           <div className="flex items-center gap-2 text-xs text-ink-300">
-            <span className="font-mono">{fmtT(ck.virtual)}</span>
+            <span className="font-mono">{time.t(ck.virtual)}</span>
             <span className="text-ink-500">({Math.round((ck.virtual - ck.first) / 1000)} / {Math.round((ck.last - ck.first) / 1000)} s)</span>
             <span className="ml-auto">×{ck.speed}</span>
           </div>

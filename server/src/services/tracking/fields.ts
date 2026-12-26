@@ -102,6 +102,8 @@ export interface FieldContext {
   rows?: number;
   /** the race the projected board is for (the panel's pick); none = the group's next race (groupRaceNow) */
   projRace?: number;
+  /** the number of the race on the graphics in its group, when it is this dashboard's own race: known, not guessed from the results */
+  raceNo?: number;
   /** boats out of this race, set by hand: actor id → DNF, RET, OCS… (calc.ts BOAT_STATUS) */
   status?: Record<string, string>;
   /** the boats' angles off the wind (upwind) and off dead downwind, degrees, as set in the tab; none = 42 / 35 */
@@ -164,9 +166,9 @@ export function groupRaceNow(standing: { races?: string[] }[]): number {
   return done + 1;
 }
 
-/** The race the projected board is for: the one picked in the panel, else the group's next race (groupRaceNow). */
-export function projectedRace(ctx: Pick<FieldContext, 'standing' | 'projRace'>): number {
-  return ctx.projRace && ctx.projRace >= 1 ? Math.round(ctx.projRace) : groupRaceNow(ctx.standing);
+/** The race the projected board is for: the one picked in the panel, else the race itself (once its result is stored it must not count again as the next one), else the group's next race (groupRaceNow). */
+export function projectedRace(ctx: Pick<FieldContext, 'standing' | 'projRace' | 'raceNo'>): number {
+  return ctx.projRace && ctx.projRace >= 1 ? Math.round(ctx.projRace) : ctx.raceNo || groupRaceNow(ctx.standing);
 }
 
 /**
