@@ -5,6 +5,7 @@ import { api } from '../../api';
 import { Button, cx, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useToast } from '../../components/ui';
 import { Colour, Icon, Menu, MenuItem, PageHead, Pill, PillTone, Popover, Search, Tabs } from '../../components/kit';
 import { SignalTable } from './Signals';
+import { TrackerList } from './Trackers';
 import { eventDates, NotCurrent, PlanDay } from './Events';
 import { dayKey, dayName, eventDays, fmtAge, fmtTime, Mark, Overview, RaceItem, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
 
@@ -240,7 +241,7 @@ export function TrackerSelect({ value, trackers, onChange, className, allowEmpty
     <select className={cx('cell', !cur && 'empty', className)} value={value ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
       title={cur ? `${cur.key} · last fix ${fmtAge(cur.ageS)} ago${cur.battery != null ? ` · battery ${cur.battery}%` : ''}` : 'No tracker'}>
       {allowEmpty && <option value="">Add…</option>}
-      {trackers.map((t) => <option key={t.id} value={t.id}>{trackerFresh(t) ? '● ' : ''}{trackerName(t)}{t.id === value ? '' : t.team ? ` (${t.team.code})` : t.mark ? ` (${t.mark})` : ''}</option>)}
+      {trackers.filter((t) => t.state === 'ok' || t.id === value).map((t) => <option key={t.id} value={t.id}>{trackerFresh(t) ? '● ' : ''}{trackerName(t)}{t.state === 'repair' ? ', in repair' : t.state === 'lost' ? ', lost' : ''}{t.id === value ? '' : t.team ? ` (${t.team.code})` : t.mark ? ` (${t.mark})` : ''}</option>)}
     </select>
   );
 }
@@ -274,7 +275,7 @@ export function TrackersPanel({ ov }: { ov: Overview }) {
   const teams = racing.filter((t) => (!onlyMissing || !t.trackers.some(Boolean)) && (!q || `${t.code} ${t.name}`.toLowerCase().includes(q.toLowerCase())));
   const setSlot = (teamId: string, slot: number, trackerId: number | null) => act(() => api.put(`/api/racing/teams/${teamId}/trackers/${slot}?event=${ov.event.id}`, { trackerId }));
   const missing = racing.filter((t) => !t.trackers.some(Boolean)).length, given = racing.length - missing;
-  const spare = realTrackers(ov.trackers).filter((t) => !t.team && !t.mark).length;
+  const spare = realTrackers(ov.trackers).filter((t) => t.state === 'ok' && !t.team && !t.mark).length;
   return (
     <div className="space-y-4">
       {dialog}
@@ -302,36 +303,6 @@ export function TrackersPanel({ ov }: { ov: Overview }) {
               </tr>
             ))}
           </tbody>
-        </table></div>
-      )}
-    </div>
-  );
-}
-
-function TrackerList({ ov }: { ov: Overview }) {
-  const act = useAct();
-  const [key, setKey] = useState('');
-  const [label, setLabel] = useState('');
-  const live = realTrackers(ov.trackers);
-  return (
-    <div className="space-y-3">
-      <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (!key.trim()) return; void act(() => api.post('/api/racing/trackers', { key: key.trim(), label: label.trim() }), 'Tracker added.').then(() => { setKey(''); setLabel(''); }); }}>
-        <input className="input !h-8 !w-52 !py-0" placeholder="IMEI" aria-label="IMEI" value={key} onChange={(e) => setKey(e.target.value)} />
-        <input className="input !h-8 !w-40 !py-0" placeholder="Name, e.g. T07" aria-label="Name" value={label} onChange={(e) => setLabel(e.target.value)} />
-        <Button size="sm" className="!h-8" type="submit">Add tracker</Button>
-        <span className="text-sm text-ink-500">A tracker that sends data appears here by itself.</span>
-      </form>
-      {!live.length ? <Empty title="No trackers yet" /> : (
-        <div className="card overflow-x-auto"><table className="tbl min-w-[560px] table-fixed">
-          <thead><tr><th>Name</th><th>IMEI</th><th>On</th><th>Signal</th></tr></thead>
-          <tbody>{live.map((t) => (
-            <tr key={t.id}>
-              <td><InlineText value={t.label} placeholder="Name it" onSave={(v) => act(() => api.patch(`/api/racing/trackers/${t.id}`, { label: v }))} className="font-medium text-ink-50" /></td>
-              <td className="tabular-nums text-ink-400">{t.key}</td>
-              <td>{t.team?.code ?? t.mark ?? <span className="text-ink-500">Free</span>}</td>
-              <td><TrackerDot t={t} /></td>
-            </tr>
-          ))}</tbody>
         </table></div>
       )}
     </div>

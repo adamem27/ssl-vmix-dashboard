@@ -1,5 +1,6 @@
 // The race tracking service of the dashboard: live races (ranking, analysis, tracks), the tracker receiver (Queclink
 // @Track over TCP/UDP) and the Georacing-compatible API that TRACKING GFX can read as its source ("Own tracking").
+import { numberTaken } from './trackerInfo.js';
 import { nowIso, type DB } from '../../db/db.js';
 import { georacingCompat } from './compat.js';
 import { startIngest } from './ingest.js';
@@ -74,12 +75,14 @@ export class Racing {
     this.stats.messages++;
     this.stats.lastAt = t;
     if (!msg?.imei) return;
-    const id = ensureTracker(this.db, msg.imei, { label: msg.deviceName || '', kind: 'queclink' });
+    // the name set in the tracker is its number, unless it is only the model or another tracker has it
+    const name = msg.deviceName.trim(), label = /^G[LVBM]\d+/i.test(name) || numberTaken(this.db, name) ? '' : name;
+    const id = ensureTracker(this.db, msg.imei, { label, kind: 'queclink' });
     const fixes = msg.fixes.map((f) => ({ t: f.time.getTime(), lat: f.lat, lon: f.lon, sogKn: f.speedKmh == null ? null : f.speedKmh * KMH_TO_KN, cog: f.course, battery: msg.batteryPercent }));
     if (fixes.length) this.stats.fixes += insertFixes(this.db, id, fixes, t);
     const newest = msg.fixes.reduce<(typeof msg.fixes)[number] | null>((a, f) => (!a || f.time > a.time ? f : a), null);
-    this.db.prepare('UPDATE trk_trackers SET last_msg_at = ?, last_msg_type = ?, last_hdop = COALESCE(?, last_hdop), last_csq = COALESCE(?, last_csq), model = COALESCE(?, model) WHERE id = ?')
-      .run(t, `${msg.type}${msg.kind === 'BUFF' ? ' (stored)' : ''}`, newest?.hdop ?? null, msg.csq, msg.deviceType, id);
+    this.db.prepare('UPDATE trk_trackers SET last_msg_at = ?, last_msg_type = ?, last_hdop = COALESCE(?, last_hdop), last_csq = COALESCE(?, last_csq), model = COALESCE(?, model), iccid_seen = COALESCE(?, iccid_seen) WHERE id = ?')
+      .run(t, `${msg.type}${msg.kind === 'BUFF' ? ' (stored)' : ''}`, newest?.hdop ?? null, msg.csq, msg.deviceType, msg.iccid, id);
     if (!fixes.length && msg.batteryPercent != null) this.db.prepare('UPDATE trk_trackers SET last_battery = ?, updated_at = ? WHERE id = ?').run(msg.batteryPercent, nowIso(), id);
   }
 

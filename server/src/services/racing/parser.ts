@@ -23,6 +23,8 @@ export interface TrackMessage {
   deviceName: string;
   fixes: Fix[];
   batteryPercent: number | null;
+  /** number of the SIM card, reported in GTINF */
+  iccid: string | null;
   /** mobile signal 0–31 (CSQ), reported in GTINF */
   csq: number | null;
   sendTime: Date | null;
@@ -103,10 +105,11 @@ export function parseMessage(raw: string): TrackMessage | null {
   }
 
   // GTINF of the GL300 family: state, ICCID, CSQ, BER, …, time of the last fix, battery %.
-  let csq: number | null = null;
+  let csq: number | null = null, iccid: string | null = null;
   if (type === 'GTINF' && /^(C3|2C|1A)/.test(protocolVersion)) {
     const c = num(f[5]), b = num(f[17]);
     if (c !== null && Number.isInteger(c) && c >= 0 && c <= 31) csq = c;
+    if (/^\d{17,21}[\dF]?$/i.test(f[4] ?? '')) iccid = f[4].toUpperCase();
     if (parseTime(f[16] ?? '') && b !== null && Number.isInteger(b) && b >= 0 && b <= 100) batteryPercent = b;
   }
 
@@ -125,6 +128,7 @@ export function parseMessage(raw: string): TrackMessage | null {
     fixes,
     batteryPercent,
     csq,
+    iccid,
     sendTime,
     count,
     reply,
