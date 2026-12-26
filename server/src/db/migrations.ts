@@ -658,5 +658,29 @@ ALTER TABLE trk_trackers ADD COLUMN profile_sent_at INTEGER;
 ALTER TABLE trk_trackers ADD COLUMN profile_tries INTEGER NOT NULL DEFAULT 0;
 `,
   },
+  {
+    version: 20,
+    name: 'events: boat class, format and scoring; fleets of up to 30',
+    sql: `
+-- What an event was before this choice existed: SSL47 in groups, points by place.
+ALTER TABLE events ADD COLUMN class_id TEXT NOT NULL DEFAULT 'ssl47';   -- racing/formats.ts CLASSES
+ALTER TABLE events ADD COLUMN class_name TEXT NOT NULL DEFAULT '';      -- for a class of its own
+ALTER TABLE events ADD COLUMN class_length REAL;
+ALTER TABLE events ADD COLUMN format TEXT NOT NULL DEFAULT 'groups';    -- groups | fleet
+ALTER TABLE events ADD COLUMN scoring TEXT NOT NULL DEFAULT 'places';   -- places | rrs | tp52
+ALTER TABLE event_teams ADD COLUMN country TEXT NOT NULL DEFAULT '';    -- flag of a team whose code is not a country's
+CREATE TABLE fleet_slots_v20 (
+  fleet_id TEXT NOT NULL REFERENCES fleets(id) ON DELETE CASCADE,
+  fleet_set_id TEXT NOT NULL REFERENCES fleet_sets(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL CHECK (position BETWEEN 1 AND 30),
+  team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  PRIMARY KEY (fleet_id, position),
+  UNIQUE (fleet_id, team_id)
+);
+INSERT INTO fleet_slots_v20 (fleet_id, fleet_set_id, position, team_id) SELECT fleet_id, fleet_set_id, position, team_id FROM fleet_slots;
+DROP TABLE fleet_slots;
+ALTER TABLE fleet_slots_v20 RENAME TO fleet_slots;
+`,
+  },
 ];
 

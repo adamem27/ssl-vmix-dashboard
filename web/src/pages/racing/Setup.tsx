@@ -14,7 +14,7 @@ import {
 } from './data';
 
 const INTRO: Record<StepKey, string> = {
-  event: 'Name, days and time zone.',
+  event: 'Name, days, boat class, format and points.',
   participants: 'The teams that take part. Click one for its boat, colour, trackers and more.',
   groups: 'Who sails with whom. Races are made for a group, and races ahead follow every change here.',
   trackers: 'Which tracker is on which boat. Races ahead follow; races already sailed keep theirs.',
@@ -62,7 +62,7 @@ export function SetupPage() {
           </ol>
         </nav>
         <section className="min-w-0 space-y-4" key={`${ov.event.id}${step}`}>
-          <div><h2 className="text-lg font-semibold text-ink-50">{steps[at].label}</h2><p className="text-sm text-ink-400">{INTRO[step]}</p></div>
+          <div><h2 className="text-lg font-semibold text-ink-50">{steps[at].label}</h2><p className="text-sm text-ink-400">{step === 'groups' && ov.event.format === 'fleet' ? 'Everybody races together. New participants come in by themselves.' : INTRO[step]}</p></div>
           {step === 'event' && <EventStep ov={ov} />}
           {step === 'participants' && <ParticipantsStep ov={ov} />}
           {step === 'groups' && <GroupsStep ov={ov} />}
@@ -205,7 +205,7 @@ function AddTeams({ ov, onClose }: { ov: Overview; onClose: () => void }) {
 
 function ParticipantForm({ ov, t, onClose }: { ov: Overview; t: Participant; onClose: () => void }) {
   const set = useSet(), team = useQuery({ queryKey: ['team', t.id], queryFn: () => api.get<Team>(`/api/teams/${t.id}`) });
-  const [f, setF] = useState({ boat: t.boat, color: t.ownColor, note: t.note, out: t.out }), [tr, setTr] = useState(t.trackers);
+  const [f, setF] = useState({ boat: t.boat, color: t.ownColor, note: t.note, out: t.out, country: t.country }), [tr, setTr] = useState(t.trackers);
   const [who, setWho] = useState<{ name: string; code: string; nickname: string; aliases: string } | null>(null);
   const db = team.data && { name: team.data.name, code: team.data.code, nickname: team.data.nickname, aliases: team.data.aliases.join(', ') }, w = who ?? db;
   const groups = groupsOf(ov, t.id), trackers = realTrackers(ov.trackers, ...t.trackers);
@@ -224,12 +224,13 @@ function ParticipantForm({ ov, t, onClose }: { ov: Overview; t: Participant; onC
         <div className="space-y-4">
           <h3 className="font-semibold text-ink-50">In this event</h3>
           <div className="grid grid-cols-[1fr_auto] gap-3">
-            <Field label="Boat" hint="Shown where trackers are given out."><input className="input" placeholder="e.g. SSL47 no. 3" maxLength={40} value={f.boat} onChange={(e) => setF({ ...f, boat: e.target.value })} /></Field>
+            <Field label="Boat" hint="Shown where trackers are given out."><input className="input" placeholder={`e.g. ${ov.event.boatClass.name} no. 3`} maxLength={40} value={f.boat} onChange={(e) => setF({ ...f, boat: e.target.value })} /></Field>
             <Field label="Colour on the map"><span className="flex items-center gap-2"><input type="color" className="h-9 w-14 cursor-pointer rounded border border-ink-700 bg-transparent" value={f.color ?? t.color} onChange={(e) => setF({ ...f, color: e.target.value })} />{f.color && <button type="button" className="text-xs text-ink-400 hover:text-ink-100 hover:underline" onClick={() => setF({ ...f, color: null })}>Use national</button>}</span></Field>
           </div>
           <div className="grid grid-cols-3 gap-3">
             {['Main tracker', 'Backup 1', 'Backup 2'].map((l, i) => <Field key={l} label={l}><TrackerSelect className="!mx-0 !w-full !border-ink-700" value={tr[i] ?? null} trackers={trackers} onChange={(v) => setTr(tr.map((x, k) => (k === i ? v : v != null && x === v ? null : x)))} /></Field>)}
           </div>
+          <Field label="Country" hint="For the flag in 3D, when the code is not a country's."><input className="input !w-28 font-mono uppercase" placeholder="GER" maxLength={3} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value.toUpperCase() })} /></Field>
           <Field label="Note"><textarea className="input min-h-[56px]" maxLength={500} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
           <label className="flex items-start gap-2 text-sm text-ink-200"><input type="checkbox" className="mt-1" checked={f.out} onChange={(e) => setF({ ...f, out: e.target.checked })} /><span>Out of the event<span className="block text-ink-500">Left out of races that have not started. Results so far stay.</span></span></label>
         </div>
@@ -295,7 +296,7 @@ function GroupsStep({ ov }: { ov: Overview }) {
               <h3 className="min-w-0 flex-1"><InlineText value={g.name} className="font-semibold text-ink-50" onSave={(v) => v && set(() => api.patch(`/api/fleets/${g.id}`, { name: v }))} /></h3>
               <span className={cx('shrink-0 text-xs', g.teams.length < g.size ? 'text-amber-300' : 'text-ink-500')}>{g.teams.length} of {g.size}</span>
               <Menu label={`More for ${g.name}`} items={[
-                { label: 'One more place', disabled: g.size >= 16, onClick: () => void set(() => api.patch(`/api/fleets/${g.id}`, { size: g.size + 1 })) },
+                { label: 'One more place', disabled: g.size >= 30, onClick: () => void set(() => api.patch(`/api/fleets/${g.id}`, { size: g.size + 1 })) },
                 { label: 'One place fewer', disabled: g.size <= Math.max(1, g.teams.length), onClick: () => void set(() => api.patch(`/api/fleets/${g.id}`, { size: g.size - 1 })) },
                 null,
                 { label: 'Delete…', danger: true, onClick: async () => { if (await ask(`Delete ${g.name}?`, `Its teams are without a group again.${warn(g.races.length)}`, 'Delete')) void set(() => api.del(`/api/fleets/${g.id}`), 'Deleted.'); } },
@@ -344,14 +345,14 @@ function StageMenu({ stage, current, onDelete }: { stage: Stage; current: boolea
 function NewStage({ ov, onClose, onDone }: { ov: Overview; onClose: () => void; onDone: (id: string) => void }) {
   const set = useSet(), teams = ov.teams.filter((t) => !t.out).length;
   const [f, setF] = useState({ name: ov.stages.length ? '' : 'Qualifying Series', size: '4', groups: String(Math.max(1, Math.ceil(teams / 4))), fill: ov.stages.length || !teams ? 'none' : 'code' });
-  const size = Number(f.size), groups = Number(f.groups), places = size * groups, ok = !!f.name.trim() && size >= 1 && size <= 16 && groups >= 1 && groups <= 26;
+  const size = Number(f.size), groups = Number(f.groups), places = size * groups, ok = !!f.name.trim() && size >= 1 && size <= 30 && groups >= 1 && groups <= 26;
   const save = async () => { const r: any = await set(() => api.post(`/api/racing/events/${ov.event.id}/stages`, { name: f.name, size, groups, fill: f.fill }), 'Stage created.'); if (r) { onDone(r.id); onClose(); } };
   return (
     <Modal open onClose={onClose} title="New stage" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => void save()}>Create stage</Button></>}>
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (ok) void save(); }}>
         <Field label="Name"><input className="input" placeholder="e.g. Quarterfinals" maxLength={120} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Teams in a group"><input className="input" type="number" min={1} max={16} value={f.size} onChange={(e) => setF({ ...f, size: e.target.value, groups: Number(e.target.value) > 0 && f.fill !== 'none' ? String(Math.max(1, Math.ceil(teams / Number(e.target.value)))) : f.groups })} /></Field>
+          <Field label="Teams in a group"><input className="input" type="number" min={1} max={30} value={f.size} onChange={(e) => setF({ ...f, size: e.target.value, groups: Number(e.target.value) > 0 && f.fill !== 'none' ? String(Math.max(1, Math.ceil(teams / Number(e.target.value)))) : f.groups })} /></Field>
           <Field label="Groups"><input className="input" type="number" min={1} max={26} value={f.groups} onChange={(e) => setF({ ...f, groups: e.target.value })} /></Field>
         </div>
         <Field label="Teams"><select className="input" value={f.fill} onChange={(e) => setF({ ...f, fill: e.target.value })}><option value="none">Leave the groups empty</option><option value="code">Put all {teams} teams in, by code</option><option value="draw">Draw all {teams} teams</option></select></Field>

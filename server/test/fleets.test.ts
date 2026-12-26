@@ -23,7 +23,7 @@ describe('fleets', () => {
     expect(detail.fleets[0].filled).toBe(4);
     expect(detail.fleets[0].complete).toBe(true);
     // DB constraint as a second line of defence
-    expect(() => db.prepare('INSERT INTO fleet_slots (fleet_id, fleet_set_id, position, team_id) VALUES (?, ?, 17, ?)').run(f1, setId, teams[4])).toThrow();
+    expect(() => db.prepare('INSERT INTO fleet_slots (fleet_id, fleet_set_id, position, team_id) VALUES (?, ?, 31, ?)').run(f1, setId, teams[4])).toThrow();
   });
 
   it('the Last Chance Race takes teams of the stage\'s other groups, which stay in their own group', () => {
@@ -94,7 +94,7 @@ describe('fleets', () => {
     d = fleets.getSetDetail(db, setId);
     expect(d.fleets[1].positions).toHaveLength(2);
     expect(() => fleets.setFleetSize(db, f2, 0)).toThrow(HttpError);
-    expect(() => fleets.setFleetSize(db, f2, 17)).toThrow(HttpError);
+    expect(() => fleets.setFleetSize(db, f2, 31)).toThrow(HttpError);
   });
 
   it('never contains the same team twice', () => {

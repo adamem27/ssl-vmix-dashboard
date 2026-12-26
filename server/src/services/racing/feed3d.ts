@@ -6,6 +6,7 @@
 // as local metres (x east, y north) from the scene origin, so an engine can place them without any geodesy.
 // The same frames over HTTP: GET /api/racing/races/<id>/feed/scene and …/feed/frames?from=&to=&hz= (offline renders).
 // Boats are `b<team code>` (bESP), marks `e<mark id>`. Spec: docs/FEED-3D.md
+import { boatClass } from './formats.js';
 import type http from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { project, type LatLon } from './geo.js';
@@ -58,10 +59,10 @@ class FeedRace {
     const elements = [...l.markNames].map(([id, name]) => ({ id: `e${id}`, name, tracked: (l.markKeys.get(id) ?? []).length > 0 }));
     return {
       type: 'scene', schema: FEED_SCHEMA,
-      race: { id: l.race.id, name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, raceNo: l.race.race_no, event: l.race.event_name, startAt: l.cfg.startAt ? new Date(l.cfg.startAt).toISOString() : null, upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144 },
+      race: { id: l.race.id, name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, raceNo: l.race.race_no, event: l.race.event_name, startAt: l.cfg.startAt ? new Date(l.cfg.startAt).toISOString() : null, upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144, boatClass: boatClass(l.race) },
       origin: this.origin, frame: 'local tangent plane: x = metres east, y = metres north of origin; headings in degrees true, clockwise from north',
       units: { distance: 'm', speed: 'm/s (and kn)', angle: 'deg', time: 'ms since epoch (UTC)' },
-      boats: l.actors.map((a) => ({ id: `b${a.sail}`, teamId: a.id, name: a.name, sail: a.sail, color: a.color, trackers: a.keys.length })),
+      boats: l.actors.map((a) => ({ id: `b${a.sail}`, teamId: a.id, name: a.name, sail: a.sail, flag: a.flag, color: a.color, trackers: a.keys.length })),
       elements,
       course: l.wpRows.map((w, i) => ({ index: i, kind: w.kind, label: w.label, elements: [w.mark_a_id, w.mark_b_id].filter((x) => x != null).map((x) => `e${x}`), rounding: w.rounding ?? null })),
     };

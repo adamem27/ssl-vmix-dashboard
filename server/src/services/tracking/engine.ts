@@ -4,6 +4,7 @@
  * It runs beside Show control's own 2 s sync and never touches the other titles.
  * Settings live in `tracking.config`; the GeoRacing token is kept apart in `tracking.token` and never sent back.
  */
+import { scoringOf } from '../racing/formats.js';
 import { correct, CorrectionAction, correctionMarks } from './corrections.js';
 import path from 'node:path';
 import { z } from 'zod';
@@ -508,10 +509,11 @@ export class TrackingEngine {
     const roster: TeamInfo[] = (fleet?.positions ?? []).filter((id): id is string => !!id).map((id) => teams.find((t) => t.id === id)).filter((t): t is NonNullable<typeof t> => !!t)
       .map((t) => ({ teamId: t.id, code: t.code, name: t.name, flag: flag(t), ranking: (t as any).ranking ?? '' }));
     let standing: FieldContext['standing'] = [];
+    const low = fleet ? scoringOf(this.ctx.db, fleet.id) : 'places';
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: (s.race?.id && c.status[s.race.id]) || undefined, tackAngles: { up: c.tackUp, down: c.tackDown },
+    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, low: low === 'places' ? undefined : low, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: (s.race?.id && c.status[s.race.id]) || undefined, tackAngles: { up: c.tackUp, down: c.tackDown },
       knockout: { on: c.knockout, title: c.koTitle || knockoutTitle(fleet?.name), cut: c.cutAfter, finalist: c.finalist, labels: c.koLabels, medals: c.medals }, koPiece: (name) => knockoutPiecePath(this.ctx, name),
       penalty: new Map(Object.entries((s.race?.id && c.penalty[s.race.id]) || {}).map(([actor, p]) => [info.get(actor)?.teamId ?? '', p] as [string, number]).filter(([id, p]) => id && p)) };
     this.memo = { key, v };

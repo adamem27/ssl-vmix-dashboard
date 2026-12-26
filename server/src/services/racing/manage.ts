@@ -3,6 +3,7 @@
 import { activeEvent, nowIso, type DB } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
 import { getTrackingConfig } from '../tracking/engine.js';
+import { kindOf, lowPoints, scoringOf } from './formats.js';
 import { saveResults, getResults, MAX_RACES } from '../results.js';
 import { copyCourseList } from './raceCourses.js';
 import { packLayers } from './layers.js';
@@ -311,7 +312,8 @@ export function setPassing(db: DB, raceId: number, teamId: string, waypointNo: n
 
 /**
  * Writes the race's places into the group's results (vMix graphics → Results), in the column of its race number:
- * points by place from the TRACKING GFX settings (1st = 4 … by default), 0 for a boat out of the race (its status shown).
+ * points by place from the TRACKING GFX settings (1st = 4 … by default), 0 for a boat out of the race (its status shown);
+ * in an event with low points as its rules say (formats.ts).
  */
 export function sendResults(db: DB, live: LiveRaces, raceId: number) {
   const r = getRace(db, raceId);
@@ -322,8 +324,10 @@ export function sendResults(db: DB, live: LiveRaces, raceId: number) {
   const pts = cfg.doublePoints ? cfg.pointsByPlace.map((p) => p * 2) : cfg.pointsByPlace;
   const res = getResults(db, r.fleet_id);
   const races = Math.max(res.races, r.race_no);
+  const scoring = scoringOf(db, r.fleet_id);
+  const low = scoring === 'places' ? null : lowPoints(scoring, snap.actors.map((a) => ({ id: a.id, rank: a.rank, finished: a.status === 'finished', status: a.committeeStatus })), res.rows.length);
   const rows = snap.actors.map((a) => {
-    const cell = a.committeeStatus ? '0' : a.status === 'finished' && a.rank != null ? String(pts[a.rank - 1] ?? 0) : '';
+    const cell = low ? String(low.get(a.id) ?? '') : a.committeeStatus ? '0' : a.status === 'finished' && a.rank != null ? String(pts[a.rank - 1] ?? 0) : '';
     const arr = Array.from({ length: races }, (_, i) => (i === r.race_no - 1 ? cell : (res.rows.find((x) => x.teamId === a.id)?.races[i] ?? '')));
     return { teamId: a.id, races: arr };
   });
@@ -379,16 +383,16 @@ export function overview(db: DB, live: LiveRaces, eventId?: string) {
       OR t.id IN (SELECT team_id FROM event_teams WHERE event_id = ?)
     ORDER BY t.code`).all(ev.id, ev.id, ev.id) as any[];
   const tt = db.prepare('SELECT team_id, slot, tracker_id FROM trk_team_trackers WHERE event_id = ?').all(ev.id) as { team_id: string; slot: number; tracker_id: number }[];
-  const own = new Map((db.prepare('SELECT * FROM event_teams WHERE event_id = ?').all(ev.id) as { team_id: string; boat: string; color: string | null; out: number; note: string }[]).map((x) => [x.team_id, x]));
+  const own = new Map((db.prepare('SELECT * FROM event_teams WHERE event_id = ?').all(ev.id) as { team_id: string; boat: string; color: string | null; out: number; note: string; country: string }[]).map((x) => [x.team_id, x]));
   return {
-    event: { id: ev.id, name: ev.name, timezone: ev.timezone, startsOn: ev.starts_on as string | null, days: ev.days as number, active: !!ev.is_active, course: eventCourse(db, ev.id) },
+    event: { id: ev.id, name: ev.name, timezone: ev.timezone, startsOn: ev.starts_on as string | null, days: ev.days as number, active: !!ev.is_active, course: eventCourse(db, ev.id), ...kindOf(ev) },
     stages: sets.map((s) => ({
       id: s.id, name: s.name,
       groups: fleets.filter((f) => f.setId === s.id).map((f) => ({ id: f.id, name: f.name, size: f.size, teams: slots.filter((x) => x.fleet_id === f.id).map((x) => ({ id: x.id, code: x.code, name: x.name })), races: races.filter((r) => r.fleet_id === f.id).map(raceDto) })),
     })),
     otherRaces: races.filter((r) => !r.fleet_id || !fleetName.has(r.fleet_id)).map(raceDto),
     teams: teams.map((x) => ({
-      id: x.id, code: x.code, name: x.name, color: own.get(x.id)?.color ?? teamColour(db, x.code), ownColor: own.get(x.id)?.color ?? null, boat: own.get(x.id)?.boat ?? '', out: !!own.get(x.id)?.out, note: own.get(x.id)?.note ?? '',
+      id: x.id, code: x.code, name: x.name, color: own.get(x.id)?.color ?? teamColour(db, x.code), ownColor: own.get(x.id)?.color ?? null, boat: own.get(x.id)?.boat ?? '', country: own.get(x.id)?.country ?? '', out: !!own.get(x.id)?.out, note: own.get(x.id)?.note ?? '',
       trackers: [1, 2, 3].map((s) => tt.find((y) => y.team_id === x.id && y.slot === s)?.tracker_id ?? null) })),
     trackers: listTrackers(db, ev.id),
     marks: listMarks(db, ev.id),
