@@ -11,6 +11,7 @@ import { Simulator } from './simulate.js';
 import type { TrackMessage } from './parser.js';
 import { confirmProfile, dueCommand } from './profile.js';
 import { setOwnSource } from '../tracking/source.js';
+import { RelayClient } from './relay.js';
 
 export interface RacingOptions {
   /** port the trackers send to (TCP and UDP); null = no receiver */
@@ -19,6 +20,10 @@ export interface RacingOptions {
   /** host:port of the trackers' previous server: every message is passed on there too ("tee") */
   upstream?: string;
   sendSack?: boolean;
+  /** this dashboard is the studio's copy in the cloud (copy.ts): the races are run in the studio */
+  studioCopy?: boolean;
+  /** the images' folder, for the flags of the copy */
+  assetsDir?: string;
   log?: (m: string) => void;
 }
 
@@ -30,6 +35,10 @@ export class Racing {
   readonly sim: Simulator;
   private dayTimer: NodeJS.Timeout | null = null;
   private ingest: ReturnType<typeof startIngest> | null = null;
+  /** the trackers received by another dashboard, in the cloud */
+  readonly relay: RelayClient;
+  /** commands from the dashboard in the studio, for trackers without an open connection: sent as the answer to their next message */
+  private waiting = new Map<string, string>();
   private pruneTimer: NodeJS.Timeout | null = null;
   /** what the receiver has seen (Trackers page) */
   stats = { messages: 0, fixes: 0, lastAt: 0, port: null as number | null, error: '', /** the previous server the messages also go to: it can set the trackers too */ upstream: null as string | null };
@@ -37,6 +46,10 @@ export class Racing {
   constructor(private db: DB, private opts: RacingOptions = {}) {
     this.live = new LiveRaces(db);
     this.sim = new Simulator(db);
+    this.relay = new RelayClient(db, {
+      log: opts.log, assetsDir: opts.assetsDir,
+      store: (msg, raw, remote, at) => { this.store(msg, raw, remote, at); return msg?.imei ? dueCommand(db, msg.imei) : null; },
+    });
     // TRACKING GFX reads our races without HTTP when its base URL is "own"
     const point = (race: string, mark: string) => { // a mark of the graphics → its number in the course, from 1
       const ids = db.prepare(`SELECT id, kind FROM trk_course_points WHERE race_id = ? AND kind <> 'extra_mark' ORDER BY seq, id`).all(Number(race)) as { id: number; kind: string }[];
@@ -61,6 +74,8 @@ export class Racing {
     });
   }
 
+  get isCopy() { return !!this.opts.studioCopy; }
+
   start() {
     const port = this.opts.trackPort;
     if (port) {
@@ -70,20 +85,22 @@ export class Racing {
           port, host: this.opts.trackHost, sendSack: this.opts.sendSack ?? true, log: this.opts.log,
           upstream: up ? { host: up[1], port: Number(up[2]) } : undefined,
           onError: (m) => { this.stats.error = m; },
-          onMessage: async (msg, raw, transport, remote) => { this.store(msg, raw, `${transport} ${remote}`); return msg?.imei ? dueCommand(this.db, msg.imei) : null; },
+          onMessage: async (msg, raw, transport, remote) => { this.store(msg, raw, `${transport} ${remote}`); return msg?.imei ? this.commandFor(msg.imei) : null; },
         });
         this.stats.port = port;
         this.stats.upstream = up ? this.opts.upstream! : null;
       } catch (e) { this.stats.error = String((e as Error).message); }
     }
-    this.dayTimer = setInterval(() => { try { raceDayTick(this.db, this.live, Date.now(), this.opts.log); } catch (e) { this.opts.log?.(`race day: ${(e as Error).message}`); } }, 2000);
-    this.dayTimer.unref();
+    this.relay.start();
+    if (!this.isCopy) this.dayTimer = setInterval(() => { try { raceDayTick(this.db, this.live, Date.now(), this.opts.log); } catch (e) { this.opts.log?.(`race day: ${(e as Error).message}`); } }, 2000);
+    this.dayTimer?.unref();
     this.pruneTimer = setInterval(() => this.prune(), 3600_000);
     this.pruneTimer.unref();
   }
 
   stop() {
     this.ingest?.stop();
+    this.relay.stop();
     this.sim.stop();
     if (this.dayTimer) clearInterval(this.dayTimer);
     if (this.pruneTimer) clearInterval(this.pruneTimer);
@@ -101,8 +118,22 @@ export class Racing {
     return sent;
   }
 
-  /** One tracker message: kept raw, and its fixes stored under the tracker (created on first contact). */
-  store(msg: TrackMessage | null, raw: string, remote = '') {
+  private commandFor(imei: string) {
+    const own = dueCommand(this.db, imei), passed = this.waiting.get(imei) ?? null;
+    if (own || !passed) return own;
+    this.waiting.delete(imei);
+    return passed;
+  }
+
+  /** A command the dashboard in the studio has for a tracker that talks to this one. */
+  passCommand(imei: string, text: string) {
+    const socket = this.ingest?.connection(imei);
+    if (socket) socket.write(text); else this.waiting.set(imei, text);
+  }
+
+  /** One tracker message: kept raw, and its fixes stored under the tracker (created on first contact). `heard`: when the
+   * tracker sent it, for one that was kept in the cloud meanwhile. */
+  store(msg: TrackMessage | null, raw: string, remote = '', heard = Date.now()) {
     const t = Date.now();
     this.db.prepare('INSERT INTO trk_raw (received_at, tracker_key, remote, message) VALUES (?, ?, ?, ?)').run(t, msg?.imei ?? null, remote, raw.slice(0, 2000));
     this.stats.messages++;
@@ -115,7 +146,7 @@ export class Racing {
     if (fixes.length) this.stats.fixes += insertFixes(this.db, id, fixes, t);
     const newest = msg.fixes.reduce<(typeof msg.fixes)[number] | null>((a, f) => (!a || f.time > a.time ? f : a), null);
     this.db.prepare('UPDATE trk_trackers SET last_msg_at = ?, last_msg_type = ?, last_hdop = COALESCE(?, last_hdop), last_csq = COALESCE(?, last_csq), model = COALESCE(?, model), iccid_seen = COALESCE(?, iccid_seen) WHERE id = ?')
-      .run(t, `${msg.type}${msg.kind === 'BUFF' ? ' (stored)' : ''}`, newest?.hdop ?? null, msg.csq, msg.deviceType, msg.iccid, id);
+      .run(Math.min(t, heard), `${msg.type}${msg.kind === 'BUFF' ? ' (stored)' : ''}`, newest?.hdop ?? null, msg.csq, msg.deviceType, msg.iccid, id);
     confirmProfile(this.db, id, msg);
     if (!fixes.length && msg.batteryPercent != null) this.db.prepare('UPDATE trk_trackers SET last_battery = ?, updated_at = ? WHERE id = ?').run(msg.batteryPercent, nowIso(), id);
   }

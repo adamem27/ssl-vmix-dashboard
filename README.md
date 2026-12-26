@@ -96,6 +96,8 @@ Dashboard może działać na serwerze w internecie (obsługa z dowolnego kompute
 
 Na własnym VPS: `docker build -t ssl-vmix . && docker run -d -p 4310:4310 -v ssl-data:/data -e DASHBOARD_PASSWORD=... ssl-vmix`, a przed tym HTTPS (np. Caddy).
 
+Do trackerów i publicznego playera 2D przy dashboardzie w studiu jest gotowy zestaw w folderze `cloud`, patrz [Studio i chmura](#studio-i-chmura).
+
 **Hosting współdzielony z DirectAdmin (np. seohost.pl), bez Dockera.** npm w tym panelu (CloudLinux) nie obsługuje workspaces, dlatego serwer używa gałęzi `deploy` z gotową, zbudowaną aplikacją (GitHub Actions odświeża ją po każdej zmianie na `main`; ręcznie: `npm run build && node scripts/build-deploy.mjs <folder>`). W panelu: Node.js App → Node 22, katalog aplikacji = folder z kodem (nie `public_html`), plik startowy `app.cjs`, zmienne `DASHBOARD_PASSWORD` i `DATA_DIR` (folder poza `public_html`). W SSH, po komendzie `source ...` z panelu: `git clone -b deploy https://github.com/adamem27/ssl-vmix-dashboard.git <folder>` (lub `git pull` przy aktualizacji), `npm install`, potem "Uruchom ponownie" w panelu.
 
 **2. Komputer z vMixem (Windows).** Potrzebny Node.js i to repo. Raz uruchom `install-vmix-sync.bat`: pyta o adres dashboardu, hasło i lokalny folder (domyślnie `C:\SSL-vMix`), startuje synchronizację i dodaje ją do autostartu Windows (zminimalizowane okno "SSL vMix sync", samo się restartuje). `uninstall-vmix-sync.bat` usuwa autostart. Co 2 sekundy:
@@ -136,7 +138,7 @@ Lista wysłanych plików jest zapisana w `DATA_DIR/commentator-site/sent.json`, 
 3. Otwórz `http://<IP-komputera-z-dashboardem>:4310` z innego komputera.
 4. Aby vMix widział przesłane grafiki, udostępnij katalog `data/assets` w sieci (np. udział SMB `\\DASHBOARD-PC\ssl-assets`, tylko do odczytu wystarczy) i wpisz tę ścieżkę w **Settings → Files & vMix paths**. Dashboard pokaże wtedy dla każdego pliku ścieżkę do użycia w vMix.
 
-Aplikacja nie ma logowania. Nie wystawiaj jej do internetu; używaj tylko w zaufanej sieci lokalnej.
+Bez ustawionego `DASHBOARD_PASSWORD` aplikacja nie pyta o hasło: używaj jej tak tylko w zaufanej sieci lokalnej. W internecie zawsze ustaw hasło i HTTPS.
 
 ### Trzy rodzaje ścieżek
 
@@ -298,9 +300,35 @@ Własny system trackingu jest częścią dashboardu: te same eventy, etapy, grup
 - **Profil trackera** (Event setup → Trackers → All trackers → **Set profile**, albo kliknięcie w kolumnie Profile): co ile sekund tracker zbiera pozycję i po ile pozycji wysyła w jednej wiadomości. `1x1` = co sekundę i od razu, `1x8` = co sekundę, paczka 8 pozycji co 8 s, `30x1` = co 30 s i od razu. Osobno dla łodzi, boi, wszystkich albo jednego trackera; do 15 pozycji w wiadomości (limit Queclinka).
   - Dashboard wysyła komendę `AT+GTFRI` połączeniem, którym tracker się zgłasza: od razu, gdy jest połączony po TCP, a po UDP przy najbliższej wiadomości (do 5 prób). Lista pokazuje, czy tracker potwierdził, i co naprawdę robi (zmierzone z odebranych pozycji). Bez odpowiedzi można skopiować komendę do SMS-a.
   - Obsługiwane: GL320M/GL320MG i GL300. Dla GL300W i GV600M nie mamy pewnego układu komendy, więc dashboard nic do nich nie wysyła, tylko mierzy. Komenda ustawia cały raport cykliczny: raport przy zmianie kursu i wykrywanie ruchu zostają wyłączone. Inne hasło trackera niż fabryczne wpisuje się w jego karcie.
+- **Studio i chmura**: patrz [niżej](#studio-i-chmura).
 - **Trackery** (Queclink) wysyłają na port TCP/UDP `TRACK_PORT` (domyślnie 5004; `0` wyłącza). Adres serwera w trackerze = adres tego komputera.
 - **Feed 3D (Unreal)**: `ws://<host>/feed/v1?race=ID` – opis w [docs/FEED-3D.md](docs/FEED-3D.md). API w stylu Georacing: `/gr?event=own&data=races`.
 - **Import archiwum Georacing**: Tracking → Import & outputs (przeciągnij zip) albo `npm run import:georacing -w server -- <plik.zip>`. Wyścigi trafiają do istniejących etapów i grup („Race 2 - Group D” → grupa D, wyścig 2), łodzie do drużyn po kodzie kraju. Ponowny import niczego nie dubluje.
+
+## Studio i chmura
+
+Dwa dashboardy, ta sama aplikacja. **Studio** steruje vMixem i zasila SSL 3D po sieci lokalnej. **Chmura** ma stały adres: odbiera trackery i pokazuje publiczny player 2D (`/live`). Oba liczą wyścig z tych samych pozycji.
+
+**Serwer w chmurze** (VPS z Dockerem, domena wskazująca na jego adres, otwarte porty 80, 443 i 5004 TCP/UDP):
+
+```bash
+git clone https://github.com/adamem27/ssl-vmix-dashboard.git && cd ssl-vmix-dashboard/cloud
+cp .env.example .env        # wpisz domenę i hasło
+docker compose up -d --build
+```
+
+HTTPS ustawia się sam (Caddy). W trackerach wpisz adres serwera i port 5004.
+
+**Studio**: Tracking → Import & outputs → „Cloud: trackers and public player”: adres `https://…` i hasło. Dashboard łączy się na zewnątrz (`/relay/v1`), więc w routerze nic nie otwierasz.
+- Po przerwie w internecie dostaje brakujące wiadomości trackerów od miejsca, w którym skończył. Pierwsze połączenie pobiera ostatnie 2 godziny.
+- `STUDIO_COPY=1` (ustawione w zestawie) robi z chmury kopię studia: wydarzenia, drużyny, flagi, grupy, boje, trasy, starty, DNF i kary przechodzą tam po każdej zmianie i **zastępują** to, co tam było. Telefony, PIN-y kart, załogi i grafiki nie są wysyłane. Bez tej zmiennej chmura przekazuje tylko trackery i zachowuje własne dane.
+- Przełącznik „Open to the public” w studiu działa też w chmurze. Kod iframe w studiu ma od razu adres chmury.
+- Player w chmurze ma pozycje, które sam odebrał. Archiwum zaimportowane w studiu nie jest tam wysyłane.
+- Kopii może używać jeden dashboard naraz; zapasowy przejmuje ją po 30 s ciszy głównego.
+
+**Wspólny czas**: Tracking GFX → Data delay (0–30 s) opóźnia overlay, a SSL 3D (od 0.13) bierze tę samą wartość. Pod suwakiem widać, czy 3D pokazuje tę samą chwilę i ile sekund potrzebuje najmniej (przy trackerach nadających co 5 s około 10 s). Kamery opóźnia się o tyle samo w vMixie.
+
+**Adres dla innych komputerów** (3D, Companion, przeglądarka operatora) jest w Import & outputs → „This dashboard on other computers”.
 
 ## Architektura
 

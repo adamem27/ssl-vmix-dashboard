@@ -97,7 +97,8 @@ export function georacingCompat(db: DB, live: LiveRaces, q: CompatQuery): [numbe
   const lead = ranked[0];
   const leadD = lead ? progress(lead) : 0;
   if (q.data === 'live') {
-    return [200, [{ time: nowIso, positions: [
+    // shown: the moment the order and the positions are of (ours only: Georacing does not say)
+    return [200, [{ time: nowIso, shown: snap.shown, positions: [
       ...ranked.map((a) => ({
         id: a.id, type: 1, r: a.rank ?? 9999, d: r1(progress(a)), lt: r7(a.lat ?? 0), lg: r7(a.lon ?? 0), s: r1((a.speedKn ?? 0) * KN_TO_MS), h: Math.round(a.course ?? 0), cl: 255,
         gap: String(a.gapS ?? 0), gap_d: String(r1(Math.max(0, leadD - progress(a)))), gap_t: String(a.gapS ?? 0), quality: a.ageS != null && a.ageS < 10 ? '99' : '0',

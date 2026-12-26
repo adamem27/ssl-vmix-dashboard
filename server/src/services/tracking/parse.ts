@@ -20,7 +20,8 @@ export interface GrLivePos {
   id: string; type: number; rank: number; distance: number; lat: number; lng: number; speed: number; heading: number;
   gap: number; gapDistance: number; gapTime: number; finishTime: string; lastDataTime: string; quality: string;
 }
-export interface GrLiveFrame { time: string; positions: GrLivePos[] }
+/** `shown`: the moment the positions are of, when the source says it (this dashboard's own tracking) */
+export interface GrLiveFrame { time: string; shown?: string; positions: GrLivePos[] }
 export interface GrRank {
   id: string; name: string; startNumber: string; nationality: string; flagUrl: string; rank: number; distance: number;
   speedMs: number; speedKn: number; heading: number; lat: number; lng: number; finishTime: string; gap: number; gapLastData: number;
@@ -99,7 +100,7 @@ export function parseLive(v: unknown): GrLiveFrame | null {
   if (a[0] && Array.isArray(a[0].positions)) {
     // several frames: keep the newest
     const f = a.reduce((x, y) => (Date.parse(y.time) > Date.parse(x.time) ? y : x));
-    return { time: str(f.time), positions: arr(f.positions).map(livePos) };
+    return { time: str(f.time), ...(f.shown && { shown: str(f.shown) }), positions: arr(f.positions).map(livePos) };
   }
   return { time: '', positions: a.map(livePos) };
 }

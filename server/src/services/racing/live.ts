@@ -449,7 +449,8 @@ export class LiveRace {
   snapshot() {
     const l = this.loaded;
     const now = Date.now();
-    const rank = new Map(this.engine.ranking(now, this.shownAt(now)).map((r) => [r.id, r]));
+    const shown = this.shownAt(now);
+    const rank = new Map(this.engine.ranking(now, shown).map((r) => [r.id, r]));
     const start = l.cfg.startAt;
     const state = raceState(l.race, now);
     const lastBoat = Math.max(0, ...l.actors.flatMap((a) => a.keys.map((k) => this.latest.get(k)?.t ?? 0)));
@@ -518,6 +519,7 @@ export class LiveRace {
         hidden: hiddenLayers(l.race.hidden),
       },
       now: new Date(now).toISOString(),
+      shown: new Date(shown).toISOString(),
       course,
       // buoys and the committee boat with trackers: when each was last heard (a silent one is drawn at its last place)
       markSignals: [...l.markKeys].filter(([, keys]) => keys.length).map(([mid, keys]) => {

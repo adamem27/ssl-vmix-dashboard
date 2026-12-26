@@ -22,6 +22,8 @@ export interface Tracker {
   lat: number | null; lon: number | null; team: { teamId: string; code: string; slot: number } | null; mark: string | null; /** seconds between its messages, when its profile is confirmed */ everyS: number | null;
 }
 export interface Mark { id: number; name: string; role: string; tracker1_id: number | null; tracker2_id: number | null; lat: number | null; lon: number | null; sort: number }
+/** The trackers received by a dashboard in the cloud (server: services/racing/relay.ts). */
+export interface Relay { on: boolean; url: string; hasPassword: boolean; state: 'off' | 'connecting' | 'connected' | 'error'; error: string; messages: number; lastAt: number | null; /** the races for the public player there; null = that dashboard is not a copy of this one */ copy: { at: number | null; error: string } | null }
 export interface Overview {
   event: { id: string; name: string; timezone: string; startsOn: string | null; days: number; active: boolean; /** what new races get */ course: CourseBuild | null } & EventKind;
   stages: Stage[];
@@ -30,6 +32,9 @@ export interface Overview {
   trackers: Tracker[];
   marks: Mark[];
   live: number[];
+  relay?: Relay;
+  /** this dashboard is the studio's copy in the cloud */
+  copy?: boolean;
   receiver: { messages: number; fixes: number; lastAt: number; port: number | null; error: string; upstream?: string | null };
   /** a finished race writes its points into Teams & results → Results by itself */
   autoResults: boolean;

@@ -1,0 +1,26 @@
+# The dashboard in the cloud: receives the trackers (port 5004) and shows the public 2D player (https://DOMAIN/live).
+# Start: copy .env.example to .env, fill it in, then: docker compose up -d --build
+services:
+  dashboard:
+    build: ..
+    restart: unless-stopped
+    environment:
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?set it in .env}
+      STUDIO_COPY: "1" # its races are replaced by those of the dashboard in the studio
+    ports:
+      - "5004:5004"
+      - "5004:5004/udp"
+    volumes:
+      - data:/data
+  web: # https with a certificate of its own, renewed by itself
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?set it in .env} --to dashboard:4310
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy:/data
+volumes:
+  data:
+  caddy:
