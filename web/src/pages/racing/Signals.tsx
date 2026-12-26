@@ -8,12 +8,12 @@ import { fmtAge, useAct } from './data';
 export interface TrackerSignal {
   id: number; slot: number; key: string; label: string; kind: string; model: string | null;
   fixAgeS: number | null; delayS: number | null; lat: number | null; lon: number | null; sogKn: number | null; cog: number | null; hdop: number | null;
-  msgAgeS: number | null; msgType: string | null; battery: number | null; csq: number | null; perMin: number;
+  msgAgeS: number | null; msgType: string | null; battery: number | null; csq: number | null; everyS: number | null; perMin: number;
 }
 export interface SignalRow { type: 'boat' | 'mark' | 'free'; id: string; code: string; name: string; color: string | null; trackers: TrackerSignal[] }
 
 type Health = 'ok' | 'late' | 'lost' | 'off' | 'never';
-const health = (t: TrackerSignal): Health => (t.fixAgeS == null ? 'never' : t.fixAgeS < 30 ? 'ok' : t.fixAgeS < 300 ? 'late' : t.fixAgeS < 86_400 ? 'lost' : 'off');
+const health = (t: TrackerSignal): Health => (t.fixAgeS == null ? 'never' : t.fixAgeS < Math.max(30, 1.5 * (t.everyS ?? 0) + 15) ? 'ok' : t.fixAgeS < 300 ? 'late' : t.fixAgeS < 86_400 ? 'lost' : 'off');
 const tone: Record<Health, PillTone> = { ok: 'green', late: 'amber', lost: 'live', off: 'grey', never: 'grey' };
 const word: Record<Health, string> = { ok: 'Online', late: 'Late', lost: 'Lost', off: 'Off', never: 'No data' };
 /** the best tracker of an element decides how the element is doing */
@@ -111,7 +111,7 @@ export function SignalTable({ raceId }: { raceId?: number }) {
                       <td><Gps v={t.hdop} /></td>
                       <td className="num">{t.sogKn != null && <>{t.sogKn.toFixed(1)} kn{t.cog != null && <span className="ml-2 inline-block w-8 text-ink-500">{Math.round(t.cog)}°</span>}</>}</td>
                       <td className="num">{t.perMin || ''}</td>
-                      <td className={cx('num', (t.delayS ?? 0) > 15 && 'text-amber-300')}>{t.delayS != null ? fmtAge(t.delayS) : ''}</td>
+                      <td className={cx('num', (t.delayS ?? 0) > Math.max(15, 5 + (t.everyS ?? 0)) && 'text-amber-300')}>{t.delayS != null ? fmtAge(t.delayS) : ''}</td>
                       <td className="text-ink-400">{t.msgAgeS != null && <>{t.msgType && `${msgName(t.msgType)}, `}{fmtAge(t.msgAgeS)}</>}</td>
                     </> : <td colSpan={10} className="text-ink-500">No tracker</td>}
                   </tr>

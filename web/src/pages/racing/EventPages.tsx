@@ -5,6 +5,7 @@ import { api } from '../../api';
 import { Button, cx, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useToast } from '../../components/ui';
 import { Colour, Icon, Menu, MenuItem, PageHead, Pill, PillTone, Popover, Search, Tabs } from '../../components/kit';
 import { SignalTable } from './Signals';
+import { ProfileDialog } from './TrackerProfile';
 import { TrackerList } from './Trackers';
 import { eventDates, NotCurrent, PlanDay } from './Events';
 import { dayKey, dayName, eventDays, fmtAge, fmtTime, Mark, Overview, RaceItem, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
@@ -269,7 +270,7 @@ export function TrackersPanel({ ov }: { ov: Overview }) {
   const [q, setQ] = useState('');
   const [showArchive, setShowArchive] = useState(false);
   const [view, setView] = useState<'teams' | 'trackers'>('teams');
-  const [onlyMissing, setOnlyMissing] = useState(false);
+  const [onlyMissing, setOnlyMissing] = useState(false), [profile, setProfile] = useState(false);
   const byId = new Map(ov.trackers.map((t) => [t.id, t]));
   const racing = ov.teams.filter((t) => !t.out || t.trackers.some(Boolean)), url = `/api/racing/events/${ov.event.id}/trackers`;
   const teams = racing.filter((t) => (!onlyMissing || !t.trackers.some(Boolean)) && (!q || `${t.code} ${t.name}`.toLowerCase().includes(q.toLowerCase())));
@@ -278,13 +279,14 @@ export function TrackersPanel({ ov }: { ov: Overview }) {
   const spare = realTrackers(ov.trackers).filter((t) => t.state === 'ok' && !t.team && !t.mark).length;
   return (
     <div className="space-y-4">
-      {dialog}
+      {dialog}{profile && <ProfileDialog ov={ov} onClose={() => setProfile(false)} />}
       <Tabs label="Trackers" value={view} onChange={setView} items={[{ key: 'teams', label: 'By team', count: racing.length }, { key: 'trackers', label: 'All trackers', count: realTrackers(ov.trackers).length }]}
         right={view === 'teams' && <>
           {missing > 0 && <button aria-pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)} className={cx('h-8 rounded-md border px-2.5 text-sm', onlyMissing ? 'border-accent-500 bg-accent-500/15 text-accent-300' : 'border-ink-700 text-ink-300 hover:bg-ink-800')}>{missing} without a tracker</button>}
           <Search value={q} onChange={setQ} placeholder="Team" />
           <Menu items={[
             { label: 'Give free trackers in order', hint: `${spare} free`, disabled: !spare || !missing, onClick: () => void act(() => api.post(`${url}/fill`), 'Trackers given, in the order of their names.') },
+            { label: 'Tracker profile…', hint: 'every … s', onClick: () => setProfile(true) },
             { label: 'Take all off for a new morning…', disabled: !given, onClick: async () => { if (await ask('Take all trackers off the boats?', 'Every boat of this event is left without a tracker until you give them out again. Races already sailed keep theirs.', 'Take all off')) void act(() => api.post(`${url}/clear`), 'All trackers are free.'); } },
             null,
             { label: showArchive ? 'Hide imported archive trackers' : 'Show imported archive trackers', onClick: () => setShowArchive(!showArchive) },

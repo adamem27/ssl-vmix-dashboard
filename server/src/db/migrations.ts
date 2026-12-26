@@ -645,5 +645,18 @@ ALTER TABLE trk_trackers ADD COLUMN serial TEXT NOT NULL DEFAULT '';
 ALTER TABLE trk_trackers ADD COLUMN state TEXT NOT NULL DEFAULT 'ok';     -- ok | repair | lost
 `,
   },
+  {
+    version: 19,
+    name: 'trackers: profile (how often they take and send positions)',
+    sql: `
+ALTER TABLE trk_trackers ADD COLUMN cmd_password TEXT NOT NULL DEFAULT ''; -- '' = the factory password of the model
+ALTER TABLE trk_trackers ADD COLUMN collect_s INTEGER;                     -- wanted: a position every ... s
+ALTER TABLE trk_trackers ADD COLUMN send_s INTEGER;                        -- wanted: a message every ... s
+ALTER TABLE trk_trackers ADD COLUMN profile_state TEXT NOT NULL DEFAULT ''; -- waiting | set | failed | changed
+ALTER TABLE trk_trackers ADD COLUMN profile_serial TEXT;                   -- of the command, comes back in the tracker's answer
+ALTER TABLE trk_trackers ADD COLUMN profile_sent_at INTEGER;
+ALTER TABLE trk_trackers ADD COLUMN profile_tries INTEGER NOT NULL DEFAULT 0;
+`,
+  },
 ];
 

@@ -4,10 +4,11 @@
 import { nowIso, type DB } from '../../db/db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { ensureTracker } from './manage.js';
+import { measured, profileCommand, profileLimits, type ProfileState } from './profile.js';
 
 export const STATES = ['ok', 'repair', 'lost'] as const;
-export interface TrackerInput { key?: unknown; label?: unknown; phone?: unknown; iccid?: unknown; operator?: unknown; pin?: unknown; validUntil?: unknown; serial?: unknown; state?: unknown; notes?: unknown; kind?: unknown }
-interface Row { id: number; key: string; label: string; model: string | null; phone: string; iccid: string; iccid_seen: string | null; operator: string; pin: string; valid_until: string | null; serial: string; state: string; notes: string; last_msg_at: number | null; last_fix_at: number | null }
+export interface TrackerInput { key?: unknown; label?: unknown; phone?: unknown; iccid?: unknown; operator?: unknown; pin?: unknown; validUntil?: unknown; serial?: unknown; state?: unknown; notes?: unknown; kind?: unknown; cmdPassword?: unknown }
+interface Row { id: number; key: string; label: string; model: string | null; phone: string; iccid: string; iccid_seen: string | null; operator: string; pin: string; valid_until: string | null; serial: string; state: string; notes: string; last_msg_at: number | null; last_fix_at: number | null; cmd_password: string; collect_s: number | null; send_s: number | null; profile_state: ProfileState; profile_serial: string | null; profile_sent_at: number | null }
 
 const REAL = `kind NOT IN ('archive', 'sim')`;
 const text = (v: unknown, max: number, what: string) => { const s = String(v ?? '').trim(); if (s.length > max) throw badRequest(`${what}: at most ${max} characters.`); return s; };
@@ -24,8 +25,9 @@ const CLEAN: Record<string, (v: unknown) => string | null> = {
   serial: (v) => text(v, 60, 'Serial number'),
   state: (v) => { const s = String(v ?? 'ok') || 'ok'; if (!(STATES as readonly string[]).includes(s)) throw badRequest('State: ok, repair or lost.'); return s; },
   notes: (v) => text(v, 1000, 'Note'),
+  cmd_password: (v) => { const s = String(v ?? '').trim(); if (s && !/^[\w-]{4,20}$/.test(s)) throw badRequest('Tracker password: 4 to 20 letters or digits.'); return s; },
 };
-const COLUMN: Record<string, string> = { validUntil: 'valid_until' };
+const COLUMN: Record<string, string> = { validUntil: 'valid_until', cmdPassword: 'cmd_password' };
 
 /** The number of a tracker is on one tracker only; archive and simulated ones do not count. */
 export function numberTaken(db: DB, label: string, exceptId = 0): string | null {
@@ -41,6 +43,8 @@ export function trackerDetails(db: DB) {
   return (db.prepare(`SELECT * FROM trk_trackers WHERE ${REAL} ORDER BY label = '', label, key`).all() as Row[]).map((r) => ({
     id: r.id, key: r.key, label: r.label, model: r.model, phone: r.phone, iccid: r.iccid, /** read from the tracker's own status message */ iccidSeen: r.iccid_seen,
     operator: r.operator, pin: r.pin, validUntil: r.valid_until, serial: r.serial, state: r.state, notes: r.notes, /** has sent something: its IMEI is right and it cannot be deleted */ heard: heard(db, r),
+    /** opens the tracker to commands; empty = the one of the factory */ cmdPassword: r.cmd_password,
+    collectS: r.collect_s, sendS: r.send_s, profileState: r.profile_state, profileSentAt: r.profile_sent_at, /** null = this model cannot be set from here */ limits: profileLimits(r.model), /** the command as text, for an SMS */ command: profileCommand(r), measured: measured(db, r.id),
   }));
 }
 

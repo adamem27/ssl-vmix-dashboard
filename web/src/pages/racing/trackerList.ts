@@ -1,7 +1,9 @@
 // A list of trackers pasted from Excel or typed: which column is what, by its heading or else by how the values look.
 export type TrackerState = 'ok' | 'repair' | 'lost';
 export interface TrackerFields { key: string; label: string; phone: string; iccid: string; operator: string; pin: string; validUntil: string; serial: string; state: TrackerState; notes: string }
-export interface TrackerDetail extends Omit<TrackerFields, 'validUntil'> { id: number; validUntil: string | null; model: string | null; iccidSeen: string | null; heard: boolean }
+export interface TrackerDetail extends Omit<TrackerFields, 'validUntil'> { id: number; validUntil: string | null; model: string | null; iccidSeen: string | null; heard: boolean; cmdPassword: string;
+  /** the wanted profile, how far it got, and what the tracker is seen doing */
+  collectS: number | null; sendS: number | null; profileState: '' | 'waiting' | 'set' | 'failed' | 'changed'; profileSentAt: number | null; limits: { minCollect: number } | null; command: string | null; measured: { collectS: number; sendS: number } | null }
 
 type Key = keyof TrackerFields;
 /** In this order: “Phone number of the SIM card” is a phone, “Serial number” is not our number. */
