@@ -103,8 +103,8 @@ test('mark rounding direction: only the correct side counts', () => {
     (c.waypoints[1] as any).rounding = rounding;
     return c;
   };
-  const eastSide = sail([[0, -40], [30, 950], [30, 1050], [30, 1200]], 4, T0 - 5_000); // mark on the left (port)
-  const westSide = sail([[0, -40], [-30, 950], [-30, 1050], [-30, 1200]], 4, T0 - 5_000); // mark on the right (starboard)
+  const eastSide = sail([[0, -40], [30, 950], [30, 1030], [-30, 1030], [-30, 800]], 4, T0 - 5_000); // mark on the left (port)
+  const westSide = sail([[0, -40], [-30, 950], [-30, 1030], [30, 1030], [30, 800]], 4, T0 - 5_000); // mark on the right (starboard)
   const passed = (rounding: 'port' | 'starboard', fixes: Fix[]) => {
     const e = new RaceEngine(cfg(rounding));
     run(e, { a: fixes });
@@ -114,6 +114,28 @@ test('mark rounding direction: only the correct side counts', () => {
   assert.equal(passed('port', westSide), 1); // start only
   assert.equal(passed('starboard', westSide), 2);
   assert.equal(passed('starboard', eastSide), 1);
+});
+
+test('a boat round the mark is ahead at once, not only when it leaves the circle', () => {
+  const c = config() as any; c.waypoints[1].rounding = 'port'; c.windFrom = () => 0;
+  const e = new RaceEngine(c);
+  const first = sail([[0, -40], [10, 980], [10, 1010], [-10, 1010], [-15, 980]], 4, T0 - 5_000); // 25 m down the run, still inside the 45 m circle
+  const end = first.at(-1)!.t;
+  run(e, { first, behind: sail([[50, -40], [30, 960]], 4, end - 252_000) });
+  const rows = e.ranking(end);
+  assert.deepEqual(rows.map((r) => [r.id, r.passedCount]), [['first', 2], ['behind', 1]]);
+  const top = first.find((f, i) => i > 0 && f.lat > ll(0, 1005).lat && f.lon <= ll(0, 0).lon)!;
+  assert.ok(Math.abs(rows[0].passings[1].t - top.t) <= 1000, 'timed at the top of the mark');
+});
+
+test('crossing in front of the mark and sailing on up the leg is not a rounding; going round it later is', () => {
+  const c = config() as any; c.waypoints[1].rounding = 'port';
+  const e = new RaceEngine(c);
+  const out = sail([[0, -40], [-60, 930], [80, 1050]], 4, T0 - 5_000); // on port tack, 30 m short of the mark (Rio 2026: counted a minute early)
+  run(e, { a: out });
+  assert.equal(e.ranking(out.at(-1)!.t)[0].passedCount, 1);
+  run(e, { a: sail([[80, 1050], [-60, 1030], [-60, 800]], 4, out.at(-1)!.t + 1000) });
+  assert.equal(e.ranking(T0 + 900_000)[0].passedCount, 2);
 });
 
 test('committee override forces a passing time once the boat has data after it', () => {
