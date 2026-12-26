@@ -6,7 +6,7 @@ import { CSS } from '@dnd-kit/utilities';
 import { api } from '../api';
 import { Button, cx, ErrorBox, Loading, useConfirm, useToast } from '../components/ui';
 import { SaveInput, SaveTextArea } from '../components/fields';
-import { FoldTitle, useFold } from '../components/fold';
+import { Section } from '../components/fold';
 
 interface GField { key: string; label: string; type?: 'text' | 'select' | 'list' | 'image'; options?: string[]; placeholder?: string; default?: string; wide?: boolean; hint?: string; only?: string[]; hidden?: boolean }
 interface GKind { kind: string; label: string; sheet: string; description: string; fields: GField[] }
@@ -77,7 +77,6 @@ function KindPanel({ k, sets, auto }: { k: GKind; sets: GSet[]; auto?: TickerAut
   const refresh = () => qc.invalidateQueries({ queryKey: ['graphic-sets'] });
   const run = async (fn: () => Promise<unknown>) => { try { await fn(); await refresh(); } catch (e) { toast.error(e); } };
   const add = () => run(() => api.post('/api/graphic-sets', { kind: k.kind, name: `${k.label === 'Tickers' ? 'Ticker' : k.label} ${sets.length + 1}` }));
-  const [open, setOpen] = useFold(`gsets:${k.kind}`);
   const dup = (s: GSet) => run(() => api.post('/api/graphic-sets', { kind: k.kind, name: `${s.name} copy`, copyFrom: s.id }));
   const groups = groupsOf(k, sets);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
@@ -103,19 +102,15 @@ function KindPanel({ k, sets, auto }: { k: GKind; sets: GSet[]; auto?: TickerAut
   };
 
   return (
-    <section id={`g-${k.kind}`} className="card scroll-mt-28">
-      <header className={`flex flex-wrap items-center gap-2 px-3 py-2 ${open ? 'border-b border-ink-800' : ''}`}>
-        <FoldTitle open={open} onToggle={() => setOpen(!open)}>{k.label} <span className="font-normal normal-case text-ink-500">{sets.length}</span></FoldTitle>
-        {open && <span className="text-xs text-ink-500">{k.description}{k.kind !== 'tickertop' && <> In the Excel “General” sheet as Graphic “{k.label}”, Version = the name of the card.</>}</span>}
-        {open && <Button size="sm" className="ml-auto" onClick={add}>+ New version</Button>}
-      </header>
-      {open && groups.map((grp, g) => (
+    <Section id={`gsets:${k.kind}`} title={k.label} sum={`${sets.length} ${sets.length === 1 ? 'version' : 'versions'}`} right={<Button size="sm" variant="primary" onClick={add}>+ New version</Button>} body="pb-1">
+      <p className="px-4 pt-3 text-[13px] text-ink-400">{k.description}{k.kind !== 'tickertop' && <> In the Excel “General” sheet as Graphic “{k.label}”, Version = the name of the card.</>}</p>
+      {groups.map((grp, g) => (
         <div key={g}>
           {grp.label && <h3 className="px-3 pt-3 text-[11px] font-semibold  text-ink-400">{grp.label} <span className="font-normal normal-case text-ink-500">· {grp.items.length} · in the order of its keys; drag ⠿ or use ▲▼ to move, the Stream Deck field changes the page</span></h3>}
           {!grp.label && sets.length > 1 && <p className="px-3 pt-2 text-[11px] text-ink-500">Drag ⠿ or use ▲▼ to move a version: its row in the sheet and its Stream Deck key follow.</p>}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd(g)}>
           <SortableContext items={grp.items.map((x) => x.id)} strategy={rectSortingStrategy}>
-          <div className={cx('grid gap-3 md:grid-cols-2 2xl:grid-cols-3', grp.items.length ? 'p-3' : 'px-3 pb-1')}>
+          <div className={cx('grid gap-3 xl:grid-cols-2 min-[1900px]:grid-cols-3', grp.items.length ? 'p-3' : 'px-3 pb-1')}>
         {grp.items.map((s, i) => (
           <SortableCard key={s.id} id={s.id}>{(handle) => (<>
             <div className="flex items-center gap-1 border-b border-ink-800 px-2 py-1.5">
@@ -163,9 +158,9 @@ function KindPanel({ k, sets, auto }: { k: GKind; sets: GSet[]; auto?: TickerAut
           </DndContext>
         </div>
       ))}
-      {open && !sets.length && <p className="px-4 pb-4 text-sm text-ink-500">No versions yet. Add one to put it in the Excel file.</p>}
+      {!sets.length && <p className="px-4 pb-4 text-sm text-ink-500">No versions yet. Add one to put it in the Excel file.</p>}
       {dialog}
-    </section>
+    </Section>
   );
 }
 

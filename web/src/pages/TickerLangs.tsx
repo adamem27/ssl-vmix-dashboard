@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
-import { FoldTitle, useFold } from '../components/fold';
+import { Section } from '../components/fold';
 import { Button, cx, useToast } from '../components/ui';
 
 interface Slot { on: boolean; lang: string; host: string; input: string; field: string }
@@ -16,10 +16,9 @@ interface LangsData {
 
 /** Show control → Ticker languages: the bottom ticker translated by DeepL onto the streaming PCs' ticker inputs. */
 export function TickerLangsPanel() {
-  const [open, setOpen] = useFold('show:Ticker languages');
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useQuery({ queryKey: ['ticker-langs'], queryFn: () => api.get<LangsData>('/api/ticker-langs'), refetchInterval: open ? 3000 : false });
+  const q = useQuery({ queryKey: ['ticker-langs'], queryFn: () => api.get<LangsData>('/api/ticker-langs'), refetchInterval: 3000 });
   const d = q.data;
   const [slots, setSlots] = useState<Slot[] | null>(null);
   const [key, setKey] = useState('');
@@ -35,18 +34,15 @@ export function TickerLangsPanel() {
   const langs = [...new Set((d?.config.slots ?? []).filter((s) => s.lang).map((s) => s.lang))];
 
   return (
-    <section className="card">
-      <header className={cx('flex flex-wrap items-center gap-2 px-3 py-2', open && 'border-b border-ink-800')}>
-        <FoldTitle open={open} onToggle={() => setOpen(!open)}>Ticker languages</FoldTitle>
-        {open && d && <div className="ml-auto flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2 text-xs text-ink-300" title="Off: nothing is translated or sent; the local ticker works as always.">
-            <input type="checkbox" checked={d.config.enabled} onChange={(e) => run(() => api.put('/api/ticker-langs/config', { enabled: e.target.checked }))} /> On
-          </label>
-          <Button size="sm" onClick={() => run(() => api.post('/api/ticker-langs/send'), 'Sent again')}>Send now</Button>
-          <Button size="sm" variant="primary" disabled={!dirty} onClick={saveSlots}>Save</Button>
-        </div>}
-      </header>
-      {open && d && slots && <div className="space-y-4 p-3 text-sm">
+    <Section id="show:Ticker languages" title="Ticker languages" icon="globe" open={false} sum={!d ? '' : !d.config.enabled ? 'off' : `on · ${langs.length} ${langs.length === 1 ? 'language' : 'languages'}`}
+      right={d && <>
+        <label className="flex items-center gap-2 text-sm text-ink-200" title="Off: nothing is translated or sent; the local ticker works as always.">
+          <input type="checkbox" checked={d.config.enabled} onChange={(e) => run(() => api.put('/api/ticker-langs/config', { enabled: e.target.checked }))} /> On
+        </label>
+        <Button size="sm" onClick={() => run(() => api.post('/api/ticker-langs/send'), 'Sent again')}>Send now</Button>
+        <Button size="sm" variant="primary" disabled={!dirty} onClick={saveSlots}>Save</Button>
+      </>}>
+      {d && slots && <div className="space-y-4 text-sm">
         <p className="max-w-3xl text-xs text-ink-400">The bottom ticker (ssl_ticker) is translated by DeepL and written into a ticker input of another vMix, one language per slot. Only the text: switching that ticker on and off stays with the streaming vMix. Each message is translated once; team codes and sailors' names stay as they are. If DeepL or a streaming PC does not answer, the text there stays as it was and the slot shows why.</p>
 
         <div className="flex flex-wrap items-end gap-2">
@@ -117,6 +113,6 @@ export function TickerLangsPanel() {
             </table>}
         </div>
       </div>}
-    </section>
+    </Section>
   );
 }

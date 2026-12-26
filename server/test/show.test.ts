@@ -120,8 +120,10 @@ describe('show control', () => {
     v.calls.length = 0;
     await show.run('show:welcome');
     expect(v.calls).toEqual(['?Function=OverlayInput1In&Input=k1']);
+    expect(await show.tally()).toMatchObject({ vmix: true, onAir: [{ id: 'welcome', overlay: 1 }] }); // the strip on top of every page
     await show.run('out');
     expect(v.overlays[1]).toBe('');
+    expect((await show.tally()).onAir).toEqual([]);
     await show.run('show:welcome');
     v.calls.length = 0;
     v.calls.length = 0;

@@ -234,6 +234,14 @@ Na start generator dodaje 7 elementów z wymiarami i zaokrągleniami artboardów
 
 Kolumna **For** w tabeli elementów decyduje, w jakich barwach powstaje element: Teams (tylko drużyny), Neutral (tylko neutralne) albo Both (jedno i drugie). Elementy z „neutr” w nazwie lub nazwie pliku zostały przy aktualizacji jednorazowo oznaczone jako neutralne, pozostałe jako drużynowe. Neutralne elementy mają wypełnienie jak w finals-broadcast_ssl26_v2.ai (#1a1a1a, krycie 80%) i żółto-pomarańczową obwolutę w pełnym kolorze; wersja działa jak u drużyn (V1 pełna, V2 narasta, V3 narasta i zanika). Pliki trafiają do `PNG generator/NEUTRAL/NEUTRAL_<element>.png` i są w `/json/graphics` jako wiersz `NEUTRAL`. Kolumna **Gradient from** ustawia, z której strony zaczyna się gradient: lewa, prawa, góra albo dół (obwoluta obraca się razem z nim).
 
+## Wygląd panelu
+
+Dashboard i SSL 3D wyglądają i działają tak samo. **Czerwony = na antenie, zielony = gotowe albo PREVIEW, niebieski = włączone lub wybrane, bursztynowy = zwróć uwagę.**
+
+- Pasek na górze każdej strony pokazuje, co jest na antenie, oraz czy działają vMix, trackery i SSL 3D.
+- Opcje stoją w sekcjach z nazwą i krótkim stanem obok. Kliknięcie w nagłówek zwija sekcję, a przeglądarka to pamięta.
+- Długie strony (Settings, General graphics) mają działy w liście po lewej.
+
 ## Show control (dwa Stream Decki)
 
 Zakładka **Show control** prowadzi wszystkie grafiki z dwóch Stream Decków XL. Deck 1 ma program (strona 1 „A BEFORE”, strona 2 „C–E AFTER / BREAK”), deck 2 wyścig (strona 11 „B RACE” z drużynami grupy z Fleets i żeglarzami wybranej drużyny według numeru na koszulce, strona 12 „EXTRAS”: komunikaty, bugi, L-bar, lineup LT). Dolny rząd jest wszędzie taki sam: HOME, ◀, ▶, FALLBACK, UNDO, ALL OUT, PANIC (drugie naciśnięcie w ciągu 3 s).
@@ -295,7 +303,7 @@ Własny system trackingu jest częścią dashboardu: te same eventy, etapy, grup
 - **Poprawianie czasów**: Results → kliknij czas przy znaku, wpisz np. `12:00`, Enter. Puste pole przywraca czas z trackera.
 - **Player 2D**: `/player.html?race=ID` (pełny ekran, replay, do vMix Browser); bez `race` otwiera wyścig na żywo albo ostatni. Podkład mapy pobiera serwer dashboardu (OpenStreetMap, Esri), więc potrzebuje internetu; bez niego player działa na jednolitym tle. Stats: opis wyścigu, wykres miejsc i strat, czas prowadzenia. „Compare boats” porównuje 2–4 łodzie, a w ustawieniach mapy jest obrót do wiatru i pomiar odległości.
 - **Moduł na stronę www** (`/live`): mapa, ranking, powtórki i lista wyścigów w jednej ramce iframe. Kod do skopiowania: Tracking → Import & outputs. Pokazuje wyścig na żywo albo ostatni, `?race=ID` ustawia konkretny. Domyślnie wymaga hasła jak reszta; „Open to the public” otwiera go dla wszystkich (bez trackerów, baterii i prób generalnych), a panel dalej pyta o hasło.
-- **TRACKING GFX** czyta te wyścigi: On air → Tracking GFX → Setup → Data source „This dashboard's tracking”.
+- **TRACKING GFX** czyta te wyścigi: On air → Tracking GFX → Data source „This dashboard's tracking”.
 - **Lista trackerów** (Tracking → Trackers → All trackers): **Add tracker** albo **Paste a list** (wiersze z Excela z nagłówkami, kolumny w dowolnej kolejności). Do działania wystarczy IMEI. Reszta pomaga w obsłudze: nasz numer z naklejki (bez powtórzeń), telefon i numer karty SIM, operator, PIN, ważność, numer seryjny, stan i notatka. Tracker w naprawie albo zgubiony nie jest proponowany do łodzi i boi. Numer karty (ICCID) trackery GL300 podają same w komunikacie statusu; gdy różni się od wpisanego, lista to pokazuje. Danych SIM nie ma w playerze, na stronie publicznej ani w feedach.
 - **Profil trackera** (Event setup → Trackers → All trackers → **Set profile**, albo kliknięcie w kolumnie Profile): co ile sekund tracker zbiera pozycję i po ile pozycji wysyła w jednej wiadomości. `1x1` = co sekundę i od razu, `1x8` = co sekundę, paczka 8 pozycji co 8 s, `30x1` = co 30 s i od razu. Osobno dla łodzi, boi, wszystkich albo jednego trackera; do 15 pozycji w wiadomości (limit Queclinka).
   - Dashboard wysyła komendę `AT+GTFRI` połączeniem, którym tracker się zgłasza: od razu, gdy jest połączony po TCP, a po UDP przy najbliższej wiadomości (do 5 prób). Lista pokazuje, czy tracker potwierdził, i co naprawdę robi (zmierzone z odebranych pozycji). Bez odpowiedzi można skopiować komendę do SMS-a.
@@ -326,7 +334,7 @@ HTTPS ustawia się sam (Caddy). W trackerach wpisz adres serwera i port 5004.
 - Player w chmurze ma pozycje, które sam odebrał. Archiwum zaimportowane w studiu nie jest tam wysyłane.
 - Kopii może używać jeden dashboard naraz; zapasowy przejmuje ją po 30 s ciszy głównego.
 
-**Wspólny czas**: Tracking GFX → Data delay (0–30 s) opóźnia overlay, a SSL 3D (od 0.13) bierze tę samą wartość. Pod suwakiem widać, czy 3D pokazuje tę samą chwilę i ile sekund potrzebuje najmniej (przy trackerach nadających co 5 s około 10 s). Kamery opóźnia się o tyle samo w vMixie.
+**Wspólny czas**: Tracking GFX → Delay and 3D (0–30 s) opóźnia overlay, a SSL 3D (od 0.13) bierze tę samą wartość. Pod suwakiem widać, czy 3D pokazuje tę samą chwilę i ile sekund potrzebuje najmniej (przy trackerach nadających co 5 s około 10 s). Kamery opóźnia się o tyle samo w vMixie.
 
 **Adres dla innych komputerów** (3D, Companion, przeglądarka operatora) jest w Import & outputs → „This dashboard on other computers”.
 

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, Loading, useConfirm, useToast } from '../components/ui';
-import { FoldTitle, useFold } from '../components/fold';
+import { Section as Fold } from '../components/fold';
+import { IconName } from '../components/kit';
 
 interface DrawTeam { id: string; code: string; name: string; flag: string | null }
 interface DrawPick { teamId: string; group: string; place: number }
@@ -50,7 +51,7 @@ export function DrawPage() {
       {/* the screen and, next to it, the keys of the draw */}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <Preview seq={st.seq} />
-          <div className="rounded-lg border border-ink-800 bg-ink-900/60 p-4">
+          <div className="card p-4">
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold  text-ink-400">Steps of each team</span>
               <div className="ml-auto flex overflow-hidden rounded-md border border-ink-700 text-xs">
@@ -178,7 +179,7 @@ function Groups({ d, byId }: { d: DrawView; byId: Map<string, DrawTeam> }) {
   return (
     <div className="grid grid-cols-2 gap-2 [&>*]:min-w-0 lg:grid-cols-4">
       {d.board.map(({ letter: g, slots }) => (
-        <div key={g} className="rounded-lg border border-ink-800 bg-ink-900/60 p-3">
+        <div key={g} className="card p-3">
           <div className="mb-1 text-xs font-bold  text-ink-400">Group {g} · R1 {g}</div>
           {slots.map((row, i) => {
             const p = d.state.picks.find((x) => x.group === g && x.place === i + 1);
@@ -191,15 +192,7 @@ function Groups({ d, byId }: { d: DrawView; byId: Map<string, DrawTeam> }) {
   );
 }
 
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
-  const [open, setOpen] = useFold(`draw:${id}`);
-  return (
-    <div className="rounded-lg border border-ink-800 bg-ink-900/60 p-4">
-      <FoldTitle open={open} onToggle={() => setOpen(!open)}>{title}</FoldTitle>
-      {open && <div className="mt-3">{children}</div>}
-    </div>
-  );
-}
+const Section = ({ id, title, icon, children }: { id: string; title: string; icon?: IconName; children: React.ReactNode }) => <Fold id={`draw:${id}`} title={title} icon={icon} open={id === 'pool'}>{children}</Fold>;
 
 function PoolEditor({ d, save, busy }: { d: DrawView; save: (pool: string[]) => void; busy: boolean }) {
   const toast = useToast();
@@ -216,7 +209,7 @@ function PoolEditor({ d, save, busy }: { d: DrawView; save: (pool: string[]) => 
     } catch (e) { toast.error(e); }
   };
   return (
-    <Section id="pool" title={`Draw pool (${pool.length}/16)`}>
+    <Section id="pool" icon="draw" title={`Draw pool (${pool.length}/16)`}>
       <p className="mb-2 text-xs text-ink-400">The left strip of the screen, in this order. Key n on the Stream Deck is team n here.</p>
       <ol className="mb-3 flex flex-col gap-1">
         {pool.map((id, i) => {
@@ -255,7 +248,7 @@ function Texts({ d, save }: { d: DrawView; save: (p: Partial<DrawView['config']>
   const [delay, setDelay] = useState(String(d.config.flightDelay));
   const [strip, setStrip] = useState(String(d.config.stripWidth));
   return (
-    <Section id="texts" title="Screen texts, layout and timing">
+    <Section id="texts" icon="editor" title="Screen texts, layout and timing">
       <div className="grid gap-3 sm:grid-cols-[1fr_10rem_11rem_10rem]">
         <Field label="Caption in the centre (before a team is drawn)">
           <input value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={() => caption !== d.config.caption && save({ caption })}
@@ -292,7 +285,7 @@ function FlagVideos({ d, onChange }: { d: DrawView; onChange: () => void }) {
   };
   const mb = (n: number) => `${(n / 1024 / 1024).toFixed(0)} MB`;
   return (
-    <Section id="videos" title="Flag animations (videos)">
+    <Section id="videos" icon="play" title="Flag animations (videos)">
       <p className="mb-2 text-xs text-ink-400">
         A waving-flag video per team (MP4 or WebM, 1536×1024). When the team is drawn it covers the group in the centre for the seconds set in “Screen texts”,
         then fades away. A team without a video gets a drawn waving flag instead. Big files take a while to upload.
@@ -331,7 +324,7 @@ function DrawMatchboard({ d }: { d: DrawView }) {
   });
   const v = q.data?.lastWriteAt ?? d.state.seq;
   return (
-    <Section id="matchboard" title="Matchboard after the draw">
+    <Section id="matchboard" icon="groups" title="Matchboard after the draw">
       <p className="mb-2 text-xs text-ink-400">
         The matchboard with every team drawn in its row of R1 A–D, saved as <code>{q.data?.vmixPath ?? 'Matchboard/matchboard_draw.png'}</code> and made again a moment
         after each team. The matchboard tab itself does not change. The vMix Image input <code>{d.matchboardInput}</code> shows it and is updated with every new picture.
@@ -352,7 +345,7 @@ function HeaderPicture({ seq, stripWidth, onChange }: { seq: number; stripWidth:
   const file = useRef<HTMLInputElement>(null);
   const up = async (f: File) => { try { await api.upload('/api/draw/header', f); toast.ok('Header changed.'); onChange(); } catch (e) { toast.error(e); } };
   return (
-    <Section id="header" title="Header picture">
+    <Section id="header" icon="png" title="Header picture">
       <img src={`/api/draw/output/header.png?v=${seq}`} alt="Header" className="mb-2 w-full rounded border border-ink-800" />
       <p className="mb-2 text-xs text-ink-400">PNG, placed between the two strips: {1536 - 2 * stripWidth} px wide at the current strip width, its height follows the picture (at most 260 px). Best exported at that width.</p>
       <input ref={file} type="file" accept="image/png" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void up(f); e.target.value = ''; }} />
@@ -373,7 +366,7 @@ function VmixInput({ input }: { input: string }) {
     onError: toast.error,
   });
   return (
-    <Section id="vmix" title="vMix input">
+    <Section id="vmix" icon="live" title="vMix input">
       <p className="mb-2 text-xs text-ink-400">
         A <b>Web Browser</b> input named <code>{input}</code>, 1536×1024 (the LED wall), opening the address below. The address must be one the vMix computer can open
         (this dashboard's address on the venue network, or the online one). The page needs no login.
@@ -393,7 +386,7 @@ function Companion({ d, save }: { d: DrawView; save: (p: Partial<DrawView['confi
   const [page, setPage] = useState(String(d.config.companionPage));
   const href = `/api/draw/companion.companionconfig?base=${encodeURIComponent(window.location.origin)}`;
   return (
-    <Section id="companion" title="Stream Deck (Companion)">
+    <Section id="companion" icon="groups" title="Stream Deck (Companion)">
       <p className="mb-2 text-xs text-ink-400">
         One page, <b>SSL DRAW</b>: the 16 pool teams in rows 1–2 (key n = team n of the pool), GROUP A–D (move the team just drawn), GROUP ▶ CENTRE, ALL GROUPS, CLEAR CENTRE and UNDO in row 3, FLAG OFF · TEAM IN and GROUP BACK next to
         DECK 1 HOME in row 4. Import it in Companion as a single page (Import → page) onto the page number below. Reset is only here, not on the deck.

@@ -92,8 +92,8 @@ function Templates({ state, selected, onSelect }: { state: GtzipState; selected:
     <div className="card p-3">
       {dialog}
       <div className="mb-2 flex items-center justify-between">
-        <FoldTitle open={open} onToggle={() => setOpen(!open)} className="text-sm font-semibold">Templates <span className="font-normal text-ink-500">{state.templates.length}</span></FoldTitle>
-        <Button size="sm" busy={busy} onClick={() => input.current?.click()} title="One or more .gtzip files, or a .zip with a whole set">+ Upload .gtzip / .zip</Button>
+        <FoldTitle open={open} onToggle={() => setOpen(!open)} className="whitespace-nowrap text-sm font-semibold">Templates <span className="font-normal text-ink-500">{state.templates.length}</span></FoldTitle>
+        <Button size="sm" busy={busy} onClick={() => input.current?.click()} title="One or more .gtzip files, or a .zip with a whole set">+ Upload</Button>
         <input ref={input} type="file" accept=".gtzip,.zip" multiple hidden onChange={(e) => upload(e.target.files)} />
       </div>
       {open && !state.templates.length && <p className="text-xs text-ink-500">No templates yet. Upload the .gtzip of a vMix scene, or a .zip with a whole set.</p>}

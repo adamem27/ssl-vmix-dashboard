@@ -1,47 +1,38 @@
 import { iframeCode } from '../components/CommentatorLink';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation } from 'react-router-dom';
 import { api, EventInfo, ImportSummary, RunOutcome, SettingsInfo, SyncRun, SyncStatus } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, fmtDateTime, Loading, Modal, useConfirm, useToast } from '../components/ui';
-import { FoldTitle, useFold } from '../components/fold';
+import { PageHead, SideItem, SidePage } from '../components/kit';
 import { ALL_TIMEZONES, COMMON_TIMEZONES, tzLabel } from '../timezones';
 
-function Section({ id, title, children, desc }: { id: string; title: string; desc?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useFold(`settings:${id}`);
+function Section({ title, children, desc }: { id: string; title: string; desc?: ReactNode; children: ReactNode }) {
   return (
-    <section id={id} className="card scroll-mt-20 p-5">
-      <FoldTitle open={open} onToggle={() => setOpen(!open)} className="text-lg font-semibold">{title}</FoldTitle>
-      {open && desc && <div className="mt-1 text-sm text-ink-400">{desc}</div>}
-      {open && <div className="mt-4">{children}</div>}
+    <section className="card p-5">
+      <h2 className="text-lg font-semibold text-ink-50">{title}</h2>
+      {desc && <div className="mt-1 text-sm text-ink-400">{desc}</div>}
+      <div className="mt-4">{children}</div>
     </section>
   );
 }
 
+const PARTS: SideItem[] = [
+  { key: 'event', label: 'Event', icon: 'calendar', sub: 'name, time zone, year' }, { key: 'paths', label: 'vMix & files', icon: 'live', sub: 'address, folders' }, { key: 'sync', label: 'Declaration sync', icon: 'exchange', sub: 'crews from the web page' },
+  { key: 'commentator-online', label: 'Commentator online', icon: 'mic', sub: 'read-only web page' }, { key: 'commentator-tracking', label: 'Commentator tracking', icon: 'map', sub: 'live map in a tab' },
+  { key: 'presets', label: 'Matchboard', icon: 'groups', sub: 'ready-made data' }, { key: 'demo', label: 'Demo data', icon: 'flask', sub: 'for trying things out' }, { key: 'backup', label: 'Backup', icon: 'save', sub: 'copy and restore' },
+];
+
 export function SettingsPage() {
-  const loc = useLocation();
   const q = useQuery({ queryKey: ['settings'], queryFn: () => api.get<SettingsInfo>('/api/settings') });
-  useEffect(() => {
-    if (loc.hash && q.data) setTimeout(() => document.getElementById(loc.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' }), 50);
-  }, [loc.hash, q.data]);
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   return (
-    <div className="space-y-5">
-      <h1 className="text-xl font-semibold text-ink-50">Settings</h1>
-      <nav className="flex flex-wrap gap-2 text-xs">
-        {[['event', 'Event'], ['commentator-online', 'Commentator online'], ['commentator-tracking', 'Tracking tab'], ['presets', 'Matchboard'], ['sync', 'Declaration sync'], ['paths', 'Files & vMix paths'], ['demo', 'Demo data'], ['backup', 'Backup']].map(([id, l]) => (
-          <a key={id} href={`#${id}`} className="rounded-md border border-ink-700 px-2.5 py-1 text-ink-300 hover:bg-ink-800">{l}</a>
-        ))}
-      </nav>
-      <EventSection event={q.data!.event} />
-      <StaticPageSection />
-      <TrackingSection />
-      <PresetSection />
-      <SyncSection />
-      <PathsSection info={q.data!} />
-      <DemoSection hasDemo={q.data!.hasDemo} />
-      <BackupSection info={q.data!} />
+    <div className="space-y-4">
+      <PageHead title="Settings" />
+      <SidePage items={PARTS} label="Settings">
+        {(k) => k === 'event' ? <EventSection event={q.data!.event} /> : k === 'paths' ? <PathsSection info={q.data!} /> : k === 'sync' ? <SyncSection /> : k === 'commentator-online' ? <StaticPageSection />
+          : k === 'commentator-tracking' ? <TrackingSection /> : k === 'presets' ? <PresetSection /> : k === 'demo' ? <DemoSection hasDemo={q.data!.hasDemo} /> : <BackupSection info={q.data!} />}
+      </SidePage>
     </div>
   );
 }
@@ -236,7 +227,7 @@ function PathsSection({ info }: { info: SettingsInfo }) {
     <div className="grid grid-cols-[200px_1fr] gap-2 py-1"><span className="text-ink-400">{label}</span><code className="break-all text-ink-200">{value ?? '—'}</code></div>
   );
   return (
-    <Section id="paths" title="Files & vMix paths">
+    <Section id="paths" title="vMix & files">
       <div className="text-sm">
         <Row label="Database (SQLite)" value={info.paths.dbPath} />
         <Row label="Uploaded files folder" value={info.paths.assetsDir} />
