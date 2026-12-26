@@ -3,7 +3,7 @@ import { badRequest, conflict, notFound } from './errors.js';
 /** Default teams per fleet; each fleet can be set from MIN_FLEET_SIZE to MAX_FLEET_SIZE. */
 export const FLEET_SIZE = 4;
 export const MIN_FLEET_SIZE = 1;
-export const MAX_FLEET_SIZE = 16;
+export const MAX_FLEET_SIZE = 30;
 export function listSets(db, eventId) {
     return db.prepare(`
     SELECT s.id, s.name, s.sort, s.updated_at AS updatedAt,

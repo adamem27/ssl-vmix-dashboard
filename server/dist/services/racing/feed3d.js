@@ -1,3 +1,12 @@
+// Real-time feed for 3D renderers (Unreal Engine, Unity, three.js) and other broadcast graphics engines.
+// One WebSocket per viewer: ws(s)://host/feed/v1?race=<id>[&mode=live|replay][&hz=10][&speed=1][&from=<iso>][&delay=2]
+// The renderer gets a `scene` once (participants, elements, course, coordinate origin), then `frame`s at a fixed rate
+// with every boat and element interpolated to that instant (smooth motion even from 1 Hz trackers), plus `event`s
+// (start, roundings, tacks, gybes, penalties, finishes, lead changes) and the wind. Positions come both as lat/lon and
+// as local metres (x east, y north) from the scene origin, so an engine can place them without any geodesy.
+// The same frames over HTTP: GET /api/racing/races/<id>/feed/scene and …/feed/frames?from=&to=&hz= (offline renders).
+// Boats are `b<team code>` (bESP), marks `e<mark id>`. Spec: docs/FEED-3D.md
+import { boatClass } from './formats.js';
 import { WebSocketServer } from 'ws';
 import { project } from './geo.js';
 import { raceState, raceTitle } from './live.js';
@@ -53,10 +62,10 @@ class FeedRace {
         const elements = [...l.markNames].map(([id, name]) => ({ id: `e${id}`, name, tracked: (l.markKeys.get(id) ?? []).length > 0 }));
         return {
             type: 'scene', schema: FEED_SCHEMA,
-            race: { id: l.race.id, name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, raceNo: l.race.race_no, event: l.race.event_name, startAt: l.cfg.startAt ? new Date(l.cfg.startAt).toISOString() : null, upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144 },
+            race: { id: l.race.id, name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, raceNo: l.race.race_no, event: l.race.event_name, timezone: l.race.event_timezone, startAt: l.cfg.startAt ? new Date(l.cfg.startAt).toISOString() : null, upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144, boatClass: boatClass(l.race) },
             origin: this.origin, frame: 'local tangent plane: x = metres east, y = metres north of origin; headings in degrees true, clockwise from north',
             units: { distance: 'm', speed: 'm/s (and kn)', angle: 'deg', time: 'ms since epoch (UTC)' },
-            boats: l.actors.map((a) => ({ id: `b${a.sail}`, teamId: a.id, name: a.name, sail: a.sail, color: a.color, trackers: a.keys.length })),
+            boats: l.actors.map((a) => ({ id: `b${a.sail}`, teamId: a.id, name: a.name, sail: a.sail, flag: a.flag, color: a.color, trackers: a.keys.length })),
             elements,
             course: l.wpRows.map((w, i) => ({ index: i, kind: w.kind, label: w.label, elements: [w.mark_a_id, w.mark_b_id].filter((x) => x != null).map((x) => `e${x}`), rounding: w.rounding ?? null })),
         };

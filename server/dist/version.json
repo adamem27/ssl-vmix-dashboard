@@ -1,8 +1,26 @@
 {
-  "version": "1.0.393",
-  "commit": "4f01574",
-  "date": "2026-12-26T01:23:28+01:00",
+  "version": "1.0.397",
+  "commit": "8872d56",
+  "date": "2026-12-26T01:58:43+01:00",
   "changes": [
+    {
+      "version": "1.0.396",
+      "commit": "04edefa",
+      "date": "2026-12-26T00:55:43Z",
+      "text": "3D feed: time zone of the event; scoring test on a sailed race"
+    },
+    {
+      "version": "1.0.395",
+      "commit": "369f3f1",
+      "date": "2026-12-26T00:43:23Z",
+      "text": "Events: boat class or sport, format and points; one fleet of up to 30 boats; low points of the 52 Super Series and the Racing Rules"
+    },
+    {
+      "version": "1.0.394",
+      "commit": "b3ffa7a",
+      "date": "2026-12-26T00:24:31Z",
+      "text": "Tracker profiles: honest battery range and GPS note at 60 s"
+    },
     {
       "version": "1.0.392",
       "commit": "f87772e",
@@ -464,24 +482,6 @@
       "commit": "e470037",
       "date": "2026-12-06T17:55:10Z",
       "text": "GeoRacing recorder + archive download (TRACKING GFX phase 0) (#32)"
-    },
-    {
-      "version": "1.0.311",
-      "commit": "524820e",
-      "date": "2026-12-05T19:44:14Z",
-      "text": "Day schedule: a race called off has no band, only faded texts and flags"
-    },
-    {
-      "version": "1.0.310",
-      "commit": "1bd782d",
-      "date": "2026-12-05T19:42:26Z",
-      "text": "Day schedule: the band of a race called off neutral grey, not navy"
-    },
-    {
-      "version": "1.0.309",
-      "commit": "a66cc0c",
-      "date": "2026-12-05T19:08:11Z",
-      "text": "Day schedule: a race called off greyed out on the board (Off tick box on the right of its row)"
     }
   ]
 }

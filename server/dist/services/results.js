@@ -3,6 +3,7 @@ import { groupTitle } from './groupNames.js';
 import { nowIso } from '../db/db.js';
 import { notFound } from './errors.js';
 import { listTeams } from './teams.js';
+import { scoringOf, tieLow } from './racing/formats.js';
 export const MAX_RACES = 12;
 const num = (v) => { const n = Number(String(v).replace(',', '.')); return Number.isFinite(n) ? n : 0; };
 export const autoPoints = (races) => {
@@ -39,7 +40,7 @@ function load(db, fleetId) {
 export function getResults(db, fleetId) {
     const f = fleetInfo(db, fleetId);
     const { data, updatedAt } = load(db, fleetId);
-    return { fleetId, fleetName: f.name, setId: f.setId, setName: f.setName, ...data, rows: data.rows.map((r) => ({ ...r, autoPoints: autoPoints(r.races), total: pointsOf(r) })), updatedAt };
+    return { fleetId, fleetName: f.name, setId: f.setId, setName: f.setName, /** the fewest points win */ low: scoringOf(db, fleetId) !== 'places', ...data, rows: data.rows.map((r) => ({ ...r, autoPoints: autoPoints(r.races), total: pointsOf(r) })), updatedAt };
 }
 export function listResults(db, setId) {
     const fleets = db.prepare('SELECT id FROM fleets WHERE fleet_set_id = ? ORDER BY sort, created_at').all(setId);
@@ -76,11 +77,12 @@ export function saveResults(db, fleetId, patch) {
         .run(fleetId, JSON.stringify(data), nowIso());
     return getResults(db, fleetId);
 }
-/** Sorts the standing by points (highest first); ties keep their order. */
+/** Sorts the standing by points (highest first; the fewest first in an event with low points, ties by RRS A8); ties keep their order. */
 export function sortResults(db, fleetId) {
     const { data } = load(db, fleetId);
-    const order = data.rows.map((r, i) => ({ id: r.teamId, p: num(pointsOf(r)), has: pointsOf(r) !== '', i }))
-        .sort((a, b) => Number(b.has) - Number(a.has) || b.p - a.p || a.i - b.i).map((x) => x.id);
+    const low = scoringOf(db, fleetId) !== 'places';
+    const order = data.rows.map((r, i) => ({ id: r.teamId, p: num(pointsOf(r)), has: pointsOf(r) !== '', i, races: r.races.filter((x) => x.trim()).map(num) }))
+        .sort((a, b) => Number(b.has) - Number(a.has) || (low ? a.p - b.p || tieLow(a.races, b.races) : b.p - a.p) || a.i - b.i).map((x) => x.id);
     return saveResults(db, fleetId, { order });
 }
 export function clearResults(db, fleetId) {

@@ -2,6 +2,7 @@ import { activeEvent } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
 import { georacingCompat } from './compat.js';
 import { buildCourse, TEMPLATES } from './courses.js';
+import { CLASSES } from './formats.js';
 import { feedHttp } from './feed3d.js';
 import { expand, groupRaces } from './importers/georacingExport.js';
 import { importGeoracing } from './importGeoracing.js';
@@ -23,6 +24,7 @@ export function registerRacingRoutes(app, db, racing) {
     const changed = (raceId) => live.invalidate(raceId);
     // ---------- overview, trackers, marks ----------
     app.get('/api/racing/overview', async (req) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, autoResults: autoResults(db), simulating: racing.sim.running() }));
+    app.get('/api/racing/classes', async () => CLASSES);
     app.get('/api/racing/templates', async () => TEMPLATES);
     app.get('/api/racing/events', async () => events.eventList(db));
     app.post('/api/racing/events', async (req) => ({ id: events.createEvent(db, req.body ?? {}) }));

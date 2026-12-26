@@ -30,7 +30,7 @@ export function raceState(r, now = Date.now()) {
 }
 export function teamColour(db, code) { return nationColours(db, code)[0] ?? '#8e8e93'; }
 function loadRace(db, raceId, hist) {
-    const race = db.prepare(`SELECT r.*, e.name AS event_name, f.name AS "group", s.name AS stage
+    const race = db.prepare(`SELECT r.*, e.name AS event_name, e.timezone AS event_timezone, e.class_id, e.class_name, e.class_length, f.name AS "group", s.name AS stage
     FROM trk_races r JOIN events e ON e.id = r.event_id LEFT JOIN fleets f ON f.id = r.fleet_id LEFT JOIN fleet_sets s ON s.id = f.fleet_set_id
     WHERE r.id = ?`).get(raceId);
     if (!race)
@@ -52,12 +52,13 @@ function loadRace(db, raceId, hist) {
         fixedMarks.set(m.id, m.lat != null && m.lon != null ? { lat: m.lat, lon: m.lon } : null);
         markNames.set(m.id, m.name);
     }
-    const parts = db.prepare(`SELECT b.team_id, b.committee_status, b.penalty_s, b.penalty_note, b.tracker1_id, b.tracker2_id, b.tracker3_id, t.name, t.code, t.nickname, x.color
+    const parts = db.prepare(`SELECT b.team_id, b.committee_status, b.penalty_s, b.penalty_note, b.tracker1_id, b.tracker2_id, b.tracker3_id, t.name, t.code, t.nickname, x.color, x.country
     FROM trk_race_boats b JOIN teams t ON t.id = b.team_id LEFT JOIN event_teams x ON x.team_id = b.team_id AND x.event_id = ? WHERE b.race_id = ? AND b.active = 1 ORDER BY t.code`).all(race.event_id, raceId);
     const actors = parts.map((p) => ({
         id: p.team_id,
         name: p.name,
         sail: p.code,
+        flag: p.country || p.code,
         color: p.color ?? teamColour(db, p.code),
         keys: [p.tracker1_id, p.tracker2_id, p.tracker3_id].filter((x) => x != null).map(String),
         status: p.committee_status ?? null,
@@ -88,7 +89,7 @@ function loadRace(db, raceId, hist) {
         overrides.get(o.team_id).set(o.waypoint_no - 1, o.at);
     }
     const cfg = { startAt: raceStartMs(race), circleM: race.circle_m ?? 45, waypoints, overrides };
-    const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, raceStartMs(race), allRows, [...markKeys], [...fixedMarks], actors.map((a) => [a.id, a.keys, a.status, a.penaltyS, a.penaltyNote]), ovRows]);
+    const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, race.class_id, race.class_name, race.class_length, race.event_timezone, raceStartMs(race), allRows, [...markKeys], [...fixedMarks], actors.map((a) => [a.id, a.keys, a.color, a.flag, a.status, a.penaltyS, a.penaltyNote]), ovRows]);
     return { race, cfg, wpRows, extraRows, markPos: pos, actors, markKeys, fixedMarks, markNames, hash };
 }
 /** Committee decisions on top of the live ranking: DNS/DNF/DSQ/DNC/RET leave the ranking, penalties are added to finished times. */

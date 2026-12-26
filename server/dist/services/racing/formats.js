@@ -1,0 +1,55 @@
+import { badRequest } from '../errors.js';
+/** `any`: name and length are the event's own. TP52: maximum hull length of the class rule. */
+export const CLASSES = [
+    { id: 'ssl47', name: 'SSL47', sport: 'sailing', lengthM: 13.35 },
+    { id: 'tp52', name: 'TP52', sport: 'sailing', lengthM: 15.85 },
+    { id: 'sailboat', name: 'Sailing boat', sport: 'sailing', lengthM: 12, any: true },
+    { id: 'motorboat', name: 'Motorboat', sport: 'motorboat', lengthM: 8, any: true },
+    { id: 'other', name: 'Other sport', sport: 'other', lengthM: 5, any: true },
+];
+const FORMATS = ['groups', 'fleet'], SCORINGS = ['places', 'rrs', 'tp52'];
+export const DEFAULT_KIND = { class_id: 'ssl47', class_name: '', class_length: null, format: 'groups', scoring: 'places' };
+export function boatClass(r) {
+    const c = CLASSES.find((x) => x.id === r.class_id) ?? CLASSES[0];
+    return { id: c.id, name: (c.any && r.class_name) || c.name, sport: c.sport, lengthM: (c.any && r.class_length) || c.lengthM };
+}
+export const kindOf = (r) => ({ boatClass: boatClass(r), format: r.format, scoring: r.scoring });
+export function cleanKind(v, cur) {
+    const class_id = v.classId === undefined ? cur.class_id : String(v.classId), c = CLASSES.find((x) => x.id === class_id);
+    if (!c)
+        throw badRequest('Choose a boat class.');
+    const format = (v.format ?? cur.format), scoring = (v.scoring ?? cur.scoring);
+    if (!FORMATS.includes(format))
+        throw badRequest('Choose a format.');
+    if (!SCORINGS.includes(scoring))
+        throw badRequest('Choose how points are counted.');
+    const length = v.classLengthM === undefined ? cur.class_length : v.classLengthM === null || v.classLengthM === '' ? null : Number(v.classLengthM);
+    if (length != null && !(length >= 1 && length <= 100))
+        throw badRequest('Length: 1 to 100 m.');
+    return { class_id, class_name: c.any ? String(v.className ?? cur.class_name ?? '').trim().slice(0, 40) : '', class_length: c.any ? length : null, format, scoring };
+}
+/** How the results of a group are counted: as its event says. */
+export const scoringOf = (db, fleetId) => db.prepare('SELECT e.scoring FROM fleets f JOIN fleet_sets s ON s.id = f.fleet_set_id JOIN events e ON e.id = s.event_id WHERE f.id = ?').get(fleetId)?.scoring ?? 'places';
+/**
+ * Low points of one race: a finisher scores its place. Out of the race: RRS A5.2 = one more than the boats entered;
+ * 52 Super Series (NoR/SI 2026, 20.3) = two more than the boats that finished, disqualified = one more than the starters.
+ * OCS and the flag penalties are not named there: scored like a disqualification. A boat still racing has no score yet.
+ */
+export function lowPoints(kind, boats, entries = boats.length) {
+    const finished = boats.filter((b) => b.finished && !b.status).length, starters = boats.filter((b) => !['DNS', 'DNC'].includes(b.status ?? '')).length;
+    const out = (s) => (kind === 'rrs' || s === 'DNC' ? Math.max(entries, boats.length) + 1 : ['DNF', 'RET', 'DNS'].includes(s) ? finished + 2 : starters + 1);
+    return new Map(boats.map((b) => [b.id, b.status ? out(b.status) : b.finished ? b.rank : null]));
+}
+/** RRS A8 for low points: < 0 when `a` is ahead. Scores best to worst, the first difference; then the last race, the one before… */
+export function tieLow(a, b) {
+    const up = (l) => [...l].sort((x, y) => x - y), sa = up(a), sb = up(b);
+    for (let i = 0; i < Math.min(sa.length, sb.length); i++)
+        if (sa[i] !== sb[i])
+            return sa[i] - sb[i];
+    for (let i = Math.min(a.length, b.length) - 1; i >= 0; i--)
+        if (a[i] !== b[i])
+            return a[i] - b[i];
+    return 0;
+}
+/** Colours for teams without national ones: easy to tell apart on the water, for a fleet of 16. */
+export const PALETTE = ['#e6194b', '#1f77ff', '#ffd000', '#12a150', '#ff7a00', '#8a2be2', '#00c2d1', '#ff5fc4', '#8bd100', '#8c4a1f', '#0b3d91', '#ffb3a7', '#b00020', '#00a693', '#c9a6ff', '#4a4f57'];
