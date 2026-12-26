@@ -363,7 +363,8 @@ export function windFromBoats(s: FeedSnapshot, prev: number | null, staleAfterS?
 
 /** How many split marks (start included) a boat has passed, by start number. */
 export function passedBy(s: FeedSnapshot, startNumber: string): number {
-  return s.splits.filter((m) => m.splits.some((x) => x.startNumber === startNumber)).length;
+  // the furthest one counts: a mark in between without a time (signal lost there) was rounded too
+  return s.splits.reduce((n, m, i) => (m.splits.some((x) => x.startNumber === startNumber) ? i + 1 : n), 0);
 }
 
 /** The leader's leg (1…legs), the mark it sails to (its name in the course: MARK 1, GATE 2, FINISH; '' = none or

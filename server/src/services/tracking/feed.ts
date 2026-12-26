@@ -281,7 +281,8 @@ export class TrackingFeed {
       jobs.push(this.fetch('live', id).then((t) => { const f = t != null ? parseLive(t) : null; if (f) { this.seeFrame(f); this.live = f; this.record(f); this.dataAt = this.now(); } }));
       jobs.push(this.fetch('ranks', id).then((t) => { const r = t != null ? parseRanks(t) : []; if (r.length) { this.ranks = r; this.dataAt = this.now(); } }));
       // an empty answer clears the splits only before the start (a fake live run starting the race again)
-      if (n % 2 === 0) jobs.push(this.fetch('splittimes', id).then((t) => {
+      // (our own: with every frame, else a boat just round the mark drops behind the ones still coming to it)
+      if (this.source.local || n % 2 === 0) jobs.push(this.fetch('splittimes', id).then((t) => {
         const s = t != null ? parseSplittimes(t) : [];
         if (s.length) this.splits = s;
         else if (t != null && this.now() < Date.parse(this.race?.startTime ?? '')) this.splits = [];
