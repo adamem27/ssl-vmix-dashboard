@@ -4,7 +4,8 @@ import { activeEvent, nowIso, type DB } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
 import { getTrackingConfig } from '../tracking/engine.js';
 import { kindOf, lowPoints, scoringOf } from './formats.js';
-import { saveResults, getResults, MAX_RACES } from '../results.js';
+import { saveResults, getResults, sortResults, MAX_RACES } from '../results.js';
+import { BOAT_STATUS } from '../tracking/calc.js';
 import { copyCourseList } from './raceCourses.js';
 import { packLayers } from './layers.js';
 import { buildCourse, type BuildInput } from './courses.js';
@@ -103,12 +104,32 @@ function keepMarkForPastRaces(db: DB, mark: { id: number; tracker1_id: number | 
   const ins = db.prepare('INSERT OR IGNORE INTO trk_race_marks (race_id, mark_id, tracker1_id, tracker2_id, lat, lon) VALUES (?, ?, ?, ?, ?, ?)');
   for (const r of races) if (raceState(r) === 'replay') ins.run(r.id, mark.id, mark.tracker1_id, mark.tracker2_id, mark.lat, mark.lon);
 }
-export function saveMark(db: DB, eventId: string, m: { id?: number; name?: string; role?: string; tracker1_id?: number | null; tracker2_id?: number | null; lat?: number | null; lon?: number | null }) {
+/** The gun has gone and the race is not over yet. */
+export function underWay(r: RaceRow, t = now()) {
+  const start = raceStartMs(r);
+  return start != null && start <= t && (r.status === 'started' || r.status === 'scheduled') && raceState(r, t) === 'live';
+}
+/** When a change of trackers or of a buoy's place counts from: this moment of the race, or its start (it was set wrong). */
+export type ChangeFrom = 'now' | 'start';
+interface Carried { tracker1_id: number | null; tracker2_id: number | null; tracker3_id?: number | null; lat?: number | null; lon?: number | null }
+/** Keeps what a boat or a buoy had until now in a race under way; or, set wrong from the start, forgets such earlier states. */
+function keepUntilNow(db: DB, raceId: number, who: { team?: string; mark?: number }, had: Carried, from: ChangeFrom) {
+  if (from === 'start') { db.prepare('DELETE FROM trk_swaps WHERE race_id = ? AND (team_id = ? OR mark_id = ?)').run(raceId, who.team ?? null, who.mark ?? null); return; }
+  if ([had.tracker1_id, had.tracker2_id, had.tracker3_id, had.lat].every((x) => x == null)) return; // it had nothing: the new one is the missing answer
+  db.prepare('INSERT INTO trk_swaps (race_id, team_id, mark_id, until, tracker1_id, tracker2_id, tracker3_id, lat, lon) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .run(raceId, who.team ?? null, who.mark ?? null, now(), had.tracker1_id, had.tracker2_id, had.tracker3_id ?? null, had.lat ?? null, had.lon ?? null);
+}
+
+export function saveMark(db: DB, eventId: string, m: { /** in a race under way: a buoy laid somewhere else or given another tracker just now (the usual case) */ from?: ChangeFrom; id?: number; name?: string; role?: string; tracker1_id?: number | null; tracker2_id?: number | null; lat?: number | null; lon?: number | null }) {
   if (m.id) {
     const cur = db.prepare('SELECT * FROM trk_marks WHERE id = ? AND event_id = ?').get(m.id, eventId) as any;
     if (!cur) throw notFound('Mark');
     const n = { ...cur, ...Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) };
-    if (['tracker1_id', 'tracker2_id', 'lat', 'lon'].some((k) => n[k] !== cur[k])) keepMarkForPastRaces(db, cur);
+    if (['tracker1_id', 'tracker2_id', 'lat', 'lon'].some((k) => n[k] !== cur[k])) {
+      keepMarkForPastRaces(db, cur);
+      for (const r of db.prepare('SELECT * FROM trk_races WHERE id IN (SELECT race_id FROM trk_course_points WHERE mark_a_id = ? OR mark_b_id = ?)').all(m.id, m.id) as RaceRow[])
+        if (underWay(r)) keepUntilNow(db, r.id, { mark: m.id }, cur, m.from ?? 'now');
+    }
     db.prepare('UPDATE trk_marks SET name = ?, role = ?, tracker1_id = ?, tracker2_id = ?, lat = ?, lon = ?, updated_at = ? WHERE id = ?')
       .run(String(n.name).trim() || cur.name, n.role, n.tracker1_id, n.tracker2_id, n.lat, n.lon, nowIso(), m.id);
     return m.id;
@@ -248,19 +269,24 @@ export function deleteRace(db: DB, raceId: number) { db.prepare('DELETE FROM trk
 export function raceBoats(db: DB, raceId: number) {
   return db.prepare(`SELECT b.*, t.name, t.code FROM trk_race_boats b JOIN teams t ON t.id = b.team_id WHERE b.race_id = ? ORDER BY t.code`).all(raceId) as any[];
 }
-export function setBoat(db: DB, raceId: number, teamId: string, patch: { tracker1_id?: number | null; tracker2_id?: number | null; tracker3_id?: number | null; committee_status?: string | null; penalty_s?: number; penalty_note?: string | null; active?: boolean }) {
+export function setBoat(db: DB, raceId: number, teamId: string, patch: { tracker1_id?: number | null; tracker2_id?: number | null; tracker3_id?: number | null; committee_status?: string | null; penalty_s?: number; penalty_note?: string | null; active?: boolean; /** another tracker in a race under way */ from?: ChangeFrom }) {
   const cur = db.prepare('SELECT * FROM trk_race_boats WHERE race_id = ? AND team_id = ?').get(raceId, teamId) as any;
   if (!cur) {
     if (!db.prepare('SELECT 1 FROM teams WHERE id = ?').get(teamId)) throw notFound('Team');
     db.prepare('INSERT INTO trk_race_boats (race_id, team_id) VALUES (?, ?)').run(raceId, teamId);
   }
   const st = patch.committee_status;
-  if (st != null && st !== '' && !['DNS', 'DNF', 'DSQ', 'DNC', 'RET', 'OCS', 'BFD', 'UFD'].includes(st)) throw badRequest('Unknown status.');
+  if (st != null && st !== '' && !BOAT_STATUS.some((x) => x.code === st)) throw badRequest('Unknown status.');
+  const { from = 'start', ...set } = patch, slots = ['tracker1_id', 'tracker2_id', 'tracker3_id'] as const, race = getRace(db, raceId);
+  const other = slots.some((k) => set[k] !== undefined && set[k] !== (cur?.[k] ?? null));
+  if (other && cur && (from === 'start' || underWay(race))) keepUntilNow(db, raceId, { team: teamId }, cur, from);
+  const giver = other ? (db.prepare('SELECT * FROM trk_race_boats WHERE race_id = ? AND team_id <> ?').all(raceId, teamId) as any[]).filter((b) => slots.some((k) => set[k] != null && slots.some((j) => b[j] === set[k]))) : [];
+  if (from === 'now' && underWay(race)) for (const b of giver) keepUntilNow(db, raceId, { team: b.team_id }, b, from);
   // a tracker is on one boat of a race
   for (const v of [patch.tracker1_id, patch.tracker2_id, patch.tracker3_id]) if (v != null)
     for (const k of [1, 2, 3]) db.prepare(`UPDATE trk_race_boats SET tracker${k}_id = NULL WHERE race_id = ? AND tracker${k}_id = ? AND team_id <> ?`).run(raceId, v, teamId);
   const n = { ...(cur ?? { tracker1_id: null, tracker2_id: null, tracker3_id: null, committee_status: null, penalty_s: 0, penalty_note: null, active: 1 }) };
-  for (const [k, v] of Object.entries(patch)) if (v !== undefined) n[k] = k === 'active' ? (v ? 1 : 0) : k === 'committee_status' ? (v || null) : v;
+  for (const [k, v] of Object.entries(set)) if (v !== undefined) n[k] = k === 'active' ? (v ? 1 : 0) : k === 'committee_status' ? (v || null) : v;
   db.prepare('UPDATE trk_race_boats SET tracker1_id = ?, tracker2_id = ?, tracker3_id = ?, committee_status = ?, penalty_s = ?, penalty_note = ?, active = ? WHERE race_id = ? AND team_id = ?')
     .run(n.tracker1_id, n.tracker2_id, n.tracker3_id, n.committee_status, Number(n.penalty_s) || 0, n.penalty_note, n.active, raceId, teamId);
 }
@@ -308,12 +334,19 @@ export function setPassing(db: DB, raceId: number, teamId: string, waypointNo: n
   else db.prepare('INSERT INTO trk_passing_overrides (race_id, team_id, waypoint_no, at) VALUES (?, ?, ?, ?) ON CONFLICT (race_id, team_id, waypoint_no) DO UPDATE SET at = excluded.at').run(raceId, teamId, waypointNo, at);
 }
 
+/** The tracker saw the boat over the line at the gun, the committee did not: it started with the others. */
+export function startedFine(db: DB, raceId: number, teamId: string) {
+  const r = getRace(db, raceId), gun = r.actual_start ?? r.scheduled_start;
+  if (gun == null) throw badRequest('The race has no start time.');
+  setPassing(db, raceId, teamId, 1, gun);
+}
+
 // ---------- results into the dashboard ----------
 
 /**
  * Writes the race's places into the group's results (vMix graphics → Results), in the column of its race number:
  * points by place from the TRACKING GFX settings (1st = 4 … by default), 0 for a boat out of the race (its status shown);
- * in an event with low points as its rules say (formats.ts).
+ * in an event with low points as its rules say (formats.ts); less the points off given to the boat in TRACKING GFX.
  */
 export function sendResults(db: DB, live: LiveRaces, raceId: number) {
   const r = getRace(db, raceId);
@@ -327,11 +360,14 @@ export function sendResults(db: DB, live: LiveRaces, raceId: number) {
   const scoring = scoringOf(db, r.fleet_id);
   const low = scoring === 'places' ? null : lowPoints(scoring, snap.actors.map((a) => ({ id: a.id, rank: a.rank, finished: a.status === 'finished', status: a.committeeStatus })), res.rows.length);
   const rows = snap.actors.map((a) => {
-    const cell = low ? String(low.get(a.id) ?? '') : a.committeeStatus ? '0' : a.status === 'finished' && a.rank != null ? String(pts[a.rank - 1] ?? 0) : '';
+    const place = low ? low.get(a.id) : a.committeeStatus ? 0 : a.status === 'finished' && a.rank != null ? pts[a.rank - 1] ?? 0 : undefined;
+    const off = cfg.penalty[String(raceId)]?.[a.id] ?? 0; // points off set in TRACKING GFX (a late declaration): as on its boards
+    const cell = place == null ? '' : String(Math.round((low ? Number(place) - off : Number(place) + off) * 100) / 100);
     const arr = Array.from({ length: races }, (_, i) => (i === r.race_no - 1 ? cell : (res.rows.find((x) => x.teamId === a.id)?.races[i] ?? '')));
     return { teamId: a.id, races: arr };
   });
-  const out = saveResults(db, r.fleet_id, { races, rows });
+  saveResults(db, r.fleet_id, { races, rows });
+  const out = sortResults(db, r.fleet_id); // the standing is a graphic: the best team first without a click
   db.prepare('UPDATE trk_races SET results_sent_at = ?, status = CASE WHEN status IN (\'started\', \'scheduled\') THEN \'finished\' ELSE status END WHERE id = ?').run(nowIso(), raceId);
   return out;
 }

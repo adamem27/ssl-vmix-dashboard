@@ -61,6 +61,8 @@ export interface Live {
   now: string;
   course: { index: number; label: string; shortName: string; kind: string; a: unknown; b: unknown; markBId: number | null }[];
   actors: Actor[];
+  /** buoys and the committee boat that carry a tracker */
+  markSignals?: { id: number; name: string; ageS: number | null }[];
   wind: { t: number; dir: number; kn: number | null; gust: number | null; note: string }[];
   messages: { id: number; t: number; body: string; level: string; pinned: boolean }[];
 }
@@ -103,11 +105,15 @@ export function useAct() {
 
 export const stateLabel: Record<RaceState, string> = { live: 'Live', upcoming: 'Upcoming', replay: 'Replay', cancelled: 'Cancelled' };
 
+/** The gun has gone and the boats are still out. */
+export const underWay = (r: Pick<RaceItem, 'state' | 'startAt' | 'status'>) => r.state === 'live' && r.status !== 'finished' && r.startAt != null && !beforeGun(r.startAt);
+
 /** What can be done with a race now: watched live or as a replay only when there is tracker data. SSL 3D shows the same. */
-export type RaceShow = RaceState | 'waiting' | 'nodata';
-export const showLabel: Record<RaceShow, string> = { ...stateLabel, waiting: 'No signal', nodata: 'No data' };
-export const raceShow = (r: Pick<RaceItem, 'state' | 'online' | 'hasData'>): RaceShow =>
-  r.state === 'live' && !r.online && !r.hasData ? 'waiting' : r.state === 'replay' && !r.hasData ? 'nodata' : r.state;
+export type RaceShow = RaceState | 'prestart' | 'waiting' | 'nodata';
+export const showLabel: Record<RaceShow, string> = { ...stateLabel, prestart: 'Pre-start', waiting: 'No signal', nodata: 'No data' };
+export const beforeGun = (startAt: number | string | null | undefined) => startAt != null && new Date(startAt).getTime() > Date.now();
+export const raceShow = (r: Pick<RaceItem, 'state' | 'online' | 'hasData' | 'startAt'>): RaceShow =>
+  r.state === 'live' && !r.online && !r.hasData ? 'waiting' : r.state === 'replay' && !r.hasData ? 'nodata' : r.state === 'live' && beforeGun(r.startAt) ? 'prestart' : r.state;
 
 // ---------- days and times on the clock of the event ----------
 

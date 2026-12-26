@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
-import { Badge, Button, cx, Empty, ErrorBox, Loading, useConfirm, useToast } from '../../components/ui';
+import { Badge, Button, cx, Empty, ErrorBox, Loading, Modal, useConfirm, useToast } from '../../components/ui';
 import { Colour, Icon, Menu, Pill, Tabs } from '../../components/kit';
-import { InlineText, RaceState, TrackerSelect } from './EventPages';
+import { InlineText, RaceState, TrackerChange, TrackerSelect } from './EventPages';
 import { SignalTable } from './Signals';
 import {
-  Actor, fmtAge, fmtDur, fmtTime, Live, Mark, parseDur, PassingCheck, RaceCourse, RaceDetail, realTrackers, Template, toZonedInput, useAct, zonedMs, useChecks, useLive, useOverview, useRace,
+  Actor, fmtAge, fmtDur, fmtTime, Live, Mark, parseDur, PassingCheck, RaceCourse, RaceDetail, realTrackers, Template, toZonedInput, useAct, zonedMs, useChecks, useLive, useOverview, useRace, beforeGun,
 } from './data';
 
 const TABS = [
@@ -51,7 +51,7 @@ export function RacePage() {
       <RaceHeader r={r} live={live.data} tz={tz} />
       <Tabs label="Race" value={tab as TabKey} onChange={(k) => nav(`/racing/race/${id}/${k}`)} items={TABS.map((t, i) => ({ key: t.key, label: t.label, hint: `${t.hint} (key ${i + 1})` }))} />
       {tab === 'control' && <ControlTab r={r} live={live.data} />}
-      {tab === 'boats' && <BoatsTab r={r} />}
+      {tab === 'boats' && <BoatsTab r={r} live={live.data} />}
       {tab === 'course' && <CourseTab r={r} />}
       {tab === 'trackers' && <SignalTable raceId={r.id} />}
       {tab === 'splits' && <SplitsTab r={r} live={live.data} />}
@@ -94,15 +94,17 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
   const before = !over && !running;
   const remove = async () => { if (await ask('Delete this race?', 'Its course, boats and messages are removed. Tracker positions stay.', 'Delete')) void act(() => api.del(`/api/racing/races/${r.id}`), 'Deleted.').then(() => nav('/racing')); };
   const abandon = async () => { if (await ask('Abandon this race?', 'It stops here and gets no results. You can restore it later.', 'Abandon')) void patch({ status: 'abandoned' }, 'Abandoned.'); };
-  const facts = [r.stage, start && over && `started ${fmtTime(start, tz, true)}`, `${r.boats.length} boats`, leader && `${over ? 'won by' : 'leader'} ${leader.sail}`].filter(Boolean).join(' · ');
+  const [shorten, setShorten] = useState(false);
+  const facts = [r.stage, start && over && `started ${fmtTime(start, tz, true)}`, `${r.boats.length} boats`, state !== 'cancelled' && leader && `${over ? 'won by' : 'leader'} ${leader.sail}`].filter(Boolean).join(' · ');
   return (
     <header className="space-y-3">
       {dialog}
+      {shorten && <ShortenCourse r={r} live={live} onClose={() => setShorten(false)} />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
             <h1 className="truncate text-xl font-semibold text-ink-50">{r.group ? `${r.group} · Race ${r.race_no}` : r.title}</h1>
-            <RaceState state={state} />
+            <RaceState state={state === 'live' && beforeGun(start) ? 'prestart' : state} />
             {!over && ['postponed', 'general_recall'].includes(r.status) && <Pill tone="amber">{r.status === 'postponed' ? 'Postponed' : 'General recall'}</Pill>}
           </div>
           <p className="mt-0.5 text-sm text-ink-500">{facts}{!r.course.length && <span className="text-amber-300"> · no course yet</span>}</p>
@@ -112,7 +114,7 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
           <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-ink-700 px-3 text-sm font-medium text-ink-100 hover:bg-ink-800" title="2D player in a new tab (key P)"><Icon name="play" size={13} />Player</a>
           <Menu items={[
             { label: 'Create the next race', hint: 'same boats, course', onClick: () => void act(() => api.post<{ id: number }>(`/api/racing/races/${r.id}/duplicate`), 'Next race created.').then((x: any) => x?.id && nav(`/racing/race/${x.id}`)) },
-            state === 'cancelled' && { label: 'Restore', onClick: () => void patch({ status: 'scheduled' }) },
+            state === 'cancelled' && { label: 'Restore', onClick: () => void patch({ status: 'postponed', actual_start: null }, 'Restored: set a new start.') },
             null,
             !over && { label: 'Abandon', danger: true, onClick: () => void abandon() },
             { label: 'Delete', danger: true, onClick: () => void remove() },
@@ -138,6 +140,7 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
             {running && (
               <>
                 <TwoStep onConfirm={() => patch({ status: 'general_recall', actual_start: null }, 'General recall: set a new start.')}>General recall</TwoStep>
+                {r.course.filter((c) => c.kind !== 'extra_mark').length > 2 && <Button size="sm" className="!h-8" onClick={() => setShorten(true)}>Shorten course</Button>}
                 <TwoStep variant="primary" onConfirm={() => patch({ status: 'finished', actual_start: start, ends_at: Date.now() + 5 * 60_000 }, 'Race finished.')}>Finish race</TwoStep>
               </>
             )}
@@ -148,6 +151,29 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
   );
 }
 
+/** The committee shortens the course: where the boats finish now. Points the leader has already passed are not offered as a finish. */
+function ShortenCourse({ r, live, onClose }: { r: RaceDetail; live?: Live; onClose: () => void }) {
+  const act = useAct();
+  const pts = r.course.filter((c) => c.kind !== 'extra_mark'), passed = Math.max(0, ...(live?.actors.map((a) => a.passed) ?? []));
+  const go = (at: number, how: 'here' | 'line', said: string) => () => act(() => api.post(`/api/racing/races/${r.id}/shorten`, { at, how }), said).then((x) => x !== undefined && onClose());
+  const choices = pts.flatMap((p, i): [string, string, () => unknown][] => {
+    if (i < 1 || i >= pts.length - 1) return [];
+    const name = p.label || p.kind, out: [string, string, () => unknown][] = [];
+    if (i >= passed) out.push([`Finish at ${name}`, p.kind === 'gate' ? 'Between the two buoys of the gate.' : 'Between the mark and the committee boat, which has to anchor beside it.', go(i, 'here', `Shortened: finish at ${name}.`)]);
+    if (i < pts.length - 2 && passed <= i + 1) out.push([`${name}, then the finish line`, 'The boats sail from there straight to the finish line.', go(i, 'line', `Shortened: ${name}, then the finish.`)]);
+    return out;
+  });
+  return (
+    <Modal open onClose={onClose} title="Shorten the course" footer={<Button onClick={onClose}>Cancel</Button>}>
+      <ul className="space-y-2">{choices.map(([l, d, run], i) => (
+        <li key={l}><button autoFocus={!i} onClick={() => void run()} className="w-full rounded-md border border-ink-700 px-3 py-2.5 text-left hover:border-accent-400 hover:bg-ink-800"><b className="block font-semibold text-ink-50">{l}</b><span className="text-sm text-ink-400">{d}</span></button></li>
+      ))}</ul>
+      {!choices.length && <p className="text-sm text-ink-400">The leader is already on the last leg.</p>}
+      <p className="mt-3 text-xs text-ink-500">Graphics, 3D and the player follow at once. The full course stays under Courses and can be put back.</p>
+    </Modal>
+  );
+}
+
 /**
  * One press points the whole dashboard at this race: TRACKING GFX reads it, and the stage and the group racing now
  * (Show control's team keys, tickers, results boards) follow.
@@ -155,9 +181,9 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
 function CurrentRace({ r }: { r: RaceDetail }) {
   const act = useAct();
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['tracking', 'config'], queryFn: () => api.get<{ config: { base: string; raceId: string } }>('/api/tracking'), refetchInterval: 5000 });
-  const on = !!q.data && /^\s*own\s*$/i.test(q.data.config.base) && q.data.config.raceId === String(r.id);
-  if (on) return <Pill tone="green" className="!h-8 !px-3" title="TRACKING GFX shows this race">On TRACKING GFX</Pill>;
+  const q = useQuery({ queryKey: ['tracking', 'config'], queryFn: () => api.get<{ config: { base: string; raceId: string }; race: { id: string } | null }>('/api/tracking'), refetchInterval: 5000 });
+  const on = !!q.data && /^\s*own\s*$/i.test(q.data.config.base) && (q.data.config.raceId || q.data.race?.id) === String(r.id), auto = on && !q.data!.config.raceId;
+  if (on) return <Pill tone="green" className="!h-8 !px-3" title={auto ? 'TRACKING GFX picked this race by itself and goes on to the next one the same way' : 'TRACKING GFX shows this race'}>On TRACKING GFX{auto && ' (automatic)'}</Pill>;
   return (
     <TwoStep title="TRACKING GFX reads this race; the stage and the group racing now follow" onConfirm={() => void act(async () => {
       if (r.setId) { await api.put('/api/stage', { setId: r.setId }); await api.put('/api/stage/group', { fleetId: r.fleet_id }); }
@@ -169,26 +195,54 @@ function CurrentRace({ r }: { r: RaceDetail }) {
 
 // ---------- control ----------
 
-interface Alert { key: string; tone: 'error' | 'warn'; text: string; fix?: { label: string; go: () => unknown } }
+interface Alert { key: string; tone: 'error' | 'warn'; text: string; fix?: { label: string; go: () => unknown }; also?: { label: string; go: () => unknown } }
 
 /** What needs a hand before or during the race, worst first, with the button that settles it. */
 function Alerts({ r, live }: { r: RaceDetail; live?: Live }) {
   const act = useAct();
   const nav = useNavigate();
   const checks = useChecks(r.id);
-  if (!live || live.race.state === 'replay' || live.race.state === 'cancelled') return null;
+  if (!live) return null;
+  if (live.race.state === 'cancelled') return (
+    <section className="card flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm" aria-label="Abandoned">
+      <span className="min-w-0 flex-1">This race was abandoned: no results. To sail it again, restore it and set a new start.</span>
+      <Button size="sm" onClick={() => void act(() => api.patch(`/api/racing/races/${r.id}`, { status: 'postponed', actual_start: null }), 'Restored: set a new start.')}>Restore</Button>
+    </section>
+  );
+  if (live.race.state === 'replay' || r.status === 'finished') { // the race is over: only what keeps its result from being complete
+    const left = live.actors.filter((a) => !a.committeeStatus && a.status !== 'finished');
+    if (!left.length || left.length === live.actors.length) return null;
+    const dnf = (list: typeof left) => () => act(async () => { for (const a of list) await api.put(`/api/racing/races/${r.id}/boats/${a.id}`, { committee_status: 'DNF' }); }, `${list.map((a) => a.sail).join(', ')}: DNF.`);
+    return (
+      <section className="card overflow-hidden" aria-label="Needs attention">
+        <h2 className="flex items-center gap-3 border-b border-ink-800 px-4 py-2.5 text-sm font-semibold"><span className="flex-1">The race is over, but not every boat has a result ({left.length})</span>{left.length > 1 && <Button size="sm" onClick={dnf(left)}>All DNF</Button>}</h2>
+        <ul className="divide-y divide-ink-800">
+          {left.map((a) => (
+            <li key={a.id} className="flex items-center gap-3 px-4 py-1.5 text-sm">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-red-400" /><span className="min-w-0 flex-1">{a.sail} has not finished</span>
+              <Button size="sm" variant="ghost" onClick={() => nav(`/racing/race/${r.id}/splits`)}>Enter its time</Button><Button size="sm" onClick={dnf([a])}>Score DNF</Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   const go = (tab: TabKey) => () => nav(`/racing/race/${r.id}/${tab}`);
   const out: Alert[] = [];
   if (!r.course.length) out.push({ key: 'course', tone: 'error', text: 'No course: the ranking cannot start', fix: { label: 'Set course', go: go('course') } });
   const lost = live.course.filter((c) => !c.a || (c.markBId != null && !c.b)).map((c) => c.label);
   if (lost.length) out.push({ key: 'marks', tone: 'error', text: `No position: ${[...new Set(lost)].join(', ')}`, fix: { label: 'Buoys', go: () => nav('/racing/marks') } });
+  const running = live.race.state === 'live', silent = running ? 20 : 45; // seconds without a position before somebody has to look
+  const onWater = live.actors.filter((a) => !a.committeeStatus && a.status !== 'finished' && a.ageS != null), allSilent = onWater.length > 1 && onWater.every((a) => a.ageS! > silent);
+  if (allSilent) out.push({ key: 'allLost', tone: 'error', text: `No signal from any boat for ${fmtAge(Math.min(...onWater.map((a) => a.ageS!)))}: check the internet of this computer and the mobile network. The trackers store their positions and send them later`, fix: { label: 'Trackers', go: go('trackers') } });
+  for (const m of live.markSignals ?? []) if (m.ageS != null && m.ageS > 120 && !allSilent) out.push({ key: `mark${m.id}`, tone: 'warn', text: `${m.name}: no signal for ${fmtAge(m.ageS)}, shown at its last place`, fix: { label: 'Buoys', go: () => nav('/racing/marks') } });
   for (const a of live.actors) {
     if (a.committeeStatus || a.status === 'finished') continue;
-    if (a.status === 'ocs') out.push({ key: `ocs${a.id}`, tone: 'error', text: `${a.sail} over the line at the start and has not come back`, fix: { label: 'Score OCS', go: () => act(() => api.put(`/api/racing/races/${r.id}/boats/${a.id}`, { committee_status: 'OCS' }), `${a.sail}: OCS.`) } });
+    if (a.status === 'ocs') out.push({ key: `ocs${a.id}`, tone: 'error', text: `${a.sail} over the line at the start and has not come back`, fix: { label: 'Score OCS', go: () => act(() => api.put(`/api/racing/races/${r.id}/boats/${a.id}`, { committee_status: 'OCS' }), `${a.sail}: OCS.`) }, also: { label: 'It started fine', go: () => act(() => api.post(`/api/racing/races/${r.id}/boats/${a.id}/started-fine`), `${a.sail} started with the others.`) } });
     const cfg = r.boats.find((b) => b.team_id === a.id);
     if (cfg && !cfg.tracker1_id && !cfg.tracker2_id && !cfg.tracker3_id) out.push({ key: `none${a.id}`, tone: 'error', text: `${a.sail} has no tracker`, fix: { label: 'Choose', go: go('boats') } });
     else if (a.ageS == null) out.push({ key: `mute${a.id}`, tone: 'warn', text: `${a.sail}: no signal yet`, fix: { label: 'Trackers', go: go('trackers') } });
-    else if (a.ageS > 45) out.push({ key: `lost${a.id}`, tone: 'error', text: `${a.sail}: no signal for ${fmtAge(a.ageS)}`, fix: { label: 'Trackers', go: go('trackers') } });
+    else if (a.ageS > silent) { if (!allSilent) out.push({ key: `lost${a.id}`, tone: 'error', text: `${a.sail}: no signal for ${fmtAge(a.ageS)}`, fix: { label: 'Trackers', go: go('trackers') } }); }
     else if (a.onBackup) out.push({ key: `backup${a.id}`, tone: 'warn', text: `${a.sail} runs on backup tracker ${a.tracker}` });
     if (a.battery != null && a.battery < 20) out.push({ key: `bat${a.id}`, tone: 'warn', text: `${a.sail}: tracker battery ${a.battery}%` });
   }
@@ -208,7 +262,7 @@ function Alerts({ r, live }: { r: RaceDetail; live?: Live }) {
           <li key={x.key} className="flex items-center gap-3 px-4 py-1.5 text-sm">
             <span className={cx('h-2 w-2 shrink-0 rounded-full', x.tone === 'error' ? 'bg-red-400' : 'bg-amber-400')} />
             <span className="text-ink-200">{x.text}</span>
-            {x.fix && <Button size="sm" className="ml-auto shrink-0" onClick={() => void x.fix!.go()}>{x.fix.label}</Button>}
+            <span className="ml-auto flex shrink-0 gap-2">{x.also && <Button size="sm" variant="ghost" onClick={() => void x.also!.go()}>{x.also.label}</Button>}{x.fix && <Button size="sm" onClick={() => void x.fix!.go()}>{x.fix.label}</Button>}</span>
           </li>
         ))}
       </ul>
@@ -357,7 +411,7 @@ const QUICK_MSG = ['Postponement', 'General recall', 'Individual recall', 'Cours
 
 function MessagesPanel({ r, live }: { r: RaceDetail; live?: Live }) {
   const act = useAct();
-  const [body, setBody] = useState('');
+  const [body, setBody] = useState(''), tz = useOverview(r.event_id).data?.event.timezone;
   const send = (text: string) => text.trim() && act(() => api.post(`/api/racing/races/${r.id}/messages`, { body: text }), 'Message shown on the player.').then(() => setBody(''));
   return (
     <section className="card p-4">
@@ -370,7 +424,7 @@ function MessagesPanel({ r, live }: { r: RaceDetail; live?: Live }) {
       <ul className="mt-3 max-h-56 space-y-1 overflow-y-auto">
         {live?.messages.map((m) => (
           <li key={m.id} className="group flex items-start gap-2 text-sm">
-            <span className="shrink-0 text-xs tabular-nums text-ink-500">{fmtTime(m.t)}</span>
+            <span className="shrink-0 text-xs tabular-nums text-ink-500">{fmtTime(m.t, tz)}</span>
             <span className="text-ink-200">{m.body}</span>
             <button className="invisible ml-auto text-xs text-red-300 group-hover:visible" onClick={() => act(() => api.del(`/api/racing/messages/${m.id}`))}>remove</button>
           </li>
@@ -382,9 +436,11 @@ function MessagesPanel({ r, live }: { r: RaceDetail; live?: Live }) {
 
 // ---------- boats ----------
 
-const STATUSES = ['', 'DNS', 'DNF', 'DSQ', 'DNC', 'RET', 'OCS', 'BFD', 'UFD'];
+const STATUSES = ['', 'DNF', 'RET', 'DNS', 'DNC', 'OCS', 'UFD', 'BFD', 'NSC', 'DSQ', 'DNE'];
 
-function BoatsTab({ r }: { r: RaceDetail }) {
+function BoatsTab({ r, live }: { r: RaceDetail; live?: Live }) {
+  const [change, setChange] = useState<{ teamId: string; code: string; slot: number; trackerId: number | null } | null>(null);
+  const running = live?.race.state === 'live' && r.status !== 'finished' && live.race.startAt != null && !beforeGun(live.race.startAt);
   const ov = useOverview();
   const act = useAct();
   const trackers = ov.data?.trackers ?? [];
@@ -392,6 +448,7 @@ function BoatsTab({ r }: { r: RaceDetail }) {
   const missing = r.groupTeams.filter((t) => !r.boats.some((b) => b.team_id === t.id));
   return (
     <section className="card overflow-hidden">
+      {change && <TrackerChange raceId={r.id} race={r.title} boat={change.code} teamId={change.teamId} slot={change.slot} trackerId={change.trackerId} onClose={() => setChange(null)} />}
       <div className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-4 py-2">
         <h2 className="text-sm font-semibold">Boats ({r.boats.length})</h2>
         <span className="text-xs text-ink-500">From {r.group ?? 'no group'} in Teams &amp; results → Groups. Trackers come from Tracking → Trackers; change them here for this race only.</span>
@@ -404,7 +461,7 @@ function BoatsTab({ r }: { r: RaceDetail }) {
           {r.boats.map((b) => (
             <tr key={b.team_id} className={cx('group', !b.active && 'opacity-50')}>
               <td><b className="text-ink-50">{b.code}</b> <span className="text-ink-400">{b.name}</span></td>
-              {(['tracker1_id', 'tracker2_id', 'tracker3_id'] as const).map((k) => <td key={k}><TrackerSelect value={b[k]} trackers={realTrackers(trackers, b[k])} onChange={(v) => set(b.team_id, { [k]: v })} /></td>)}
+              {(['tracker1_id', 'tracker2_id', 'tracker3_id'] as const).map((k, i) => <td key={k}><TrackerSelect value={b[k]} trackers={realTrackers(trackers, b[k])} onChange={(v) => (running && (b.tracker1_id ?? b.tracker2_id ?? b.tracker3_id) != null ? setChange({ teamId: b.team_id, code: b.code, slot: i + 1, trackerId: v }) : set(b.team_id, { [k]: v }))} /></td>)}
               <td><select aria-label="Status" className={cx('cell', b.committee_status ? 'font-semibold text-red-300' : 'empty')} value={b.committee_status ?? ''} onChange={(e) => set(b.team_id, { committee_status: e.target.value })}>{STATUSES.map((s) => <option key={s} value={s}>{s || 'Racing'}</option>)}</select></td>
               <td><input aria-label="Penalty in seconds" className="cell !w-20 tabular-nums" type="number" defaultValue={b.penalty_s || ''} onBlur={(e) => Number(e.target.value || 0) !== b.penalty_s && set(b.team_id, { penalty_s: Number(e.target.value || 0) })} /></td>
               <td><input type="checkbox" checked={!!b.active} onChange={(e) => set(b.team_id, { active: e.target.checked })} /></td>

@@ -8,7 +8,7 @@ import { SignalTable } from './Signals';
 import { ProfileDialog } from './TrackerProfile';
 import { TrackerList } from './Trackers';
 import { eventDates, NotCurrent, PlanDay } from './Events';
-import { dayKey, dayName, eventDays, fmtAge, fmtTime, Mark, Overview, RaceItem, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { dayKey, dayName, eventDays, fmtAge, fmtTime, allRaces, Mark, Overview, Participant, RaceItem, underWay, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
 
 function Page({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return <div className="space-y-4"><PageHead title={title} sub={sub} actions={actions} />{children}</div>;
@@ -139,8 +139,8 @@ function RaceSection({ s, tz, narrowed, by }: { s: Section; tz: string; narrowed
   );
 }
 
-const TONE: Record<RaceShow, PillTone> = { live: 'live', waiting: 'amber', upcoming: 'blue', replay: 'green', nodata: 'grey', cancelled: 'grey' };
-const WHY: Partial<Record<RaceShow, string>> = { waiting: 'It is time for this race, but none of its trackers has been heard yet', nodata: 'The start is over and no positions of its boats are stored', upcoming: 'Can be watched from half an hour before the start' };
+const TONE: Record<RaceShow, PillTone> = { live: 'live', prestart: 'amber', waiting: 'amber', upcoming: 'blue', replay: 'green', nodata: 'grey', cancelled: 'grey' };
+const WHY: Partial<Record<RaceShow, string>> = { waiting: 'It is time for this race, but none of its trackers has been heard yet', nodata: 'The start is over and no positions of its boats are stored', upcoming: 'Can be watched from half an hour before the start', prestart: 'The boats can be watched; the gun has not gone yet' };
 export const RaceState = ({ state }: { state: RaceShow }) => <Pill tone={TONE[state]} title={WHY[state]} className="w-20">{showLabel[state]}</Pill>;
 const WATCH = 'inline-flex h-7 w-24 items-center justify-center gap-1.5 rounded-md text-[13px] font-semibold';
 
@@ -154,7 +154,7 @@ function RaceTable({ rows, tz, colour, by }: { rows: Row[]; tz: string; colour: 
     <div className="card overflow-x-auto border-l-[3px]" style={{ borderLeftColor: colour }}>
       {dialog}
       <table className="tbl min-w-[1000px] table-fixed">
-        <colgroup><col className="w-[13.5rem]" /><col className="w-28" /><col className="w-[19%]" /><col /><col className="w-28" /><col className="w-20" /><col className="w-24" /><col className="w-32" /><col className="w-12" /></colgroup>
+        <colgroup><col className="w-[13.5rem]" /><col className="w-28" /><col className="w-[19%]" /><col /><col className="w-32" /><col className="w-20" /><col className="w-24" /><col className="w-32" /><col className="w-12" /></colgroup>
         <thead><tr><th>Start</th><th>State</th><th>Race</th><th>Boats</th><th>Signal</th><th>Course</th><th>Results</th><th aria-label="Watch" /><th aria-label="More" /></tr></thead>
         <tbody>
           {rows.map(({ r, label, stage, codes }) => (
@@ -166,14 +166,14 @@ function RaceTable({ rows, tz, colour, by }: { rows: Row[]; tz: string; colour: 
               </td>
               <td><RaceState state={raceShow(r)} /></td>
               <td><Link to={`/racing/race/${r.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium text-ink-50 hover:text-accent-300">{label}</Link>{by !== 'stage' && <span className="block truncate text-xs text-ink-500">{stage}{r.rehearsal && ' · rehearsal'}</span>}</td>
-              <td className="truncate" title={codes.join(' ')}>{!r.boats ? <span className="text-amber-300">No boats</span> : codes.length ? <span className="inline-flex gap-1">{codes.slice(0, 5).map((c) => <span key={c} className="rounded bg-ink-800 px-1.5 py-0.5 text-xs font-medium text-ink-300">{c}</span>)}{codes.length > 5 && <span className="text-xs text-ink-500">+{codes.length - 5}</span>}</span> : <span className="text-ink-400">{r.boats}</span>}</td>
+              <td className="truncate" title={codes.join(' ')}>{!r.boats ? <span className="text-amber-300">No boats</span> : codes.length ? <span className="inline-flex gap-1">{codes.slice(0, codes.length > 5 ? 3 : 5).map((c) => <span key={c} className="rounded bg-ink-800 px-1.5 py-0.5 text-xs font-medium text-ink-300">{c}</span>)}{codes.length > 5 && <span className="text-xs text-ink-500">+{codes.length - 3}</span>}</span> : <span className="text-ink-400">{r.boats}</span>}</td>
               <td className="tabular-nums">{r.state === 'replay' || r.state === 'cancelled' ? null : r.noTracker > 0 ? <span className="text-amber-300">{r.noTracker} no tracker</span> : <span className={r.online === r.boats && r.boats ? 'text-emerald-300' : ''}>{r.online} of {r.boats} online</span>}</td>
               <td>{r.hasCourse ? <Icon name="check" className="text-emerald-400" /> : <button onClick={(e) => { e.stopPropagation(); open(r, 'course'); }} className="font-medium text-amber-300 hover:underline">Set course</button>}</td>
               <td>{r.resultsSentAt ? <Pill tone="green">Sent</Pill> : r.state === 'replay' && r.fleetId ? <button onClick={(e) => { e.stopPropagation(); open(r, 'results'); }} className="text-ink-500 hover:text-ink-100 hover:underline">Not sent</button> : null}</td>
-              <td onClick={(e) => e.stopPropagation()}>{r.state === 'live' && raceShow(r) === 'live' ? <button onClick={() => open(r)} className={cx(WATCH, 'bg-red-600 text-white hover:brightness-110 [.theme-light_&]:bg-red-500')}>Open LIVE</button> : raceShow(r) === 'replay' ? <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className={cx(WATCH, 'border border-ink-700 text-ink-100 hover:bg-ink-800')}><Icon name="play" size={13} />Replay</a> : null}</td>
+              <td onClick={(e) => e.stopPropagation()}>{['live', 'prestart'].includes(raceShow(r)) ? <button onClick={() => open(r)} className={cx(WATCH, 'bg-red-600 text-white hover:brightness-110 [.theme-light_&]:bg-red-500')}>Open LIVE</button> : raceShow(r) === 'replay' ? <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className={cx(WATCH, 'border border-ink-700 text-ink-100 hover:bg-ink-800')}><Icon name="play" size={13} />Replay</a> : null}</td>
               <td className="!px-2.5"><Menu label={`More for ${label}`} items={[
                 { label: 'Race office', onClick: () => open(r) },
-                (raceShow(r) === 'live' || raceShow(r) === 'replay') && { label: 'Open the player', href: `/player.html?race=${r.id}` },
+                ['live', 'prestart', 'replay'].includes(raceShow(r)) && { label: 'Open the player', href: `/player.html?race=${r.id}` },
                 !!r.fleetId && { label: 'Create the next race', onClick: () => void act(() => api.post(`/api/racing/races/${r.id}/duplicate`), 'Next race created.') },
                 null,
                 { label: 'Delete', danger: true, onClick: async () => { if (await ask(`Delete ${label}?`, 'Its courses, boats and messages are removed. Tracker positions stay.', 'Delete')) void act(() => api.del(`/api/racing/races/${r.id}`), 'Deleted.'); } },
@@ -247,6 +247,24 @@ export function TrackerSelect({ value, trackers, onChange, className, allowEmpty
   );
 }
 
+/** A tracker changed while its boat is racing: from when it counts decides what happens to the marks already rounded. */
+export function TrackerChange({ raceId, race, boat, teamId, slot, trackerId, eventId, onClose }: { raceId: number; race: string; boat: string; teamId: string; slot: number; trackerId: number | null; /** given in the event's list: can also be for the races ahead only */ eventId?: string; onClose: () => void }) {
+  const act = useAct();
+  const put = (from: 'now' | 'start') => () => act(() => api.put(`/api/racing/races/${raceId}/boats/${teamId}`, { [`tracker${slot}_id`]: trackerId, from, ahead: true }), from === 'now' ? `${boat}: changed from now on.` : `${boat}: changed for the whole race.`).then(onClose);
+  const choices: [string, string, () => unknown][] = [
+    ['Changed just now', `What the old tracker recorded stays. From this moment ${boat} follows the new setting, also in the races ahead.`, put('now')],
+    ['It was wrong from the start', 'The whole race is worked out again with the new setting.', put('start')],
+    ...(eventId ? [['Only for the races ahead', `${race} goes on as it is.`, () => act(() => api.put(`/api/racing/teams/${teamId}/trackers/${slot}?event=${eventId}`, { trackerId })).then(onClose)] as [string, string, () => unknown]] : []),
+  ];
+  return (
+    <Modal open onClose={onClose} title={`${boat} is racing: ${race}`} footer={<Button onClick={onClose}>Cancel</Button>}>
+      <ul className="space-y-2">{choices.map(([l, d, go], i) => (
+        <li key={l}><button autoFocus={!i} onClick={() => void go()} className="w-full rounded-md border border-ink-700 px-3 py-2.5 text-left hover:border-accent-400 hover:bg-ink-800"><b className="block font-semibold text-ink-50">{l}</b><span className="text-sm text-ink-400">{d}</span></button></li>
+      ))}</ul>
+    </Modal>
+  );
+}
+
 export function TrackerDot({ t }: { t: Tracker | undefined }) {
   if (!t) return null;
   const fresh = trackerFresh(t);
@@ -274,11 +292,17 @@ export function TrackersPanel({ ov }: { ov: Overview }) {
   const byId = new Map(ov.trackers.map((t) => [t.id, t]));
   const racing = ov.teams.filter((t) => !t.out || t.trackers.some(Boolean)), url = `/api/racing/events/${ov.event.id}/trackers`;
   const teams = racing.filter((t) => (!onlyMissing || !t.trackers.some(Boolean)) && (!q || `${t.code} ${t.name}`.toLowerCase().includes(q.toLowerCase())));
-  const setSlot = (teamId: string, slot: number, trackerId: number | null) => act(() => api.put(`/api/racing/teams/${teamId}/trackers/${slot}?event=${ov.event.id}`, { trackerId }));
+  const [change, setChange] = useState<{ team: Participant; race: RaceItem; slot: number; trackerId: number | null } | null>(null);
+  const setSlot = (team: Participant, slot: number, trackerId: number | null) => {
+    const race = ov.stages.flatMap((s) => s.groups).filter((g) => g.teams.some((x) => x.id === team.id)).flatMap((g) => g.races).find(underWay);
+    if (race) { setChange({ team, race, slot, trackerId }); return; }
+    void act(() => api.put(`/api/racing/teams/${team.id}/trackers/${slot}?event=${ov.event.id}`, { trackerId }));
+  };
   const missing = racing.filter((t) => !t.trackers.some(Boolean)).length, given = racing.length - missing;
   const spare = realTrackers(ov.trackers).filter((t) => t.state === 'ok' && !t.team && !t.mark).length;
   return (
     <div className="space-y-4">
+      {change && <TrackerChange raceId={change.race.id} race={change.race.name} boat={change.team.code} slot={change.slot} trackerId={change.trackerId} teamId={change.team.id} eventId={ov.event.id} onClose={() => setChange(null)} />}
       {dialog}{profile && <ProfileDialog ov={ov} onClose={() => setProfile(false)} />}
       <Tabs label="Trackers" value={view} onChange={setView} items={[{ key: 'teams', label: 'By team', count: racing.length }, { key: 'trackers', label: 'All trackers', count: realTrackers(ov.trackers).length }]}
         right={view === 'teams' && <>
@@ -300,7 +324,7 @@ export function TrackersPanel({ ov }: { ov: Overview }) {
             {teams.map((t) => (
               <tr key={t.id}>
                 <td className="truncate"><Colour c={t.color} /><b className="font-semibold text-ink-50">{t.code}</b> <span className="text-ink-400">{t.name}{t.boat && ` · ${t.boat}`}</span></td>
-                {[0, 1, 2].map((i) => <td key={i}><TrackerSelect value={t.trackers[i] ?? null} trackers={showArchive ? ov.trackers : realTrackers(ov.trackers, t.trackers[i])} onChange={(v) => setSlot(t.id, i + 1, v)} /></td>)}
+                {[0, 1, 2].map((i) => <td key={i}><TrackerSelect value={t.trackers[i] ?? null} trackers={showArchive ? ov.trackers : realTrackers(ov.trackers, t.trackers[i])} onChange={(v) => setSlot(t, i + 1, v)} /></td>)}
                 <td><TrackerDot t={byId.get(t.trackers.find(Boolean) ?? -1)} /></td>
               </tr>
             ))}
@@ -334,11 +358,22 @@ export function MarksPanel({ ov }: { ov: Overview }) {
   const { ask, dialog } = useConfirm();
   const [name, setName] = useState('');
   const byId = new Map(ov.trackers.map((t) => [t.id, t]));
-  const save = (m: Mark, patch: Partial<Mark>) => act(() => api.patch(`/api/racing/marks/${m.id}`, patch));
+  const on = allRaces(ov).filter(underWay);
+  const [moved, setMoved] = useState<{ m: Mark; patch: Partial<Mark> } | null>(null);
+  const put = (m: Mark, patch: Partial<Mark> & { from?: 'now' | 'start' }) => act(() => api.patch(`/api/racing/marks/${m.id}`, patch)).then(() => setMoved(null));
+  const save = (m: Mark, patch: Partial<Mark>) => {
+    const had = [m.tracker1_id, m.tracker2_id, m.lat].some((x) => x != null), place = ['tracker1_id', 'tracker2_id', 'lat'].some((k) => k in patch);
+    if (on.length && had && place) setMoved({ m, patch }); else void put(m, patch);
+  };
   const marks = ownMarks(ov), standard = () => act(() => api.post(`/api/racing/events/${ov.event.id}/marks/standard`), 'Standard set added.');
   return (
     <div className="space-y-4">
       {dialog}
+      {moved && <Modal open onClose={() => setMoved(null)} title={`${moved.m.name}: ${on.map((r) => r.name).join(', ')} is under way`} footer={<Button onClick={() => setMoved(null)}>Cancel</Button>}>
+        <ul className="space-y-2">{([['Changed just now', 'Roundings so far count at the old place, the next ones at the new.', 'now'], ['It was wrong from the start', 'The whole race is worked out again with the new setting.', 'start']] as const).map(([l, d, from], i) => (
+          <li key={from}><button autoFocus={!i} onClick={() => void put(moved.m, { ...moved.patch, from })} className="w-full rounded-md border border-ink-700 px-3 py-2.5 text-left hover:border-accent-400 hover:bg-ink-800"><b className="block font-semibold text-ink-50">{l}</b><span className="text-sm text-ink-400">{d}</span></button></li>
+        ))}</ul>
+      </Modal>}
       <div className="flex flex-wrap items-center gap-2"><form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; void act(() => api.post(`/api/racing/marks?event=${ov.event.id}`, { name: name.trim(), role: 'mark' }), 'Added.').then(() => setName('')); }}>
         <input className="input !h-8 !w-56 !py-0" placeholder="New: M1, Pin, Committee boat" aria-label="Name of the new element" value={name} onChange={(e) => setName(e.target.value)} />
         <Button className="!h-8 !py-0" type="submit"><Icon name="plus" size={15} />Add</Button>

@@ -6,7 +6,7 @@ A course is an ordered list of points. Boats must pass them in order; the engine
 | Type | Elements | How it counts |
 |---|---|---|
 | Start line | 2 (pin + committee boat) | crossing from the pre-start side to the course side after the gun; on the course side at the gun = OCS |
-| Mark | 1 buoy | the boat enters the mark circle (default from the race, per-point override). With **Rounding** port/starboard the buoy must stay on that side, judged at the closest approach |
+| Mark | 1 buoy | the boat enters the mark circle (default from the race, per-point override). With **Rounding** port/starboard the boat has to go round it on that side: it counts at the moment the boat passes the far side of the buoy (upwind of a windward mark); crossing in front of the buoy does not count |
 | Gate | 2 buoys | crossing the line between them from the side of the previous point (either buoy may be rounded). **Crossing direction = any** accepts both ways |
 | Finish line | 2 | crossing from the side of the previous point; can be the start line |
 | Extra mark | 1-2 | shown on the map only (e.g. wing marks, spreader, safety boat), not part of the race |

@@ -103,8 +103,8 @@ test('mark rounding direction: only the correct side counts', () => {
     (c.waypoints[1] as any).rounding = rounding;
     return c;
   };
-  const eastSide = sail([[0, -40], [30, 950], [30, 1050], [30, 1200]], 4, T0 - 5_000); // mark on the left (port)
-  const westSide = sail([[0, -40], [-30, 950], [-30, 1050], [-30, 1200]], 4, T0 - 5_000); // mark on the right (starboard)
+  const eastSide = sail([[0, -40], [30, 950], [30, 1030], [-30, 1030], [-30, 800]], 4, T0 - 5_000); // mark on the left (port)
+  const westSide = sail([[0, -40], [-30, 950], [-30, 1030], [30, 1030], [30, 800]], 4, T0 - 5_000); // mark on the right (starboard)
   const passed = (rounding: 'port' | 'starboard', fixes: Fix[]) => {
     const e = new RaceEngine(cfg(rounding));
     run(e, { a: fixes });
@@ -114,6 +114,28 @@ test('mark rounding direction: only the correct side counts', () => {
   assert.equal(passed('port', westSide), 1); // start only
   assert.equal(passed('starboard', westSide), 2);
   assert.equal(passed('starboard', eastSide), 1);
+});
+
+test('a boat round the mark is ahead at once, not only when it leaves the circle', () => {
+  const c = config() as any; c.waypoints[1].rounding = 'port'; c.windFrom = () => 0;
+  const e = new RaceEngine(c);
+  const first = sail([[0, -40], [10, 980], [10, 1010], [-10, 1010], [-15, 980]], 4, T0 - 5_000); // 25 m down the run, still inside the 45 m circle
+  const end = first.at(-1)!.t;
+  run(e, { first, behind: sail([[50, -40], [30, 960]], 4, end - 252_000) });
+  const rows = e.ranking(end);
+  assert.deepEqual(rows.map((r) => [r.id, r.passedCount]), [['first', 2], ['behind', 1]]);
+  const top = first.find((f, i) => i > 0 && f.lat > ll(0, 1005).lat && f.lon <= ll(0, 0).lon)!;
+  assert.ok(Math.abs(rows[0].passings[1].t - top.t) <= 1000, 'timed at the top of the mark');
+});
+
+test('crossing in front of the mark and sailing on up the leg is not a rounding; going round it later is', () => {
+  const c = config() as any; c.waypoints[1].rounding = 'port';
+  const e = new RaceEngine(c);
+  const out = sail([[0, -40], [-60, 930], [80, 1050]], 4, T0 - 5_000); // on port tack, 30 m short of the mark (Rio 2026: counted a minute early)
+  run(e, { a: out });
+  assert.equal(e.ranking(out.at(-1)!.t)[0].passedCount, 1);
+  run(e, { a: sail([[80, 1050], [-60, 1030], [-60, 800]], 4, out.at(-1)!.t + 1000) });
+  assert.equal(e.ranking(T0 + 900_000)[0].passedCount, 2);
 });
 
 test('committee override forces a passing time once the boat has data after it', () => {
@@ -186,4 +208,26 @@ test('per-mark circle override', () => {
   const e2 = new RaceEngine(config());
   run(e2, { a: sail([[0, -40], [100, 900], [100, 1100]], 5, T0 - 5_000) });
   assert.equal(e2.ranking(T0 + 900_000)[0].passedCount, 1);
+});
+
+test('a boat that stops short of the mark and drifts back out of its circle has not rounded it', () => {
+  const c = config() as any;
+  c.waypoints[1].rounding = 'port';
+  const e = new RaceEngine(c);
+  run(e, { a: sail([[0, -40], [20, 965], [24, 940]], 5, T0 - 5_000) }); // the mark is at 0, 1000, its circle 45 m
+  assert.equal(e.ranking(T0 + 900_000)[0].passedCount, 1);
+  const e2 = new RaceEngine(c);
+  run(e2, { a: sail([[0, -40], [20, 965], [24, 940], [20, 1000], [0, 1020], [-20, 1000], [-20, 900]], 5, T0 - 5_000) }); // and then goes on
+  assert.equal(e2.ranking(T0 + 900_000)[0].passedCount, 2);
+});
+
+test('a finish line that swings a little towards the boat between two positions does not swallow its finish', () => {
+  // the line lies 0.2 m further every other second, as the GPS of its buoys does
+  const c = config() as any, swing = (x: number) => (t?: number) => ll(x, 500 + (Math.floor((t ?? 0) / 1000) % 2 ? 0.2 : -0.2));
+  c.waypoints = [c.waypoints[0], { kind: 'finish_line', label: 'Finish', a: swing(-100), b: swing(100) }];
+  for (let k = 0; k < 40; k++) { // the same slow finish, the boat 5 cm further each time
+    const e = new RaceEngine(c);
+    run(e, { a: sail([[0, -40 + k * 0.05], [0, 520]], 0.25, T0 - 100_000).filter((_, i) => i % 5 === 0 || i > 2000) });
+    assert.equal(e.ranking(T0 + 9_000_000)[0].passedCount, 2, `offset ${k}`);
+  }
 });

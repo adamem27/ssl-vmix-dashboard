@@ -20,7 +20,7 @@ ws://<host>/feed/v1?race=<id>&mode=replay&from=<ms|ISO> replay from a given time
 | `mode` | `live` | `replay` plays stored data; a race past its end time is always a replay |
 | `speed` | 1 | Replay speed, 0.1 to 64 |
 | `from` | gun − 2 min | Replay start: milliseconds since epoch or an ISO date |
-| `delay` | 2 | Live only: seconds behind real time, so there is always a next fix to interpolate to |
+| `delay` | `auto` | Live only: seconds behind real time, so there is always a next fix to interpolate to. `auto` follows how often the trackers send (every 5 s: about 6 s behind) and changes gently; give a number only when a fixed delay matters more than smooth boats |
 
 Without a socket (offline renders, tests):
 
@@ -46,7 +46,7 @@ A race has `state` (`upcoming`, `live`, `replay`, `cancelled`, the same as on th
 
 ## Messages from the server
 
-### `scene` (first message, and again on request)
+### `scene` (first message, again by itself when the start time, boats, marks or course change, and on request)
 
 ```json
 {"type":"scene","schema":"ssl-tracking-feed/1","mode":"replay","hz":10,
@@ -70,7 +70,7 @@ Spawn one actor per boat and per element. `course` lists the order of marks, lin
  "wind":{"twd":172.9,"tws":null,"source":"estimated"},
  "boats":[{"id":"bCAN","visible":true,"lat":-22.9214011,"lon":-43.1576908,"x":-558.29,"y":-1251.96,"z":0,
            "sog":3.87,"sogKn":7.53,"cog":208,"hdg":208,"rot":-1.1,"heel":null,"pitch":null,
-           "twa":35,"tack":"port","vmgKn":6.16,"rank":3,"dtg":7900,"dbl":23,"leg":1,"stale":false}],
+           "twa":35,"tack":"port","vmgKn":6.16,"rank":3,"dtg":7900,"dbl":23,"leg":1,"done":false,"stale":false}],
  "elements":[{"id":"e11","visible":true,"lat":-22.91014,"lon":-43.152201,"x":3.99,"y":0.22}]}
 ```
 
@@ -83,7 +83,8 @@ Spawn one actor per boat and per element. `course` lists the order of marks, lin
 | `vmgKn` | Velocity made good towards the next mark along the wind |
 | `rank`, `dtg`, `dbl` | Position, distance to go (m) and distance behind the leader (m) |
 | `leg` | Leg number, 1 = first leg after the start |
-| `stale` | No data for over 30 s: fade the boat out |
+| `stale` | No position for over 10 s: the boat stands at its last place. After 15 s it comes with `visible: false` |
+| `done` | The boat has finished or is out of the race (DNF, OCS…): its tracker may go silent without a warning |
 
 Buoys are on RIBs and move (laid, shifted for a course change, towed home): always use the element positions from each frame.
 

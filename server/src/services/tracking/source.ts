@@ -16,6 +16,8 @@ export interface TrackingSource {
   get(q: ApiQuery): Promise<ApiAnswer>;
   /** the source's "now" (ms): wall clock for live, the shifted virtual clock for a replay */
   now(): number;
+  /** this dashboard's own races: no network, asked as often as needed */
+  readonly local?: boolean;
 }
 
 // ---------- live ----------
@@ -51,12 +53,25 @@ export function liveSource(o: { base: string; token: string; event: string; time
 type OwnApi = (q: ApiQuery & { event?: string | null }) => [number, unknown];
 let ownApi: OwnApi | null = null;
 /** The race tracking service registers its Georacing-compatible API here (services/racing/compat.ts). */
-export function setOwnSource(fn: OwnApi) { ownApi = fn; }
+/** What the graphics may change in this dashboard's own races, so a boat out of the race or a time put right is so everywhere: on the race's page, the map, the 3D picture and in the results. */
+export interface OwnRaces {
+  status(raceId: string): Record<string, string>;
+  setStatus(raceId: string, boat: string, code: string): void;
+  /** the points off a boat were changed here */
+  penalty(raceId: string): void;
+  /** the times given by hand at a mark (its key, or "finish"): boat → true */
+  forced(raceId: string, mark: string): Set<string>;
+  /** a boat's time at a mark, ms since 1970; null = as measured; no boat = the whole mark as measured */
+  setTime(raceId: string, mark: string, boat: string | null, at: number | null): void;
+}
+export let ownRaces: OwnRaces | null = null;
+export function setOwnSource(fn: OwnApi, races: OwnRaces | null = null) { ownApi = fn; ownRaces = races; }
 
 /** Base URL "own": our own tracking, read in-process (no HTTP, no token). `event` '' or "own" = the active event. */
 export function ownSource(event: string): TrackingSource {
   return {
     kind: 'live',
+    local: true,
     now: () => Date.now(),
     async get(q) {
       const t0 = Date.now();

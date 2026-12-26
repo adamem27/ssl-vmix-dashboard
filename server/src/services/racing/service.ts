@@ -5,8 +5,8 @@ import { nowIso, type DB } from '../../db/db.js';
 import { georacingCompat } from './compat.js';
 import { startIngest } from './ingest.js';
 import { LiveRaces } from './live.js';
-import { ensureTracker, insertFixes } from './manage.js';
-import { raceDayTick } from './raceday.js';
+import { ensureTracker, insertFixes, setBoat, setPassing, startedFine } from './manage.js';
+import { raceDayTick, resendResults } from './raceday.js';
 import { Simulator } from './simulate.js';
 import type { TrackMessage } from './parser.js';
 import { confirmProfile, dueCommand } from './profile.js';
@@ -38,7 +38,27 @@ export class Racing {
     this.live = new LiveRaces(db);
     this.sim = new Simulator(db);
     // TRACKING GFX reads our races without HTTP when its base URL is "own"
-    setOwnSource((q) => georacingCompat(db, this.live, q));
+    const point = (race: string, mark: string) => { // a mark of the graphics → its number in the course, from 1
+      const ids = db.prepare(`SELECT id, kind FROM trk_course_points WHERE race_id = ? AND kind <> 'extra_mark' ORDER BY seq, id`).all(Number(race)) as { id: number; kind: string }[];
+      return (mark === 'finish' ? ids.findIndex((x) => x.kind === 'finish_line') : ids.findIndex((x) => String(x.id) === mark)) + 1;
+    };
+    setOwnSource((q) => georacingCompat(db, this.live, q), {
+      // a boat over the line at the gun is OCS until it comes back and starts (or the committee says it was fine: startedFine)
+      status: (race) => Object.fromEntries((this.live.snapshot(Number(race))?.actors ?? []).filter((a) => a.committeeStatus || a.status === 'ocs').map((a) => [a.id, a.committeeStatus ?? 'OCS'])),
+      setStatus: (race, boat, code) => {
+        const a = this.live.snapshot(Number(race))?.actors.find((x) => x.id === boat);
+        if (!code && !a?.committeeStatus && a?.status === 'ocs') startedFine(db, Number(race), boat); else setBoat(db, Number(race), boat, { committee_status: code || null });
+        resendResults(db, this.live, Number(race));
+      },
+      penalty: (race) => resendResults(db, this.live, Number(race)),
+      forced: (race, mark) => new Set((db.prepare('SELECT team_id FROM trk_passing_overrides WHERE race_id = ? AND waypoint_no = ?').all(Number(race), point(race, mark)) as { team_id: string }[]).map((x) => x.team_id)),
+      setTime: (race, mark, boat, at) => {
+        const no = point(race, mark); if (!no) return;
+        const late = mark === 'finish' && at != null ? ((db.prepare('SELECT penalty_s AS s FROM trk_race_boats WHERE race_id = ? AND team_id = ?').get(Number(race), boat) as { s: number } | undefined)?.s ?? 0) * 1000 : 0; // the graphics show the finish with the time penalty
+        if (boat) setPassing(db, Number(race), boat, no, at != null ? at - late : null); else db.prepare('DELETE FROM trk_passing_overrides WHERE race_id = ? AND waypoint_no = ?').run(Number(race), no);
+        resendResults(db, this.live, Number(race));
+      },
+    });
   }
 
   start() {

@@ -5,7 +5,7 @@
  * Settings live in `tracking.config`; the GeoRacing token is kept apart in `tracking.token` and never sent back.
  */
 import { scoringOf } from '../racing/formats.js';
-import { correct, CorrectionAction, correctionMarks } from './corrections.js';
+import { correct, SET, CorrectionAction, correctionMarks } from './corrections.js';
 import path from 'node:path';
 import { z } from 'zod';
 import { AssetCtx } from '../assets.js';
@@ -16,7 +16,7 @@ import { currentStage } from '../workbookSheets.js';
 import { getResults, pointsOf } from '../results.js';
 import { groupLabel } from '../groups.js';
 import { TrackingFeed, FeedSnapshot } from './feed.js';
-import { isOwnBase, liveSource, ownSource, recordingSource, ReplayClock, simSource, TrackingSource } from './source.js';
+import { isOwnBase, liveSource, ownRaces, ownSource, recordingSource, ReplayClock, simSource, TrackingSource } from './source.js';
 import { syntheticRace, Scenario, SCENARIOS } from './synthetic.js';
 import { trackingMap } from './map.js';
 import { loadArchiveRace, listArchiveRaces } from './archive.js';
@@ -24,7 +24,7 @@ import { loadRecording, listRecordings } from './recording.js';
 import { mapActors, pickFleet, FleetRef } from './mapping.js';
 import { sponsorBarPath } from './sponsors.js';
 import { rowGradientPath } from './rowGradients.js';
-import { autoMark, board, FieldContext, fieldsFor, GROW_ROWS, markChoices, groupRaceNow, projectedRace, projectedCols, rawBoard, windFromBoats, knockoutTitle, TeamInfo, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
+import { autoMark, board, FieldContext, fieldsFor, GROW_ROWS, markChoices, projectedRace, projectedCols, rawBoard, windFromBoats, knockoutTitle, TeamInfo, TRACKING_GRAPHICS, TRACKING_TEXTS } from './fields.js';
 import { BOAT_STATUS, BoardRow, BoardSmoother } from './calc.js';
 import { headingDelta } from './geo.js';
 import { countdownGoPath, knockoutPiecePath, marksPiecePath, positionChartPath, progressBarPath } from './images.js';
@@ -162,11 +162,18 @@ export class TrackingEngine {
     this.dataRoot = path.join(opts.dataDir ?? path.dirname(ctx.assetsDir), 'tracking');
     this.feed = new TrackingFeed(this.liveSource());
     this.feed.corrections = (raceId) => this.config.corrections[raceId];
+    this.feed.out = (raceId) => (isOwnBase(this.config.base) && ownRaces ? ownRaces.status(raceId) : this.config.status[raceId] ?? null);
     show.trackingFields = (id) => this.fields(id);
     show.trackingProjectedCols = () => {
       const s = this.feed.snapshot();
       return projectedCols(projectedRace(this.fieldContext(s)));
     };
+  }
+
+  /** What the headers say while nobody has typed anything: the SSL texts, or the name of an event raced in other boats. */
+  private eventTexts(): Record<string, string> {
+    const e = activeEvent(this.ctx.db) as { name: string; class_id?: string | null } | undefined;
+    return !e || (e.class_id ?? 'ssl47') === 'ssl47' ? {} : { header: e.name.toUpperCase().slice(0, 40), headerBig: '', location: '' };
   }
 
   get config() { return getTrackingConfig(this.ctx.db); }
@@ -328,13 +335,18 @@ export class TrackingEngine {
   }
 
   /** the wind worked out from the boats (auto), smoothed: a race of its own starts again */
+  private windKept = 0;
   private autoWind: { key: string; dir: number | null; at: number } = { key: '', dir: null, at: 0 };
   /** the wind the boards measure on now (where it blows from, degrees); null = mark to mark */
   private windFor(s: FeedSnapshot): number | null {
     const c = this.config;
     // new angles read the wind afresh (the old reading was fitted to the old ones)
     const key = `${s.source}|${s.race?.id ?? ''}|${c.tackUp}|${c.tackDown}`;
-    if (this.autoWind.key !== key) this.autoWind = { key, dir: null, at: 0 };
+    if (this.autoWind.key !== key) {
+      this.autoWind = { key, dir: null, at: 0 };
+      // the dashboard was restarted during the race: go on from the last reading, the boats may all be on one tack for minutes
+      try { const o = JSON.parse(getSetting(this.ctx.db, 'tracking.wind') || 'null'); if (o?.key === key && s.phase === 'racing' && s.now - o.at < 20 * 60_000 && s.now >= o.at) this.autoWind = o; } catch { /* no reading kept */ }
+    }
     // the boats' wind is read every tick whatever the mode, so the panel shows it beside the one set by hand (Adam, 9 Dec)
     const w = this.autoWind;
     const est = windFromBoats(s, w.dir, c.staleAfterS, { up: c.tackUp, down: c.tackDown });
@@ -342,6 +354,7 @@ export class TrackingEngine {
       // a tenth of the way to each new reading (a tick a second): a shift shows over ~10 s, one odd reading hardly at all
       w.dir = w.dir == null ? est : (w.dir + 0.1 * headingDelta(w.dir, est) + 360) % 360;
       w.at = s.now;
+      if (s.source === 'live' && s.now - this.windKept > 15_000) { this.windKept = s.now; setSetting(this.ctx.db, 'tracking.wind', JSON.stringify(w)); }
     }
     if (c.windMode === 'course') return null;
     if (c.windMode === 'manual') return c.windDir % 360;
@@ -390,7 +403,9 @@ export class TrackingEngine {
   correctionsView() {
     const s = this.feed.snapshot();
     const raceId = s.race?.id ?? '';
-    return { raceId, raceName: s.race?.name ?? '', marks: raceId ? correctionMarks(s, this.config.corrections[raceId]) : [] };
+    const marks = raceId ? correctionMarks(s, this.config.corrections[raceId]) : [], own = this.own;
+    if (own) for (const m of marks) { const by = own.forced(raceId, m.key); m.manual ||= by.size > 0; for (const r of m.rows) r.set = by.has(r.key); }
+    return { raceId, raceName: s.race?.name ?? '', marks };
   }
 
   /** One click on the corrections card: stored for the race; the next tick (within a second) writes every graphic. */
@@ -405,7 +420,17 @@ export class TrackingEngine {
       if (!Number.isFinite(start)) throw new Error('The race has no start time.');
       a = { ...a, seconds: Math.max(0, (s.now - start) / 1000) };
     }
-    const next = correct(all[v.raceId] ?? {}, v.marks, a);
+    let next = correct(this.own ? Object.fromEntries(v.marks.filter((m) => m.manual).map((m) => [m.key, {}])) : all[v.raceId] ?? {}, v.marks, a);
+    if (this.own) { // our own race: the time goes to the race itself, here stays only that the mark is by hand
+      const start = Date.parse(this.feed.snapshot().race?.startTime ?? ''), off = next[a.mark] ?? {}, rows = v.marks.find((m) => m.key === a.mark)?.rows ?? [];
+      if (a.action === 'auto') this.own.setTime(v.raceId, a.mark, null, null);
+      if (a.action === 'clear') this.own.setTime(v.raceId, a.mark, a.boat, null);
+      for (const k of new Set(Object.keys(off).map((x) => (x.startsWith(SET) ? x.slice(SET.length) : x)))) {
+        const race = off[SET + k] ?? (rows.find((r) => r.key === k)?.raceS ?? NaN) * 1000;
+        if (Number.isFinite(start + race)) this.own.setTime(v.raceId, a.mark, k, Math.round(start + race + (off[k] ?? 0)));
+      }
+      next = Object.fromEntries(Object.keys(next).map((k) => [k, {}]));
+    }
     const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== v.raceId));
     setTrackingConfig(this.ctx.db, { corrections: Object.keys(next).length ? { ...rest, [v.raceId]: next } : rest });
     // the boards show the new order at the next tick, not after the usual wait for a change of places to hold
@@ -413,14 +438,22 @@ export class TrackingEngine {
     return this.correctionsView();
   }
 
+  /** this dashboard's own races, when the graphics show them */
+  private get own() { return isOwnBase(this.config.base) && this.feed.snapshot().source === 'live' ? ownRaces : null; }
+  /** the boats out of a race: from the race itself when it is our own, else as set here */
+  private statusOf(raceId: string | undefined): Record<string, string> | null {
+    if (!raceId) return null;
+    return this.own ? this.own.status(raceId) : this.config.status[raceId] ?? null;
+  }
+
   /** The boats of the race now and which of them are out of it (DNF, RET, OCS…): the tab's card. */
   statusView() {
     const s = this.feed.snapshot();
     const raceId = s.race?.id ?? '';
     const ctx = this.fieldContext(s);
-    const set = (raceId && this.config.status[raceId]) || {};
+    const set = this.statusOf(raceId) ?? {};
     return {
-      raceId, raceName: s.race?.name ?? '', codes: BOAT_STATUS,
+      raceId, raceName: s.race?.name ?? '', codes: BOAT_STATUS, own: !!this.own,
       boats: s.actors.map((a) => ({ actorId: a.id, name: a.name, code: ctx.teams.get(a.id)?.code || a.nationality, status: set[a.id] ?? '', penalty: (raceId && this.config.penalty[raceId]?.[a.id]) || 0 })),
     };
   }
@@ -432,6 +465,7 @@ export class TrackingEngine {
     if (!raceId) throw new Error('No race picked.');
     if (!s.actors.some((a) => a.id === actorId)) throw new Error('No such boat in this race.');
     if (code && !BOAT_STATUS.some((x) => x.code === code)) throw new Error(`Status: one of ${BOAT_STATUS.map((x) => x.code).join(', ')}, or none.`);
+    if (this.own) { this.own.setStatus(raceId, actorId, code); this.smoother.reset(); return this.statusView(); }
     const all = this.config.status;
     const { [actorId]: _, ...others } = all[raceId] ?? {};
     const next = code ? { ...others, [actorId]: code } : others;
@@ -453,6 +487,7 @@ export class TrackingEngine {
     const next = points ? { ...others, [actorId]: points } : others;
     const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== raceId));
     setTrackingConfig(this.ctx.db, { penalty: Object.keys(next).length ? { ...rest, [raceId]: next } : rest });
+    this.own?.penalty(raceId);
     return this.statusView();
   }
 
@@ -513,7 +548,8 @@ export class TrackingEngine {
     if (fleet) {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
-    const v: FieldContext = { chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, low: low === 'places' ? undefined : low, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: (s.race?.id && c.status[s.race.id]) || undefined, tackAngles: { up: c.tackUp, down: c.tackDown },
+    const raceNo = isOwnBase(c.base) && fleet && s.race ? (this.ctx.db.prepare('SELECT race_no FROM trk_races WHERE id = ? AND fleet_id = ?').get(Number(s.race.id), fleet.id) as { race_no: number } | undefined)?.race_no : undefined;
+    const v: FieldContext = { raceNo, chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: { ...this.eventTexts(), ...c.texts }, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, low: low === 'places' ? undefined : low, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: this.statusOf(s.race?.id) ?? undefined, tackAngles: { up: c.tackUp, down: c.tackDown },
       knockout: { on: c.knockout, title: c.koTitle || knockoutTitle(fleet?.name), cut: c.cutAfter, finalist: c.finalist, labels: c.koLabels, medals: c.medals }, koPiece: (name) => knockoutPiecePath(this.ctx, name),
       penalty: new Map(Object.entries((s.race?.id && c.penalty[s.race.id]) || {}).map(([actor, p]) => [info.get(actor)?.teamId ?? '', p] as [string, number]).filter(([id, p]) => id && p)) };
     this.memo = { key, v };
@@ -550,9 +586,9 @@ export class TrackingEngine {
       // the wind the boards measure on: the mode, the one set by hand, the one the boats show (auto) and when it was last read
       wind: { mode: c.windMode, manual: c.windDir, auto: this.autoWind.dir == null ? null : Math.round(this.autoWind.dir), autoAgeS: this.autoWind.dir == null ? null : Math.round((s.now - this.autoWind.at) / 1000) },
       // the race the projected board is for: picked by hand, or the group's next race by its results (auto)
-      projRace: { shown: projectedRace(ctx), auto: groupRaceNow(ctx.standing) },
+      projRace: { shown: projectedRace(ctx), auto: projectedRace({ ...ctx, projRace: 0 }) },
       group: ctx.groupLabel, koTitle: (ctx.knockout?.title || ctx.groupLabel).toUpperCase(), mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
-      texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt, label })),
+      texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt: this.eventTexts()[key] ?? dflt, label })),
       // each graphic's overlay channel and whether its rows are in the teams' gradients (null: a graphic without rows)
       graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, overlay: overlayOf(c, g.id), bars: SMALL_BOARDS.includes(g.id) || LARGE_BOARDS.includes(g.id) ? barsOn(c, g.id) : null, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),
       push: this.lastPush,

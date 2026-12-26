@@ -46,4 +46,9 @@ describe('a mark taken away after the boats rounded it (Adam, 11 Dec: the change
   it('(without its history it follows the tracker, and the run measured from the buoy on its way home puts B ahead)', () => {
     expect(rawBoard(snap(false), { wind: null } as any).map((r) => r.actorId)).toEqual(['B', 'A']);
   });
+  it('a boat whose start time is missing (no signal on the line) is not measured a leg behind', () => {
+    const s = snap(true);
+    s.splits[0].splits = s.splits[0].splits.filter((x: any) => x.startNumber !== 'A');
+    expect(rawBoard(s, { wind: null } as any).map((r) => r.actorId)).toEqual(['A', 'B']);
+  });
 });

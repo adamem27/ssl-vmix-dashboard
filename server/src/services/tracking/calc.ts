@@ -340,13 +340,15 @@ export function reorderByCourse(rows: BoardRow[], along: Map<string, number>): B
 /**
  * Keeps the board steady on air. Distances are refreshed every `refreshMs` (not every second), and a change of
  * places is shown only once it has held for `settleMs` (two refreshes): in a close fight two boats swapping and
- * swapping back within seconds do not make the rows jump. A boat finishing is shown at once. `key` (race id,
+ * swapping back within seconds do not make the rows jump. Every pair of boats settles by itself: in a big fleet some
+ * pair is always swapping, and that must not hold the others back. A boat finishing is shown at once. `key` (race id,
  * source) or the clock going back starts it again.
  */
 export class BoardSmoother {
   private shown: BoardRow[] | null = null;
   private at = -Infinity;
-  private pending: { order: string; since: number } | null = null;
+  /** boats that have got ahead of one shown above them: 'ahead>behind' and since when */
+  private pending = new Map<string, number>();
   private key = '';
   constructor(public refreshMs = 2000, public settleMs = 2000) {}
   /** the next update shows the board as it is at once (times put right by hand) */
@@ -357,7 +359,7 @@ export class BoardSmoother {
   update(raw: BoardRow[], now: number, key: string): { rows: BoardRow[]; moved: number[]; rose: number[] } {
     const order = (rows: BoardRow[]) => rows.map((r) => r.actorId).join(',');
     if (key !== this.key || !this.shown || now < this.at) {
-      this.key = key; this.shown = raw; this.at = now; this.pending = null;
+      this.key = key; this.shown = raw; this.at = now; this.pending.clear();
       return { rows: raw, moved: [], rose: [] };
     }
     if (now - this.at < this.refreshMs) return { rows: this.shown, moved: [], rose: [] };
@@ -368,26 +370,36 @@ export class BoardSmoother {
     const finishedBefore = prev.filter((r) => r.finished).map((r) => r.actorId).join(',');
     const sameBoats = raw.length === prev.length && raw.every((r) => prev.some((p) => p.actorId === r.actorId));
     let commit = rawOrder === order(prev) || finishedNow !== finishedBefore || !sameBoats;
+    const settled = prev.map((r) => r.actorId);
     if (!commit) {
-      if (this.pending?.order === rawOrder && now - this.pending.since >= this.settleMs) commit = true;
-      else if (this.pending?.order !== rawOrder) this.pending = { order: rawOrder, since: now };
+      const place = new Map(raw.map((r, k) => [r.actorId, k])), since = new Map<string, number>();
+      prev.forEach((above, k) => { for (const below of prev.slice(k + 1)) if (place.get(below.actorId)! < place.get(above.actorId)!) { const p = `${below.actorId}>${above.actorId}`; since.set(p, this.pending.get(p) ?? now); } });
+      this.pending = since;
+      const held = (below: string, above: string) => { const t = since.get(`${below}>${above}`); return t != null && now - t >= this.settleMs; };
+      for (let swapped = true; swapped;) {
+        swapped = false;
+        for (let k = 1; k < settled.length; k++) if (held(settled[k], settled[k - 1])) { [settled[k - 1], settled[k]] = [settled[k], settled[k - 1]]; swapped = true; }
+      }
+      commit = settled.join(',') === rawOrder;
     }
+    const steps = (rows: BoardRow[]) => {
+      const moved = sameBoats ? rows.map((r, i) => (prev[i]?.actorId !== r.actorId ? i + 1 : 0)).filter(Boolean) : [];
+      return { rows, moved, rose: moved.filter((k) => prev.findIndex((p) => p.actorId === rows[k - 1].actorId) > k - 1) };
+    };
     if (commit) {
-      this.pending = null;
+      this.pending.clear();
       this.shown = raw;
-      const moved = sameBoats ? raw.map((r, i) => (prev[i]?.actorId !== r.actorId ? i + 1 : 0)).filter(Boolean) : [];
-      const rose = moved.filter((k) => prev.findIndex((p) => p.actorId === raw[k - 1].actorId) > k - 1);
-      return { rows: raw, moved, rose };
+      return steps(raw);
     }
-    // places as shown before, distances of now. A boat that has got ahead of the one shown above it (the pass not
+    // places settled so far, distances of now. A boat that has got ahead of the one shown above it (the pass not
     // shown yet) shows that boat's gap, never a smaller one: +12 m over +8 m read as a mistake on air (Adam, 7 Dec)
     const byId = new Map(raw.map((r) => [r.actorId, r]));
-    const rows = prev.map((p, i) => ({ ...(byId.get(p.actorId) ?? p), position: i + 1 }));
+    const rows = settled.map((id, i) => ({ ...byId.get(id)!, position: i + 1 }));
     const lead = rows.find((r) => !r.finished);
     let floor = 0;
     if (lead) for (const r of rows) if (!r.finished && r.gapMeters != null) { r.gapMeters = Math.max(floor, lead.distance - r.distance); floor = r.gapMeters; }
     this.shown = rows;
-    return { rows, moved: [], rose: [] };
+    return steps(rows);
   }
 }
 

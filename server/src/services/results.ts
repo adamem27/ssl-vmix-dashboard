@@ -5,6 +5,7 @@ import { AssetCtx } from './assets.js';
 import { notFound } from './errors.js';
 import { listTeams } from './teams.js';
 import { scoringOf, tieLow } from './racing/formats.js';
+import { tieA8 } from './tracking/calc.js';
 
 /**
  * Overall results of each group (a fleet of a fleet set), as on the SSL26 board “SSL GOLD CUP RIO 2026 Group A”:
@@ -79,12 +80,12 @@ export function saveResults(db: DB, fleetId: string, patch: { title?: string; su
   return getResults(db, fleetId);
 }
 
-/** Sorts the standing by points (highest first; the fewest first in an event with low points, ties by RRS A8); ties keep their order. */
+/** Sorts the standing by points (highest first, ties by the better places and then the last race, as the projected board does; the fewest first in an event with low points, ties by RRS A8); level teams keep their order. */
 export function sortResults(db: DB, fleetId: string) {
   const { data } = load(db, fleetId);
   const low = scoringOf(db, fleetId) !== 'places';
-  const order = data.rows.map((r, i) => ({ id: r.teamId, p: num(pointsOf(r)), has: pointsOf(r) !== '', i, races: r.races.filter((x) => x.trim()).map(num) }))
-    .sort((a, b) => Number(b.has) - Number(a.has) || (low ? a.p - b.p || tieLow(a.races, b.races) : b.p - a.p) || a.i - b.i).map((x) => x.id);
+  const order = data.rows.map((r, i) => ({ id: r.teamId, p: num(pointsOf(r)), has: pointsOf(r) !== '', i, all: r.races.map(num), races: r.races.filter((x) => x.trim()).map(num) }))
+    .sort((a, b) => Number(b.has) - Number(a.has) || (low ? a.p - b.p || tieLow(a.races, b.races) : b.p - a.p || tieA8(a.all, b.all)) || a.i - b.i).map((x) => x.id);
   return saveResults(db, fleetId, { order });
 }
 

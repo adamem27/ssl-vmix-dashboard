@@ -162,7 +162,11 @@ function Seg({ on, onClick, children }: { on: boolean; onClick: () => void; chil
 
 function MapCanvas({ d, w, h, windUp, lay, pick }: { d: TrackingMapData; w: number; h: number; windUp: boolean; lay: 'next' | 'all' | 'off'; pick: string }) {
   const wind = d.wind.dir;
-  const rot = windUp && wind != null ? wind : 0;
+  // no wind known (before the start, after the finish): the first leg up, so the map does not turn over
+  const mid = (m?: { points: { lat: number; lng: number }[] }) => (m?.points.length ? { lat: m.points.reduce((a, p) => a + p.lat, 0) / m.points.length, lng: m.points.reduce((a, p) => a + p.lng, 0) / m.points.length } : null);
+  const from = mid(d.marks[0]), to = mid(d.marks[1]);
+  const axis = from && to ? (Math.atan2((to.lng - from.lng) * Math.cos((from.lat * Math.PI) / 180), to.lat - from.lat) * 180) / Math.PI : 0;
+  const rot = windUp ? wind ?? axis : 0;
   // the projection: metres around the course's middle, turned so the wind (or north) is up
   const origin = useMemo(() => {
     const pts = d.marks.flatMap((m) => m.points);
