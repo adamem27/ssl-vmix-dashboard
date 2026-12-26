@@ -18,7 +18,8 @@ describe('what is known about a tracker', () => {
     const s = setup(), app = await buildApp({ db: s.db, assetsDir: s.ctx.assetsDir, sync: s.sync }); cleanup.push(() => app.close());
     const call = async (method: string, url: string, payload?: object) => { const r = await app.inject({ method: method as 'POST', url: `/api/racing/${url}`, payload }); return { status: r.statusCode, body: r.json() }; };
     const { id } = (await call('POST', 'trackers', { key: A, label: 'T07', phone: '+48 600 100 200', iccid: '8948 0000 0000 0000 0017', operator: 'Plus', pin: '0123', validUntil: '2027-05-31', serial: 'SN-1', state: 'ok', notes: 'weak battery' })).body;
-    expect((await call('GET', 'tracker-details')).body).toEqual([{ id, key: A, label: 'T07', model: null, phone: '+48600100200', iccid: SIM, iccidSeen: null, operator: 'Plus', pin: '0123', validUntil: '2027-05-31', serial: 'SN-1', state: 'ok', notes: 'weak battery', heard: false }]);
+    expect((await call('GET', 'tracker-details')).body).toEqual([{ id, key: A, label: 'T07', model: null, phone: '+48600100200', iccid: SIM, iccidSeen: null, operator: 'Plus', pin: '0123', validUntil: '2027-05-31', serial: 'SN-1', state: 'ok', notes: 'weak battery', heard: false,
+      cmdPassword: '', collectS: null, sendS: null, profileState: '', profileSentAt: null, limits: null, command: null, measured: null }]);
     for (const url of ['overview', 'trackers', 'signals', 'schedule']) expect(JSON.stringify((await call('GET', url)).body)).not.toMatch(/600100200|894800|0123"/);
     for (const bad of [{ phone: 'abc' }, { iccid: '8.948E+19' }, { pin: '12' }, { validUntil: '2027-02-31' }, { state: 'gone' }]) expect((await call('PATCH', `trackers/${id}`, bad)).status).toBe(400);
     await call('PATCH', `trackers/${id}`, { phone: '', validUntil: '' }); expect(ti.trackerDetails(s.db)[0]).toMatchObject({ phone: '', validUntil: null, pin: '0123' });

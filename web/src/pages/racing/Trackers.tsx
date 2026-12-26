@@ -1,11 +1,11 @@
 // The trackers themselves: number, SIM card, state and what else is good to know about each.
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Button, cx, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useToast } from '../../components/ui';
 import { Icon, Menu, Pill, PillTone, Search } from '../../components/kit';
 import { InlineText, TrackerDot } from './EventPages';
 import { Overview, trackerFresh, useAct } from './data';
+import { ProfileDialog, ProfileText, useTrackerDetails } from './TrackerProfile';
 import { imeiProblem, readTrackers, sameSim, TrackerDetail, TrackerFields, TrackerState, writeTrackers } from './trackerList';
 
 const STATE: Record<TrackerState, [string, PillTone]> = { ok: ['Working', 'green'], repair: ['In repair', 'amber'], lost: ['Lost', 'grey'] };
@@ -17,7 +17,7 @@ const swapped = (t: TrackerDetail) => !!t.iccid && !!t.iccidSeen && !sameSim(t.i
 
 export function TrackerList({ ov }: { ov: Overview }) {
   const act = useAct(), toast = useToast();
-  const q = useQuery({ queryKey: ['racing', 'tracker-details'], queryFn: () => api.get<TrackerDetail[]>('/api/racing/tracker-details'), refetchInterval: 15_000 });
+  const q = useTrackerDetails(), [profile, setProfile] = useState<number | 'many' | null>(null);
   const [find, setFind] = useState(''), [open, setOpen] = useState<number | 'new' | null>(null), [paste, setPaste] = useState(false);
   if (q.isLoading) return <Loading />;
   if (q.error) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
@@ -29,14 +29,15 @@ export function TrackerList({ ov }: { ov: Overview }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" className="!h-8 !py-0" onClick={() => setOpen('new')}><Icon name="plus" size={15} />Add tracker</Button>
         <Button className="!h-8 !py-0" onClick={() => setPaste(true)}>Paste a list</Button>
+        <Button className="!h-8 !py-0" disabled={!all.length} onClick={() => setProfile('many')}>Set profile</Button>
         <span className="text-sm text-ink-500">A tracker that sends data appears here by itself.</span>
         <span className="ml-auto flex items-center gap-2"><Search value={find} onChange={setFind} placeholder="Number, IMEI, phone" />
           <Menu items={[{ label: 'Copy the list for Excel', hint: `${all.length}`, disabled: !all.length, onClick: () => void navigator.clipboard?.writeText(writeTrackers(all)).then(() => toast.ok('Copied, with SIM data and PINs.'), () => toast.error('The browser did not allow copying.')) }]} width={260} /></span>
       </div>
       {!all.length ? <Empty title="No trackers yet">Add one by its IMEI, or paste the whole list from Excel.</Empty> : (
-        <div className="card overflow-x-auto"><table className="tbl min-w-[900px] table-fixed">
-          <colgroup><col className="w-28" /><col className="w-28" /><col className="w-28" /><col className="w-32" /><col className="w-40" /><col className="w-40" /><col className="w-44" /><col /></colgroup>
-          <thead><tr><th>Our number</th><th>State</th><th>On</th><th>Signal</th><th>Phone</th><th>SIM valid until</th><th>IMEI</th><th>Note</th></tr></thead>
+        <div className="card overflow-x-auto"><table className="tbl min-w-[1020px] table-fixed">
+          <colgroup><col className="w-28" /><col className="w-28" /><col className="w-28" /><col className="w-32" /><col className="w-36" /><col className="w-40" /><col className="w-36" /><col className="w-44" /><col /></colgroup>
+          <thead><tr><th>Our number</th><th>State</th><th>On</th><th>Signal</th><th title="How often it takes and sends positions">Profile</th><th>Phone</th><th>SIM valid until</th><th>IMEI</th><th>Note</th></tr></thead>
           <tbody>{list.map((t) => {
             const now = byId.get(t.id), on = now?.team?.code ?? now?.mark, n = left(t.validUntil), [word, tone] = STATE[t.state];
             return (
@@ -45,6 +46,7 @@ export function TrackerList({ ov }: { ov: Overview }) {
                 <td><Pill tone={tone}>{word}</Pill></td>
                 <td className={cx('truncate', on && t.state !== 'ok' && 'text-amber-300')} title={on && t.state !== 'ok' ? 'This tracker is not working: give the boat or buoy another one' : undefined}>{on ?? <span className="text-ink-500">Free</span>}</td>
                 <td><TrackerDot t={now} /></td>
+                <td className="truncate"><button className="max-w-full truncate hover:underline" onClick={(e) => { e.stopPropagation(); setProfile(t.id); }}><ProfileText t={t} /></button></td>
                 <td className="truncate tabular-nums">{t.phone}</td>
                 <td className={cx('truncate', swapped(t) || (n != null && n < SOON) ? 'text-amber-300' : 'text-ink-300')}>{swapped(t) ? 'Another card inside' : t.validUntil && (n! < 0 ? `Expired ${day(t.validUntil)}` : day(t.validUntil))}</td>
                 <td className="tabular-nums text-ink-400"><button className="hover:text-ink-50 hover:underline" onClick={(e) => { e.stopPropagation(); setOpen(t.id); }}>{t.key}</button></td>
@@ -56,6 +58,7 @@ export function TrackerList({ ov }: { ov: Overview }) {
       )}
       {all.length > 0 && !list.length && <p className="text-sm text-ink-500">No tracker matches.</p>}
       {(open === 'new' || shown) && <TrackerForm key={String(open)} t={shown ?? null} on={shown && (byId.get(shown.id)?.team?.code ?? byId.get(shown.id)?.mark ?? null)} live={!!shown && trackerFresh(byId.get(shown.id))} onClose={() => setOpen(null)} />}
+      {profile && <ProfileDialog key={String(profile)} ov={ov} one={profile === 'many' ? undefined : profile} onClose={() => setProfile(null)} />}
       {paste && <PasteList all={all} onClose={() => setPaste(false)} />}
     </div>
   );
@@ -63,8 +66,8 @@ export function TrackerList({ ov }: { ov: Overview }) {
 
 function TrackerForm({ t, on, live, onClose }: { t: TrackerDetail | null; on?: string | null; live: boolean; onClose: () => void }) {
   const act = useAct(), { ask, dialog } = useConfirm();
-  const [f, setF] = useState<TrackerFields>({ key: t?.key ?? '', label: t?.label ?? '', phone: t?.phone ?? '', iccid: t?.iccid ?? '', operator: t?.operator ?? '', pin: t?.pin ?? '', validUntil: t?.validUntil ?? '', serial: t?.serial ?? '', state: t?.state ?? 'ok', notes: t?.notes ?? '' });
-  const [pin, setPin] = useState(false), odd = f.key.trim() && !t?.heard ? imeiProblem(f.key.trim()) : null, put = (k: keyof TrackerFields) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const [f, setF] = useState<TrackerFields & { cmdPassword: string }>({ cmdPassword: t?.cmdPassword ?? '', key: t?.key ?? '', label: t?.label ?? '', phone: t?.phone ?? '', iccid: t?.iccid ?? '', operator: t?.operator ?? '', pin: t?.pin ?? '', validUntil: t?.validUntil ?? '', serial: t?.serial ?? '', state: t?.state ?? 'ok', notes: t?.notes ?? '' });
+  const [pin, setPin] = useState(false), odd = f.key.trim() && !t?.heard ? imeiProblem(f.key.trim()) : null, put = (k: keyof TrackerFields | 'cmdPassword') => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const save = async () => { if (await act(async () => { await (t ? api.patch(`/api/racing/trackers/${t.id}`, f) : api.post('/api/racing/trackers', f)); return true; }, t ? 'Saved.' : 'Tracker added.')) onClose(); };
   return (
     <Modal wide open onClose={onClose} title={t ? `Tracker ${t.label || t.key}` : 'Add tracker'} footer={<>
@@ -82,6 +85,7 @@ function TrackerForm({ t, on, live, onClose }: { t: TrackerDetail | null; on?: s
             <span role="radiogroup" aria-label="State" className="inline-flex rounded-md border border-ink-700 p-0.5">{(Object.keys(STATE) as TrackerState[]).map((s) => <button key={s} type="button" role="radio" aria-checked={f.state === s} onClick={() => setF({ ...f, state: s })} className={cx('h-7 rounded px-3 text-sm font-medium', f.state === s ? 'bg-accent-500 text-white' : 'text-ink-300 hover:bg-ink-800')}>{STATE[s][0]}</button>)}</span>
           </Field>
           <Field label={`Serial number${t?.model ? ` (${t.model})` : ''}`} hint="Only for warranty and service"><input className="input" maxLength={60} value={f.serial} onChange={put('serial')} /></Field>
+          <Field label="Tracker password" hint="For setting its profile. Empty: the factory one."><input className="input" autoComplete="off" maxLength={20} value={f.cmdPassword} onChange={put('cmdPassword')} /></Field>
           <Field label="Note"><textarea className="input min-h-[64px]" maxLength={1000} placeholder="e.g. weak battery" value={f.notes} onChange={put('notes')} /></Field>
         </div>
         <div className="space-y-4">

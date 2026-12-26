@@ -19,7 +19,7 @@ export interface CourseBuild { template: string; laps: number; finishAfterGate?:
 export interface Stage { id: string; name: string; groups: Group[] }
 export interface Tracker {
   id: number; key: string; label: string; kind: string; notes: string; state: 'ok' | 'repair' | 'lost'; battery: number | null; lastFixAt: number | null; ageS: number | null;
-  lat: number | null; lon: number | null; team: { teamId: string; code: string; slot: number } | null; mark: string | null;
+  lat: number | null; lon: number | null; team: { teamId: string; code: string; slot: number } | null; mark: string | null; /** seconds between its messages, when its profile is confirmed */ everyS: number | null;
 }
 export interface Mark { id: number; name: string; role: string; tracker1_id: number | null; tracker2_id: number | null; lat: number | null; lon: number | null; sort: number }
 export interface Overview {
@@ -30,7 +30,7 @@ export interface Overview {
   trackers: Tracker[];
   marks: Mark[];
   live: number[];
-  receiver: { messages: number; fixes: number; lastAt: number; port: number | null; error: string };
+  receiver: { messages: number; fixes: number; lastAt: number; port: number | null; error: string; upstream?: string | null };
   /** a finished race writes its points into Teams & results → Results by itself */
   autoResults: boolean;
   simulating: number[];
@@ -148,7 +148,7 @@ export function fmtAge(s: number | null | undefined) {
   return `${Math.round(s / 86400)} d`;
 }
 export const trackerName = (t: Tracker | undefined) => (t ? t.label || t.key : '—');
-export const trackerFresh = (t: Tracker | undefined) => !!t && t.ageS != null && t.ageS < 60;
+export const trackerFresh = (t: Tracker | undefined) => !!t && t.ageS != null && t.ageS < Math.max(60, 2 * (t.everyS ?? 0) + 15);
 
 /** Trackers to offer in a list: real ones, plus the one already chosen (archive and simulated ones only then). */
 export const realTrackers = (all: Tracker[], ...chosen: (number | null | undefined)[]) =>

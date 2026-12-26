@@ -29,11 +29,13 @@ export interface TrackMessage {
   csq: number | null;
   sendTime: Date | null;
   count: string;
+  /** ACK of a command: the serial number the command had */
+  serial: string | null;
   /** Odpowiedź do odesłania trackerowi (heartbeat / SACK), jeśli wymagana. */
   reply: string | null;
 }
 
-const DEVICE_PREFIX: Record<string, string> = { C3: 'GL320M', C2: 'GV600M', '2C': 'GL300W', '1A': 'GL300' };
+const DEVICE_PREFIX: Record<string, string> = { C3: 'GL320M', C2: 'GV600M', '2C': 'GL300W', '1A': 'GL300', '30': 'GL300 (new)' };
 
 const TIME_RE = /^\d{14}$/;
 const NUM_RE = /^-?\d+(\.\d+)?$/;
@@ -131,6 +133,7 @@ export function parseMessage(raw: string): TrackMessage | null {
     iccid,
     sendTime,
     count,
+    serial: kind === 'ACK' && type !== 'GTHBD' ? f[f.length - 3] || null : null,
     reply,
   };
 }
