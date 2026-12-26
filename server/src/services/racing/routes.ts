@@ -16,7 +16,7 @@ import * as setup from './setup.js';
 import * as trackers from './trackerInfo.js';
 import { forgetProfile, setProfile } from './profile.js';
 import { signals, trackerMessages } from './signals.js';
-import { autoResults, setAutoResults } from './raceday.js';
+import { autoResults, resendResults, setAutoResults } from './raceday.js';
 import { tile } from './tiles.js';
 import type { Racing } from './service.js';
 
@@ -26,6 +26,7 @@ const ms = (v: unknown) => (v == null || v === '' ? null : typeof v === 'number'
 export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racing) {
   const live = racing.live;
   const changed = (raceId?: number) => live.invalidate(raceId);
+  const decided = (raceId: number) => resendResults(db, live, raceId); // the committee changed a boat's result
 
   // ---------- overview, trackers, marks ----------
   app.get('/api/racing/overview', async (req: any) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, autoResults: autoResults(db), simulating: racing.sim.running() }));
@@ -119,9 +120,10 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
     m.setBoat(db, r, team, { ...b, from: b.from === 'now' ? 'now' : 'start' });
     // a tracker changed on the water stays on that boat for the races ahead
     if (b.ahead) for (const slot of [1, 2, 3]) if (b[`tracker${slot}_id`] !== undefined) m.setTeamTracker(db, m.getRace(db, r).event_id, team, slot, b[`tracker${slot}_id`]);
-    changed(b.ahead ? undefined : r); return { ok: true };
+    if (b.ahead) changed();
+    decided(r); return { ok: true };
   });
-  app.delete('/api/racing/races/:id/boats/:teamId', async (req: any) => { const r = id(req.params.id); m.removeBoat(db, r, String(req.params.teamId)); changed(r); return { ok: true }; });
+  app.delete('/api/racing/races/:id/boats/:teamId', async (req: any) => { const r = id(req.params.id); m.removeBoat(db, r, String(req.params.teamId)); decided(r); return { ok: true }; });
 
   app.put('/api/racing/races/:id/course', async (req: any) => { const r = id(req.params.id); m.setCourse(db, r, Array.isArray(req.body?.points) ? req.body.points : []); changed(r); return m.coursePoints(db, r); });
   app.post('/api/racing/races/:id/course/template', async (req: any) => { const r = id(req.params.id); m.courseFromTemplate(db, r, req.body ?? {}); changed(r); return m.coursePoints(db, r); });
@@ -145,8 +147,8 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   app.post('/api/racing/races/:id/wind', async (req: any) => { const r = id(req.params.id); m.addWind(db, r, { direction: Number(req.body?.direction), speedKn: req.body?.speedKn ?? null, gustKn: req.body?.gustKn ?? null, note: req.body?.note ?? '', at: ms(req.body?.at) ?? undefined }); changed(r); return { ok: true }; });
   app.post('/api/racing/races/:id/messages', async (req: any) => { const r = id(req.params.id); const x = m.addMessage(db, r, req.body ?? {}); changed(r); return { id: x }; });
   app.delete('/api/racing/messages/:id', async (req: any) => { m.deleteMessage(db, id(req.params.id)); changed(); return { ok: true }; });
-  app.put('/api/racing/races/:id/passings', async (req: any) => { const r = id(req.params.id); m.setPassing(db, r, String(req.body?.teamId), Number(req.body?.waypointNo), ms(req.body?.at)); changed(r); return { ok: true }; });
-  app.post('/api/racing/races/:id/boats/:teamId/started-fine', async (req: any) => { const r = id(req.params.id); m.startedFine(db, r, req.params.teamId); changed(r); return { ok: true }; });
+  app.put('/api/racing/races/:id/passings', async (req: any) => { const r = id(req.params.id); m.setPassing(db, r, String(req.body?.teamId), Number(req.body?.waypointNo), ms(req.body?.at)); decided(r); return { ok: true }; });
+  app.post('/api/racing/races/:id/boats/:teamId/started-fine', async (req: any) => { const r = id(req.params.id); m.startedFine(db, r, req.params.teamId); decided(r); return { ok: true }; });
   app.post('/api/racing/races/:id/results', async (req: any) => m.sendResults(db, live, id(req.params.id)));
 
   // ---------- live data (player, race office) ----------

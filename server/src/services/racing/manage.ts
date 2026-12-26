@@ -346,7 +346,7 @@ export function startedFine(db: DB, raceId: number, teamId: string) {
 /**
  * Writes the race's places into the group's results (vMix graphics → Results), in the column of its race number:
  * points by place from the TRACKING GFX settings (1st = 4 … by default), 0 for a boat out of the race (its status shown);
- * in an event with low points as its rules say (formats.ts).
+ * in an event with low points as its rules say (formats.ts); less the points off given to the boat in TRACKING GFX.
  */
 export function sendResults(db: DB, live: LiveRaces, raceId: number) {
   const r = getRace(db, raceId);
@@ -360,7 +360,9 @@ export function sendResults(db: DB, live: LiveRaces, raceId: number) {
   const scoring = scoringOf(db, r.fleet_id);
   const low = scoring === 'places' ? null : lowPoints(scoring, snap.actors.map((a) => ({ id: a.id, rank: a.rank, finished: a.status === 'finished', status: a.committeeStatus })), res.rows.length);
   const rows = snap.actors.map((a) => {
-    const cell = low ? String(low.get(a.id) ?? '') : a.committeeStatus ? '0' : a.status === 'finished' && a.rank != null ? String(pts[a.rank - 1] ?? 0) : '';
+    const place = low ? low.get(a.id) : a.committeeStatus ? 0 : a.status === 'finished' && a.rank != null ? pts[a.rank - 1] ?? 0 : undefined;
+    const off = cfg.penalty[String(raceId)]?.[a.id] ?? 0; // points off set in TRACKING GFX (a late declaration): as on its boards
+    const cell = place == null ? '' : String(Math.round((low ? Number(place) - off : Number(place) + off) * 100) / 100);
     const arr = Array.from({ length: races }, (_, i) => (i === r.race_no - 1 ? cell : (res.rows.find((x) => x.teamId === a.id)?.races[i] ?? '')));
     return { teamId: a.id, races: arr };
   });

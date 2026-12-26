@@ -6,7 +6,7 @@ import { georacingCompat } from './compat.js';
 import { startIngest } from './ingest.js';
 import { LiveRaces } from './live.js';
 import { ensureTracker, insertFixes, setBoat, setPassing, startedFine } from './manage.js';
-import { raceDayTick } from './raceday.js';
+import { raceDayTick, resendResults } from './raceday.js';
 import { Simulator } from './simulate.js';
 import type { TrackMessage } from './parser.js';
 import { confirmProfile, dueCommand } from './profile.js';
@@ -48,13 +48,15 @@ export class Racing {
       setStatus: (race, boat, code) => {
         const a = this.live.snapshot(Number(race))?.actors.find((x) => x.id === boat);
         if (!code && !a?.committeeStatus && a?.status === 'ocs') startedFine(db, Number(race), boat); else setBoat(db, Number(race), boat, { committee_status: code || null });
-        this.live.invalidate(Number(race));
+        resendResults(db, this.live, Number(race));
       },
+      penalty: (race) => resendResults(db, this.live, Number(race)),
       forced: (race, mark) => new Set((db.prepare('SELECT team_id FROM trk_passing_overrides WHERE race_id = ? AND waypoint_no = ?').all(Number(race), point(race, mark)) as { team_id: string }[]).map((x) => x.team_id)),
       setTime: (race, mark, boat, at) => {
         const no = point(race, mark); if (!no) return;
-        if (boat) setPassing(db, Number(race), boat, no, at); else db.prepare('DELETE FROM trk_passing_overrides WHERE race_id = ? AND waypoint_no = ?').run(Number(race), no);
-        this.live.invalidate(Number(race));
+        const late = mark === 'finish' && at != null ? ((db.prepare('SELECT penalty_s AS s FROM trk_race_boats WHERE race_id = ? AND team_id = ?').get(Number(race), boat) as { s: number } | undefined)?.s ?? 0) * 1000 : 0; // the graphics show the finish with the time penalty
+        if (boat) setPassing(db, Number(race), boat, no, at != null ? at - late : null); else db.prepare('DELETE FROM trk_passing_overrides WHERE race_id = ? AND waypoint_no = ?').run(Number(race), no);
+        resendResults(db, this.live, Number(race));
       },
     });
   }

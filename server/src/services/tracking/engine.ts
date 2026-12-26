@@ -162,6 +162,7 @@ export class TrackingEngine {
     this.dataRoot = path.join(opts.dataDir ?? path.dirname(ctx.assetsDir), 'tracking');
     this.feed = new TrackingFeed(this.liveSource());
     this.feed.corrections = (raceId) => this.config.corrections[raceId];
+    this.feed.out = (raceId) => (isOwnBase(this.config.base) && ownRaces ? ownRaces.status(raceId) : this.config.status[raceId] ?? null);
     show.trackingFields = (id) => this.fields(id);
     show.trackingProjectedCols = () => {
       const s = this.feed.snapshot();
@@ -440,7 +441,7 @@ export class TrackingEngine {
     const ctx = this.fieldContext(s);
     const set = this.statusOf(raceId) ?? {};
     return {
-      raceId, raceName: s.race?.name ?? '', codes: BOAT_STATUS,
+      raceId, raceName: s.race?.name ?? '', codes: BOAT_STATUS, own: !!this.own,
       boats: s.actors.map((a) => ({ actorId: a.id, name: a.name, code: ctx.teams.get(a.id)?.code || a.nationality, status: set[a.id] ?? '', penalty: (raceId && this.config.penalty[raceId]?.[a.id]) || 0 })),
     };
   }
@@ -474,6 +475,7 @@ export class TrackingEngine {
     const next = points ? { ...others, [actorId]: points } : others;
     const rest = Object.fromEntries(Object.entries(all).filter(([k]) => k !== raceId));
     setTrackingConfig(this.ctx.db, { penalty: Object.keys(next).length ? { ...rest, [raceId]: next } : rest });
+    this.own?.penalty(raceId);
     return this.statusView();
   }
 

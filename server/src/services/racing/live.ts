@@ -154,7 +154,9 @@ export function applyOfficial(actors: { rank: number | null; status: string; com
   const fin = actors.filter((a) => !a.committeeStatus && a.finishedAt && a.elapsedS != null);
   for (const a of fin) a.correctedS = a.elapsedS! + a.penaltyS;
   const racing = actors.filter((a) => !a.committeeStatus && !a.finishedAt && a.rank != null).sort((x, y) => x.rank! - y.rank!);
-  fin.sort((x, y) => x.correctedS! - y.correctedS!);
+  // by the finish itself, not the whole seconds shown: two boats in the same second are not level
+  const at = (a: (typeof fin)[number]) => Date.parse(a.finishedAt!) + a.penaltyS * 1000;
+  fin.sort((x, y) => at(x) - at(y));
   [...fin, ...racing].forEach((a, i) => (a.rank = i + 1));
 }
 
@@ -272,8 +274,20 @@ export class LiveRace {
       this.take(o.actor, fix);
     }
     if (!first) for (const [id, t] of before) if (this.full.get(id)!.at(-1)!.t > t) this.waits.set(id, [...(this.waits.get(id) ?? []), now - t].slice(-8));
+    else if (!this.waits.size) this.learnWaits(now);
     this.lastUpdate = Date.now();
     return true;
+  }
+
+  /** How often the boats are heard, from the last minutes stored: after a restart in the middle of a race nothing has to be waited for. */
+  private learnWaits(now: number) {
+    const said = this.db.prepare('SELECT received_at AS at, MAX(t) AS t FROM trk_positions WHERE tracker_id = ? AND received_at > ? GROUP BY received_at ORDER BY received_at');
+    for (const a of this.loaded.actors) {
+      const key = a.keys[this.failover.get(a.id)?.active(now) ?? 0], waits: number[] = [];
+      let last: number | null = null;
+      for (const m of key ? (said.all(Number(key), now - 60_000) as { at: number; t: number }[]) : []) { if (last != null && m.t > last) waits.push(m.at + 500 - last); last = Math.max(last ?? 0, m.t); }
+      if (waits.length) this.waits.set(a.id, waits.slice(-8));
+    }
   }
 
   /** One accepted fix of a boat, in time order. */
@@ -456,7 +470,7 @@ export class LiveRace {
         next: r?.nextLabel ?? null,
         distToNextM: r?.distToNextM != null ? Math.round(r.distToNextM) : null,
         gapS: r?.gapS != null ? Math.round(r.gapS * 10) / 10 : null,
-        elapsedS: r?.elapsedS != null ? Math.round(r.elapsedS) : null,
+        elapsedS: r?.elapsedS != null && !(a.status && r.finishedAt == null) ? Math.round(r.elapsedS) : null, // the clock of a boat out of the race stands
         finishedAt: r?.finishedAt ? new Date(r.finishedAt).toISOString() : null,
         passings: (r?.passings ?? []).map((p) => ({ index: p.index, at: new Date(p.t).toISOString(), edited: l.cfg.overrides?.get(a.id)?.has(p.index) ?? false, ...(p.est && { est: true }) })),
         twa: r?.twa ?? null,

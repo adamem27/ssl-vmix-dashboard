@@ -16,6 +16,8 @@ export interface TrackingSource {
   get(q: ApiQuery): Promise<ApiAnswer>;
   /** the source's "now" (ms): wall clock for live, the shifted virtual clock for a replay */
   now(): number;
+  /** this dashboard's own races: no network, asked as often as needed */
+  readonly local?: boolean;
 }
 
 // ---------- live ----------
@@ -55,6 +57,8 @@ let ownApi: OwnApi | null = null;
 export interface OwnRaces {
   status(raceId: string): Record<string, string>;
   setStatus(raceId: string, boat: string, code: string): void;
+  /** the points off a boat were changed here */
+  penalty(raceId: string): void;
   /** the times given by hand at a mark (its key, or "finish"): boat → true */
   forced(raceId: string, mark: string): Set<string>;
   /** a boat's time at a mark, ms since 1970; null = as measured; no boat = the whole mark as measured */
@@ -67,6 +71,7 @@ export function setOwnSource(fn: OwnApi, races: OwnRaces | null = null) { ownApi
 export function ownSource(event: string): TrackingSource {
   return {
     kind: 'live',
+    local: true,
     now: () => Date.now(),
     async get(q) {
       const t0 = Date.now();

@@ -91,6 +91,8 @@ export function georacingCompat(db: DB, live: LiveRaces, q: CompatQuery): [numbe
       ...marks.map((m) => ({ id: m.id, type: 2, time_received: nowIso, lg: r7(m.lon), lt: r7(m.lat), al: 0, s: 0, h: 0, st: null, gps: 1, gsm: 90, quality_tracker: 5, bat: null })),
     ] }]];
   }
+  /** when the boat finished with its time penalty, as the results count it */
+  const finish = (a: (typeof boats)[number]) => (a.finishedAt ? new Date(Date.parse(a.finishedAt) + a.penaltyS * 1000).toISOString() : '');
   const ranked = [...boats].sort((x, y) => (x.rank ?? 1e9) - (y.rank ?? 1e9));
   const lead = ranked[0];
   const leadD = lead ? progress(lead) : 0;
@@ -99,7 +101,7 @@ export function georacingCompat(db: DB, live: LiveRaces, q: CompatQuery): [numbe
       ...ranked.map((a) => ({
         id: a.id, type: 1, r: a.rank ?? 9999, d: r1(progress(a)), lt: r7(a.lat ?? 0), lg: r7(a.lon ?? 0), s: r1((a.speedKn ?? 0) * KN_TO_MS), h: Math.round(a.course ?? 0), cl: 255,
         gap: String(a.gapS ?? 0), gap_d: String(r1(Math.max(0, leadD - progress(a)))), gap_t: String(a.gapS ?? 0), quality: a.ageS != null && a.ageS < 10 ? '99' : '0',
-        ftime: a.finishedAt ?? '', last_raw_data_time: a.ageS != null ? iso(Date.parse(nowIso) - a.ageS * 1000) : '',
+        ftime: finish(a), last_raw_data_time: a.ageS != null ? iso(Date.parse(nowIso) - a.ageS * 1000) : '',
       })),
       ...marks.map((m) => ({ id: m.id, type: 2, r: 9999, d: 0, lt: r7(m.lat), lg: r7(m.lon), s: 0, h: 0, cl: 255, gap: '0', gap_d: '0', gap_t: '0', quality: '', ftime: '', last_raw_data_time: '' })),
     ] }]];
@@ -108,7 +110,7 @@ export function georacingCompat(db: DB, live: LiveRaces, q: CompatQuery): [numbe
     const list = ranked.map((a) => ({
       id: a.id, first_name: '', last_name: '', name: a.name, start_number: a.sail, nationality: a.sail, members: '',
       flag_url: '', rank: a.rank ?? 9999, distance: r1(progress(a)), speed_ms: r1((a.speedKn ?? 0) * KN_TO_MS), speed_kmh: r1((a.speedKn ?? 0) * 1.852), speed_kn: a.speedKn ?? 0,
-      heading: Math.round(a.course ?? 0), lt: r7(a.lat ?? 0), lg: r7(a.lon ?? 0), finish_time: a.finishedAt ?? '', gap_last_data: a.ageS != null ? String(a.ageS) : '', gap: r1(Math.max(0, leadD - progress(a))),
+      heading: Math.round(a.course ?? 0), lt: r7(a.lat ?? 0), lg: r7(a.lon ?? 0), finish_time: finish(a), gap_last_data: a.ageS != null ? String(a.ageS) : '', gap: r1(Math.max(0, leadD - progress(a))),
     }));
     if (q.start_number) return [200, list.find((x) => x.start_number === q.start_number) ?? null];
     return [200, list];
@@ -117,7 +119,7 @@ export function georacingCompat(db: DB, live: LiveRaces, q: CompatQuery): [numbe
     const ids = (db.prepare(`SELECT id FROM trk_course_points WHERE race_id = ? AND kind <> 'extra_mark' ORDER BY seq, id`).all(raceId) as { id: number }[]).map((x) => x.id);
     const start = snap.race.startAt ? Date.parse(snap.race.startAt) : null;
     return [200, snap.course.map((w, i) => {
-      const passes = boats.map((a) => ({ a, t: a.passings.find((p) => p.index === i && !p.est)?.at })).filter((x) => x.t).map((x) => ({ a: x.a, t: Date.parse(x.t!) })).sort((x, y) => x.t - y.t);
+      const passes = boats.map((a) => ({ a, t: a.passings.find((p) => p.index === i && !p.est)?.at })).filter((x) => x.t).map((x) => ({ a: x.a, t: Date.parse(x.t!) + (w.kind === 'finish_line' ? x.a.penaltyS * 1000 : 0) })).sort((x, y) => x.t - y.t);
       const first = passes[0]?.t;
       return {
         id: String(ids[i] ?? i + 1), name: w.label || w.kind, short_name: w.shortName ?? '', lap_number: 0, role: w.kind === 'start_line' ? 'start' : w.kind === 'finish_line' ? 'finish' : 'none',

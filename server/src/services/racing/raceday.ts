@@ -12,6 +12,13 @@ const AFTER_FINISH_MS = 5 * 60_000;
 export const autoResults = (db: DB) => getSetting(db, AUTO_RESULTS) === '1';
 export const setAutoResults = (db: DB, on: boolean) => setSetting(db, AUTO_RESULTS, on ? '1' : '0');
 
+/** After a finished race a status, a time or a penalty was put right: with automatic results the group's points follow. */
+export function resendResults(db: DB, live: LiveRaces, raceId: number) {
+  live.invalidate(raceId);
+  const r = db.prepare(`SELECT fleet_id FROM trk_races WHERE id = ? AND status = 'finished' AND results_sent_at IS NOT NULL`).get(raceId) as { fleet_id: string | null } | undefined;
+  if (r?.fleet_id && autoResults(db)) sendResults(db, live, raceId);
+}
+
 /** Moves the races on; returns the ids that changed. Races that started long ago are left as they are. */
 export function raceDayTick(db: DB, live: LiveRaces, now = Date.now(), log: (m: string) => void = () => {}): number[] {
   const changed: number[] = [];
