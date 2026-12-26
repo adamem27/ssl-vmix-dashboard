@@ -12,6 +12,7 @@ import { project } from './geo.js';
 import { raceState, raceTitle } from './live.js';
 import { angSigned, indexAt, kinematics, MS_TO_KN, rad, stateAt } from './analytics/kinematics.js';
 import { windAt } from './analytics/wind.js';
+import { leaveStation, reportStation } from './stations.js';
 export const FEED_SCHEMA = 'ssl-tracking-feed/1';
 /** Per race state shared by all viewers: smoothed tracks, origin, analysis, events. */
 class FeedRace {
@@ -174,8 +175,11 @@ function span(f) {
         }
     return { from, to };
 }
-/** WebSocket /feed/v1 on the dashboard's HTTP server; `allowed` applies the dashboard's login to the upgrade. */
-export function attachFeed(server, live, allowed) {
+/** What a renderer needs beyond the feed's own delay, so a late message never stops the picture. */
+const RENDER_MS = 1000;
+/** WebSocket /feed/v1 on the dashboard's HTTP server; `allowed` applies the dashboard's login to the upgrade; `onAir` is
+ * the delay of the graphics on air (TRACKING GFX → Data delay, ms), told to the renderers with every live frame. */
+export function attachFeed(server, live, allowed, onAir = () => 0) {
     const wss = new WebSocketServer({ noServer: true });
     server.on('upgrade', (req, socket, head) => {
         const url = new URL(req.url ?? '/', 'http://x');
@@ -187,7 +191,7 @@ export function attachFeed(server, live, allowed) {
             return;
         }
         wss.handleUpgrade(req, socket, head, (ws) => { try {
-            session(ws, url, live);
+            session(ws, url, live, onAir, String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, ''));
         }
         catch (e) {
             console.error('[feed3d]', e);
@@ -196,7 +200,7 @@ export function attachFeed(server, live, allowed) {
     });
     return wss;
 }
-function session(ws, url, live) {
+function session(ws, url, live, onAir, from) {
     const raceId = Number(url.searchParams.get('race'));
     const f = feedRace(live, raceId);
     if (!f) {
@@ -251,13 +255,20 @@ function session(ws, url, live) {
                 paused = true;
             else if (m.type === 'play')
                 paused = false;
+            else if (m.type === 'shown' && Number.isFinite(m.t) && !replay)
+                reportStation(ws, { from, raceId, behindMs: Math.round(Date.now() - m.t), replay: !!m.replay, needMs: Math.round(wanted()) + RENDER_MS });
             else if (m.type === 'scene')
                 send({ ...f.scene(), mode: replay ? 'replay' : 'live', hz });
         }
         catch { /* ignore */ }
     });
+    let air = onAir(), airAt = Date.now();
     const timer = setInterval(() => {
         const now = Date.now();
+        if (now - airAt > 500) {
+            airAt = now;
+            air = onAir();
+        }
         if (replay && !paused)
             vt = Math.min(sp.to, vt + (now - lastReal) * speed);
         if (!replay) {
@@ -281,9 +292,9 @@ function session(ws, url, live) {
         }
         events(lastT, t);
         lastT = t;
-        send(f.frame(t, seq++));
+        send(replay ? f.frame(t, seq++) : { ...f.frame(t, seq++), late: Math.round(delay), onAir: air });
     }, 1000 / hz);
-    ws.on('close', () => clearInterval(timer));
+    ws.on('close', () => { clearInterval(timer); leaveStation(ws); });
 }
 /** A time parameter: ms since epoch or an ISO date. */
 const parseT = (v) => (v == null || v === '' ? null : /^\d+$/.test(v) ? Number(v) : Date.parse(v));

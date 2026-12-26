@@ -27,7 +27,7 @@ const show = new Show({ db, assetsDir: config.assetsDir }, lowerThirds, undefine
 const tracking = new TrackingEngine({ db, assetsDir: config.assetsDir }, show, { dataDir: config.dataDir });
 // race tracking: trackers send to TRACK_PORT (TCP + UDP, default 5004; 0 = no receiver)
 const trackPort = Number(process.env.TRACK_PORT ?? 5004);
-const racing = new Racing(db, { trackPort: trackPort || null, trackHost: process.env.TRACK_HOST ?? '0.0.0.0', upstream: process.env.TRACK_UPSTREAM || undefined, log: (m) => console.log(m) });
+const racing = new Racing(db, { trackPort: trackPort || null, trackHost: process.env.TRACK_HOST ?? '0.0.0.0', upstream: process.env.TRACK_UPSTREAM || undefined, studioCopy: process.env.STUDIO_COPY === '1', assetsDir: config.assetsDir, log: (m) => console.log(m) });
 const app = await buildApp({ racing, tracking, siteDir: path.join(config.dataDir, 'commentator-site'), db, generator, matchboard, lowerThirds, show, assetsDir: config.assetsDir, sync, workbook, webDist: config.webDist, dbPath: config.dbPath, maxUploadBytes: config.maxUploadBytes, password: config.password });
 const preset = applyGoldCupOnStart({ db, assetsDir: config.assetsDir });
 if (preset)

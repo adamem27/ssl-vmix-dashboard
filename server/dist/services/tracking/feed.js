@@ -30,6 +30,8 @@ export function racePhase(race, now, live, ranks, out = {}) {
         return 'prestart';
     return 'before';
 }
+/** the longest data delay */
+export const MAX_DELAY_S = 30;
 const emptyHistory = () => ({ tracks: new Map(), marks: new Map(), leadMs: new Map(), leadChanges: 0, complete: true, leadFrom: NaN });
 /** The newest split times with only the boats whose time has come by `now`; a split without a readable time as it
  * was in `then` (what had come by the delayed time). */
@@ -74,8 +76,8 @@ export class TrackingFeed {
     backfill = null;
     histLeader = '';
     /**
-     * Show everything this many ms late (0–15 s), to match the pictures from the boats, which reach the gallery
-     * a few seconds after the tracking does: the snapshot is the data as it was then, and its clock runs late too.
+     * Show everything this many ms late (0–30 s), to match the pictures from the boats and the 3D picture, which reach
+     * the gallery a few seconds after the tracking does: the snapshot is the data as it was then, and its clock runs late too.
      */
     delayMs = 0;
     past = [];
@@ -210,14 +212,16 @@ export class TrackingFeed {
         this.resetHistory();
         this.past = [];
     }
-    /** What the race looked like at each tick of the last 20 s (for delayMs). A clock gone back (a replay sought
-     * back) starts it again. */
+    /** What the race looked like at each tick of the last minute (for delayMs). A clock gone back (a replay sought
+     * back) starts it again. Our own tracking says which moment its order is of (a few seconds back, as the trackers send):
+     * it is kept under that one, so with a delay the boards and the clock show the same instant, the one the 3D shows. */
     keep() {
-        const at = this.now();
+        const own = this.source.local ? Date.parse(this.live?.shown ?? '') : NaN;
+        const at = Number.isFinite(own) ? Math.max(own, this.past.at(-1)?.at ?? own) : this.now();
         if (this.past.length && at < this.past.at(-1).at)
             this.past = [];
         this.past.push({ at, live: this.live, ranks: this.ranks, splits: this.splits });
-        while (this.past.length && this.past[0].at < at - 20_000)
+        while (this.past.length && this.past[0].at < at - 60_000)
             this.past.shift();
     }
     /** The history as it was at `t` (data delay): each boat's track cut at that time. */
@@ -338,7 +342,7 @@ export class TrackingFeed {
     }
     /** the snapshot as GeoRacing has it, no corrections */
     rawSnapshot() {
-        const delay = Math.max(0, Math.min(15_000, this.delayMs || 0));
+        const delay = Math.max(0, Math.min(MAX_DELAY_S * 1000, this.delayMs || 0));
         const now = this.now() - delay;
         let live = this.live, ranks = this.ranks, splits = this.splits;
         if (delay) {

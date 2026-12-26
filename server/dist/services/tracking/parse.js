@@ -82,7 +82,7 @@ export function parseLive(v) {
     if (a[0] && Array.isArray(a[0].positions)) {
         // several frames: keep the newest
         const f = a.reduce((x, y) => (Date.parse(y.time) > Date.parse(x.time) ? y : x));
-        return { time: str(f.time), positions: arr(f.positions).map(livePos) };
+        return { time: str(f.time), ...(f.shown && { shown: str(f.shown) }), positions: arr(f.positions).map(livePos) };
     }
     return { time: '', positions: a.map(livePos) };
 }

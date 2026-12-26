@@ -30,6 +30,7 @@ import { Racing } from './services/racing/service.js';
 import { isPublicPath, publicSiteOn, registerPublicSite, VISITOR } from './services/racing/publicSite.js';
 import { registerRacingRoutes } from './services/racing/routes.js';
 import { attachFeed } from './services/racing/feed3d.js';
+import { attachRelay } from './services/racing/relay.js';
 import { registerBroadcastRoutes } from './services/broadcastRoutes.js';
 import { LowerThirds } from './services/lowerthirds.js';
 import { Show } from './services/show.js';
@@ -602,7 +603,8 @@ export async function buildApp(deps) {
     registerRacingRoutes(app, db, racing);
     app.racing = racing;
     registerPublicSite(app, ctx, racing.live, deps.webDist);
-    attachFeed(app.server, racing.live, (req) => !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password));
+    attachFeed(app.server, racing.live, (req) => !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password), () => Math.round(tracking.config.delayS * 1000));
+    attachRelay(app.server, ctx, { password, command: (imei, text) => racing.passCommand(imei, text), copy: racing.isCopy ? () => racing.live.invalidate() : null });
     registerDrawRoutes(app, ctx, deps.draw ?? new Draw(ctx), fetch, matchboard);
     registerGtzipRoutes(app, new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts()));
     // ---------- mirror of the assets folder for the vMix machine (vmix-sync) ----------

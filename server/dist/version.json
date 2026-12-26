@@ -1,8 +1,14 @@
 {
-  "version": "1.0.406",
-  "commit": "5dc6bb8",
-  "date": "2026-12-26T04:06:12+01:00",
+  "version": "1.0.408",
+  "commit": "69a594d",
+  "date": "2026-12-26T08:54:07+01:00",
   "changes": [
+    {
+      "version": "1.0.407",
+      "commit": "92217d1",
+      "date": "2026-12-26T03:35:14Z",
+      "text": "Two stations and the cloud: one delay for the graphics and the 3D, trackers and the public player through a dashboard in the cloud"
+    },
     {
       "version": "1.0.405",
       "commit": "37b8599",
@@ -476,12 +482,6 @@
       "commit": "863116f",
       "date": "2026-12-07T02:30:57Z",
       "text": "Tracking titles v3: ranking one space after code or full name (half-space twin fields), designed gap and distance fields (#39)"
-    },
-    {
-      "version": "1.0.320",
-      "commit": "41271da",
-      "date": "2026-12-06T23:29:27Z",
-      "text": "Tracking: sailing calculations, row swaps, data delay (#38)"
     }
   ]
 }
