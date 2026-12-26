@@ -8,6 +8,20 @@ const HOUR = 3600_000;
 const AFTER_FINISH_MS = 5 * 60_000;
 export const autoResults = (db) => getSetting(db, AUTO_RESULTS) === '1';
 export const setAutoResults = (db, on) => setSetting(db, AUTO_RESULTS, on ? '1' : '0');
+/** After a finished race a status, a time or a penalty was put right: with automatic results the group's points follow.
+ * A race finished by hand with boats still out sends its first results when the last of them has a time or a status. */
+export function resendResults(db, live, raceId, now = Date.now()) {
+    live.invalidate(raceId);
+    const r = db.prepare(`SELECT fleet_id, results_sent_at AS sent, COALESCE(actual_start, scheduled_start) AS start FROM trk_races WHERE id = ? AND status = 'finished'`).get(raceId);
+    if (!r?.fleet_id || !autoResults(db))
+        return;
+    if (!r.sent) {
+        const boats = live.snapshot(raceId)?.actors ?? [];
+        if (r.start == null || now - r.start > 24 * HOUR || !boats.some((a) => a.status === 'finished') || !boats.every((a) => a.status === 'finished' || a.committeeStatus))
+            return;
+    }
+    sendResults(db, live, raceId);
+}
 /** Moves the races on; returns the ids that changed. Races that started long ago are left as they are. */
 export function raceDayTick(db, live, now = Date.now(), log = () => { }) {
     const changed = [];

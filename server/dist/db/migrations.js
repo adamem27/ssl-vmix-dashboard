@@ -682,4 +682,24 @@ DROP TABLE fleet_slots;
 ALTER TABLE fleet_slots_v20 RENAME TO fleet_slots;
 `,
     },
+    {
+        version: 21,
+        name: 'races: trackers and buoys changed while a race is on',
+        sql: `
+-- What a boat or a buoy of a race had until that moment; from it on, its settings of now count. In order of time.
+CREATE TABLE trk_swaps (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  race_id INTEGER NOT NULL REFERENCES trk_races(id) ON DELETE CASCADE,
+  team_id TEXT REFERENCES teams(id) ON DELETE CASCADE,
+  mark_id INTEGER REFERENCES trk_marks(id) ON DELETE CASCADE,
+  until INTEGER NOT NULL,
+  tracker1_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  tracker2_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  tracker3_id INTEGER REFERENCES trk_trackers(id) ON DELETE SET NULL,
+  lat REAL,
+  lon REAL
+);
+CREATE INDEX trk_swaps_race_idx ON trk_swaps(race_id, until);
+`,
+    },
 ];

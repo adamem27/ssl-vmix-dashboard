@@ -85,9 +85,9 @@ export function groupRaceNow(standing) {
             done = Math.max(done, i + 1); });
     return done + 1;
 }
-/** The race the projected board is for: the one picked in the panel, else the group's next race (groupRaceNow). */
+/** The race the projected board is for: the one picked in the panel, else the race itself (once its result is stored it must not count again as the next one), else the group's next race (groupRaceNow). */
 export function projectedRace(ctx) {
-    return ctx.projRace && ctx.projRace >= 1 ? Math.round(ctx.projRace) : groupRaceNow(ctx.standing);
+    return ctx.projRace && ctx.projRace >= 1 ? Math.round(ctx.projRace) : ctx.raceNo || groupRaceNow(ctx.standing);
 }
 /**
  * The group standing before race `race`: the points of races 1…race-1 from the group's results, best first (the
@@ -290,7 +290,8 @@ export function windFromBoats(s, prev, staleAfterS, tack) {
 }
 /** How many split marks (start included) a boat has passed, by start number. */
 export function passedBy(s, startNumber) {
-    return s.splits.filter((m) => m.splits.some((x) => x.startNumber === startNumber)).length;
+    // the furthest one counts: a mark in between without a time (signal lost there) was rounded too
+    return s.splits.reduce((n, m, i) => (m.splits.some((x) => x.startNumber === startNumber) ? i + 1 : n), 0);
 }
 /** The leader's leg (1…legs), the mark it sails to (its name in the course: MARK 1, GATE 2, FINISH; '' = none or
  * unknown) and the distance it still has to sail to it in metres (sailingDistance: on its tacks upwind, its gybes

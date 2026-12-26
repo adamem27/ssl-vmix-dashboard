@@ -91,6 +91,8 @@ export function georacingCompat(db, live, q) {
                         ...marks.map((m) => ({ id: m.id, type: 2, time_received: nowIso, lg: r7(m.lon), lt: r7(m.lat), al: 0, s: 0, h: 0, st: null, gps: 1, gsm: 90, quality_tracker: 5, bat: null })),
                     ] }]];
     }
+    /** when the boat finished with its time penalty, as the results count it */
+    const finish = (a) => (a.finishedAt ? new Date(Date.parse(a.finishedAt) + a.penaltyS * 1000).toISOString() : '');
     const ranked = [...boats].sort((x, y) => (x.rank ?? 1e9) - (y.rank ?? 1e9));
     const lead = ranked[0];
     const leadD = lead ? progress(lead) : 0;
@@ -99,7 +101,7 @@ export function georacingCompat(db, live, q) {
                         ...ranked.map((a) => ({
                             id: a.id, type: 1, r: a.rank ?? 9999, d: r1(progress(a)), lt: r7(a.lat ?? 0), lg: r7(a.lon ?? 0), s: r1((a.speedKn ?? 0) * KN_TO_MS), h: Math.round(a.course ?? 0), cl: 255,
                             gap: String(a.gapS ?? 0), gap_d: String(r1(Math.max(0, leadD - progress(a)))), gap_t: String(a.gapS ?? 0), quality: a.ageS != null && a.ageS < 10 ? '99' : '0',
-                            ftime: a.finishedAt ?? '', last_raw_data_time: a.ageS != null ? iso(Date.parse(nowIso) - a.ageS * 1000) : '',
+                            ftime: finish(a), last_raw_data_time: a.ageS != null ? iso(Date.parse(nowIso) - a.ageS * 1000) : '',
                         })),
                         ...marks.map((m) => ({ id: m.id, type: 2, r: 9999, d: 0, lt: r7(m.lat), lg: r7(m.lon), s: 0, h: 0, cl: 255, gap: '0', gap_d: '0', gap_t: '0', quality: '', ftime: '', last_raw_data_time: '' })),
                     ] }]];
@@ -108,7 +110,7 @@ export function georacingCompat(db, live, q) {
         const list = ranked.map((a) => ({
             id: a.id, first_name: '', last_name: '', name: a.name, start_number: a.sail, nationality: a.sail, members: '',
             flag_url: '', rank: a.rank ?? 9999, distance: r1(progress(a)), speed_ms: r1((a.speedKn ?? 0) * KN_TO_MS), speed_kmh: r1((a.speedKn ?? 0) * 1.852), speed_kn: a.speedKn ?? 0,
-            heading: Math.round(a.course ?? 0), lt: r7(a.lat ?? 0), lg: r7(a.lon ?? 0), finish_time: a.finishedAt ?? '', gap_last_data: a.ageS != null ? String(a.ageS) : '', gap: r1(Math.max(0, leadD - progress(a))),
+            heading: Math.round(a.course ?? 0), lt: r7(a.lat ?? 0), lg: r7(a.lon ?? 0), finish_time: finish(a), gap_last_data: a.ageS != null ? String(a.ageS) : '', gap: r1(Math.max(0, leadD - progress(a))),
         }));
         if (q.start_number)
             return [200, list.find((x) => x.start_number === q.start_number) ?? null];
@@ -118,7 +120,7 @@ export function georacingCompat(db, live, q) {
         const ids = db.prepare(`SELECT id FROM trk_course_points WHERE race_id = ? AND kind <> 'extra_mark' ORDER BY seq, id`).all(raceId).map((x) => x.id);
         const start = snap.race.startAt ? Date.parse(snap.race.startAt) : null;
         return [200, snap.course.map((w, i) => {
-                const passes = boats.map((a) => ({ a, t: a.passings.find((p) => p.index === i)?.at })).filter((x) => x.t).map((x) => ({ a: x.a, t: Date.parse(x.t) })).sort((x, y) => x.t - y.t);
+                const passes = boats.map((a) => ({ a, t: a.passings.find((p) => p.index === i && !p.est)?.at })).filter((x) => x.t).map((x) => ({ a: x.a, t: Date.parse(x.t) + (w.kind === 'finish_line' ? x.a.penaltyS * 1000 : 0) })).sort((x, y) => x.t - y.t);
                 const first = passes[0]?.t;
                 return {
                     id: String(ids[i] ?? i + 1), name: w.label || w.kind, short_name: w.shortName ?? '', lap_number: 0, role: w.kind === 'start_line' ? 'start' : w.kind === 'finish_line' ? 'finish' : 'none',
@@ -155,16 +157,33 @@ function minuteArchive(db, raceId, data) {
         for (const t of [k.tracker1_id, k.tracker2_id])
             if (t != null)
                 who.set(t, { id: markRef(k.id), type: 2 });
-    const ids = [...who.keys()];
+    // a tracker changed during the race speaks for its boat or mark only while it was there
+    const swaps = db.prepare('SELECT team_id, mark_id, until, tracker1_id AS a, tracker2_id AS b, tracker3_id AS c FROM trk_swaps WHERE race_id = ? ORDER BY until, id').all(raceId);
+    const then = (tracker, t) => {
+        const old = new Map();
+        for (const s of swaps) {
+            const id = s.team_id ?? markRef(s.mark_id);
+            if (t < s.until && !old.has(id))
+                old.set(id, s);
+        }
+        for (const [id, s] of old)
+            if ([s.a, s.b, s.c].includes(tracker))
+                return { id, type: s.team_id ? 1 : 2 };
+        const w = who.get(tracker);
+        return w && !old.has(w.id) ? w : null;
+    };
+    const ids = [...new Set([...who.keys(), ...swaps.flatMap((s) => [s.a, s.b, s.c]).filter((x) => x != null)])];
     if (!ids.length)
         return [];
     const rows = db.prepare(`SELECT tracker_id, t, lat, lon, sog_kn, cog FROM trk_positions WHERE tracker_id IN (${inList(ids.length)}) AND t >= ? AND t < ? ORDER BY t`).all(...ids, from, from + 60_000);
     const frames = new Map();
     for (const r of rows) {
         const sec = Math.floor(r.t / 1000) * 1000;
+        const w = then(r.tracker_id, r.t);
+        if (!w)
+            continue;
         if (!frames.has(sec))
             frames.set(sec, []);
-        const w = who.get(r.tracker_id);
         frames.get(sec).push({ id: w.id, type: w.type, time_received: iso(r.t), lt: r7(r.lat), lg: r7(r.lon), al: 0, s: r1((r.sog_kn ?? 0) * KN_TO_MS), h: r.cog != null ? Math.round(r.cog) : null, st: null });
     }
     return [...frames].map(([t, positions]) => ({ time: iso(t), positions }));

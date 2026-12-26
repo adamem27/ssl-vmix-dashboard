@@ -1,9 +1,43 @@
 // Live race engine: feed it position fixes in time order, ask it for the ranking.
-// Detects start line crossing (and OCS), mark roundings (entering the mark circle), gates and the finish line,
+// Detects start line crossing (and OCS), mark roundings (going round inside the mark circle), gates and the finish line,
 // in the order of the active course. Positions are the only input, so a race can be recomputed at any time.
 import { project, dist, side, crossing, segPointDist } from './geo.js';
 const angDiff = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
 const rad = (d) => (d * Math.PI) / 180;
+/** The place that lies to the line a-b as p lay to the line a0-b0. */
+function carried(p, a0, b0, a, b) {
+    if (!a0 || !b0)
+        return p;
+    const ux = b0.x - a0.x, uy = b0.y - a0.y, l2 = ux * ux + uy * uy, vx = b.x - a.x, vy = b.y - a.y, len = Math.hypot(vx, vy);
+    if (l2 === 0 || len === 0)
+        return p;
+    const dx = p.x - a0.x, dy = p.y - a0.y, along = (dx * ux + dy * uy) / l2, off = (ux * dy - uy * dx) / Math.sqrt(l2);
+    return { x: a.x + vx * along - (vy / len) * off, y: a.y + vy * along + (vx / len) * off };
+}
+/** The angle a boat goes round a mark between two positions, radians, signed. */
+const turnRound = (p, q, m) => { const ax = p.x - m.x, ay = p.y - m.y, bx = q.x - m.x, by = q.y - m.y; return Math.atan2(ax * by - ay * bx, ax * bx + ay * by); };
+const MIN_SWEEP = Math.PI / 6; // sailing past at the very edge of the circle is still more than this
+const unit = (p, q) => { const x = q.x - p.x, y = q.y - p.y, l = Math.hypot(x, y); return l > 0 ? { x: x / l, y: y / l } : null; };
+/**
+ * The far side of a mark: the direction from it in which a boat that rounds it has to pass, halfway round from where it
+ * comes (the point before) to where it goes (the next one). Upwind of a windward mark, outside the corner of a triangle.
+ */
+function farSide(into, out, port) {
+    const from = Math.atan2(-into.y, -into.x), to = Math.atan2(out.y, out.x), turn = Math.PI * 2;
+    let sweep = (((port ? to - from : from - to) % turn) + turn) % turn;
+    if (sweep < Math.PI / 3)
+        sweep += turn; // back the way it came: all the way round, not a graze
+    const m = from + ((port ? 1 : -1) * sweep) / 2;
+    return { x: Math.cos(m), y: Math.sin(m) };
+}
+/** Where on the way from p to q (0..1) a boat passes the far side of a mark (at 0,0), going round it the right way, and how far from it. */
+function passesFar(p, q, far, port) {
+    const s = port ? 1 : -1, s1 = s * (far.x * p.y - far.y * p.x), s2 = s * (far.x * q.y - far.y * q.x);
+    if (!(s1 < 0 && s2 >= 0))
+        return null;
+    const k = s1 / (s1 - s2), d = (p.x + (q.x - p.x) * k) * far.x + (p.y + (q.y - p.y) * k) * far.y;
+    return d > 0 ? { k, d } : null;
+}
 export class RaceEngine {
     cfg;
     tracks = new Map();
@@ -45,24 +79,20 @@ export class RaceEngine {
         const ov = this.cfg.overrides?.get(id);
         if (ov) {
             // committee corrections win over detection: once the boat's data reaches the forced time, the passing is recorded
-            for (let k = tr.passed.length; k < wps.length; k++) {
-                const at = ov.get(k);
-                if (at === undefined || fix.t < at)
-                    break;
-                tr.passed.push({ index: k, t: at });
-                tr.ocs = false;
-                tr.closest = undefined;
-            }
+            this.force(tr, ov, fix.t);
         }
         const idx = tr.passed.length;
         const forced = !!ov?.has(idx);
         const prev = tr.last;
-        if (ref && idx < wps.length && !forced) {
+        if (ref && idx < wps.length && !forced && !this.cfg.held) {
             const wp = wps[idx];
             const a = this.xy(wp.a(this.now), ref);
             const b = wp.b ? this.xy(wp.b(this.now), ref) : null;
             const p2 = project(fix, ref);
-            const p1 = prev ? project(prev, ref) : null;
+            const was = prev ? project(prev, ref) : null;
+            // lines and gates: where the boat was as seen from the line at that moment. Buoys swing (and their GPS with them): with
+            // only the line of now, one that moves a hand's breadth towards a boat just short of it would swallow the crossing
+            const p1 = was && a && b ? carried(was, this.xy(wp.a(prev.t), ref), this.xy(wp.b(prev.t), ref), a, b) : was;
             if (wp.kind === 'start_line' && a && b) {
                 const cs = this.courseSide(ref, a, b);
                 const gun = this.cfg.startAt;
@@ -89,19 +119,42 @@ export class RaceEngine {
                     if (near <= circle)
                         tr.passed.push({ index: idx, t: fix.t });
                 }
-                else if (near <= circle && p1) {
-                    // direction check: remember the closest approach and which side the mark was on, decide when the boat leaves the circle
-                    const d = dist(p2, a);
-                    if (!tr.closest || d < tr.closest.d) {
-                        const cross = (p2.x - p1.x) * (a.y - p2.y) - (p2.y - p1.y) * (a.x - p2.x); // > 0: mark on the left = port side
-                        tr.closest = { d, t: fix.t, sign: Math.sign(cross) };
+                else if (p1) {
+                    const port = wp.rounding === 'port', before = this.target(idx - 1, ref), after = this.target(idx + 1, ref);
+                    const into = before && unit(before, a), out = after && unit(a, after), a0 = this.xy(wp.a(prev.t), ref) ?? a;
+                    // rounded at the moment it passes the far side of the mark: a boat that has turned for the next mark must not
+                    // wait for the edge of the circle, seconds later, while the ones still coming to the mark are shown ahead of it
+                    const far = into && out && passesFar({ x: p1.x - a0.x, y: p1.y - a0.y }, { x: p2.x - a.x, y: p2.y - a.y }, farSide(into, out, port), port);
+                    if (near <= circle)
+                        tr.near = true;
+                    if (far && far.d <= (tr.near ? circle * 2 : circle)) {
+                        tr.passed.push({ index: idx, t: prev.t + far.k * (fix.t - prev.t) });
+                        tr.closest = undefined;
+                        tr.near = false;
                     }
-                }
-                else if (tr.closest && near > circle) {
-                    const ok = tr.closest.sign === (wp.rounding === 'port' ? 1 : -1);
-                    if (ok)
-                        tr.passed.push({ index: idx, t: tr.closest.t });
-                    tr.closest = undefined; // wrong side: the boat has to go round again
+                    else if (near <= circle) {
+                        // a tight turn between two positions may not show on the far side: remember the closest approach and which side
+                        // the mark was on, and decide when the boat leaves the circle
+                        const d = dist(p2, a), swept = (tr.closest?.swept ?? 0) + turnRound(p1, p2, a);
+                        if (tr.closest)
+                            tr.closest.swept = swept;
+                        if (!tr.closest || d < tr.closest.d) {
+                            const cross = (p2.x - p1.x) * (a.y - p2.y) - (p2.y - p1.y) * (a.x - p2.x); // > 0: mark on the left = port side
+                            tr.closest = { d, t: fix.t, at: p2, sign: Math.sign(cross), swept };
+                        }
+                    }
+                    else if (tr.closest) {
+                        const c = tr.closest, way = unit(c.at, p2);
+                        // a boat that stops short of the mark and drifts out of the circle where it came in has not rounded it, nor has
+                        // one that crosses in front of the mark and sails on up the leg
+                        const round = Math.abs(c.swept + turnRound(p1, p2, a)) > MIN_SWEEP;
+                        const on = !out || !way || way.x * out.x + way.y * out.y > -0.4;
+                        if (round && on && c.sign === (port ? 1 : -1)) {
+                            tr.passed.push({ index: idx, t: c.t });
+                            tr.near = false;
+                        }
+                        tr.closest = undefined; // wrong side or in front of the mark: the boat has still to go round
+                    }
                 }
             }
             else if ((wp.kind === 'gate' || wp.kind === 'finish_line') && a && b && p1) {
@@ -112,6 +165,27 @@ export class RaceEngine {
         }
         tr.prev = prev;
         tr.last = fix;
+        (tr.recent ??= []).push(fix);
+        if (tr.recent.length > 80 || fix.t - tr.recent[0].t > 60_000)
+            tr.recent = tr.recent.filter((f) => fix.t - f.t <= 30_000);
+    }
+    /** The passings the committee gave a time for, up to time t. Marks before them that nobody saw the boat pass (its tracker was dead) count as passed. */
+    force(tr, ov, t) {
+        const from = tr.passed.length;
+        let k = -1;
+        for (const [i, at] of ov)
+            if (i >= from && i < this.cfg.waypoints.length && at <= t)
+                k = Math.max(k, i);
+        if (k < 0)
+            return;
+        const end = ov.get(k), t0 = Math.min(end, tr.passed.at(-1)?.t ?? this.cfg.startAt ?? end);
+        for (let j = from; j <= k; j++) {
+            const at = ov.get(j);
+            tr.passed.push(at !== undefined ? { index: j, t: at } : { index: j, t: t0 + ((end - t0) * (j - from + 1)) / (k - from + 1), est: true });
+        }
+        tr.ocs = false;
+        tr.closest = undefined;
+        tr.near = false;
     }
     /** The boat must cross a gate or finish line from the side where the previous course point lies, unless the point allows any direction. */
     rightSide(wp, idx, ref, a, b, from, to) {
@@ -135,13 +209,29 @@ export class RaceEngine {
             return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         return a;
     }
-    ranking(now) {
+    /** The boat's track as it was known at time `at`: its place between two positions, and only the marks passed by then. */
+    asOf(tr, at) {
+        if (!tr.last || tr.last.t <= at)
+            return tr;
+        const rec = tr.recent ?? [], i = rec.findIndex((f) => f.t > at), b = rec[i], a = rec[i - 1];
+        if (!a)
+            return tr; // the boat's first positions
+        const k = (at - a.t) / (b.t - a.t), near = k < 0.5 ? a : b;
+        const passed = tr.passed.filter((p) => p.t <= at);
+        return { ...tr, passed, ocs: tr.ocs && at >= (this.cfg.startAt ?? 0), last: { ...near, t: at, lat: a.lat + (b.lat - a.lat) * k, lon: a.lon + (b.lon - a.lon) * k } };
+    }
+    /** The order now, or as it was at `at`: trackers send every few seconds, each at its own moment, and boats compared at different moments change places when nobody passed anybody. */
+    ranking(now, at = Infinity) {
         this.now = now;
         const wps = this.cfg.waypoints;
         const ref = this.ref();
         const last = wps.length - 1;
         const rows = [];
-        for (const [id, tr] of this.tracks) {
+        // a boat with no positions any more (or none at all) still gets the times written down for it
+        for (const [id, ov] of this.cfg.overrides ?? [])
+            this.force(this.track(id), ov, Math.min(now, at));
+        for (const [id, full] of this.tracks) {
+            const tr = this.asOf(full, at);
             const done = wps.length > 0 && tr.passed.length === wps.length;
             const started = tr.passed.length > 0;
             const next = done ? null : tr.passed.length;
@@ -193,6 +283,7 @@ export class RaceEngine {
                 elapsedS: started ? ((done ? tr.passed[last].t : now) - (this.cfg.startAt ?? tr.passed[0].t)) / 1000 : null,
                 finishedAt: done ? tr.passed[last].t : null,
                 last: tr.last ?? null,
+                heardAt: full.last?.t ?? null,
                 passings: tr.passed,
                 dtgM, legType, twa, tack, vmgKn,
             });
@@ -208,7 +299,7 @@ export class RaceEngine {
             }
             if (x.passedCount !== y.passedCount)
                 return y.passedCount - x.passedCount;
-            return (x.dtgM ?? x.distToNextM ?? Infinity) - (y.dtgM ?? y.distToNextM ?? Infinity);
+            return (x.dtgM ?? x.distToNextM ?? Infinity) - (y.dtgM ?? y.distToNextM ?? Infinity) || (x.distToNextM ?? Infinity) - (y.distToNextM ?? Infinity); // level with the mark: the one nearer to it
         });
         startedRows.forEach((r, i) => (r.rank = i + 1));
         const leader = startedRows[0];

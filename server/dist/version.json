@@ -1,8 +1,56 @@
 {
-  "version": "1.0.397",
-  "commit": "8872d56",
-  "date": "2026-12-26T01:58:43+01:00",
+  "version": "1.0.406",
+  "commit": "5dc6bb8",
+  "date": "2026-12-26T04:06:12+01:00",
   "changes": [
+    {
+      "version": "1.0.405",
+      "commit": "37b8599",
+      "date": "2026-12-26T03:00:11Z",
+      "text": "Race wind read from the boats while the committee reports none: the same order in the player, 3D and TRACKING GFX"
+    },
+    {
+      "version": "1.0.404",
+      "commit": "70794e7",
+      "date": "2026-12-26T02:51:36Z",
+      "text": "Marks: a boat counts as round at the moment it goes round, not at the edge of the circle; crossing in front of the mark does not count"
+    },
+    {
+      "version": "1.0.403",
+      "commit": "3562c3a",
+      "date": "2026-12-26T02:44:11Z",
+      "text": "TRACKING GFX: a boat just round a mark keeps its place, a missing split does not put it a leg behind"
+    },
+    {
+      "version": "1.0.402",
+      "commit": "c55705b",
+      "date": "2026-12-26T02:41:01Z",
+      "text": "Leader board in a big fleet: every pair of boats settles by itself"
+    },
+    {
+      "version": "1.0.401",
+      "commit": "bc23f47",
+      "date": "2026-12-26T02:33:33Z",
+      "text": "Finish on a swinging line, the event's own name on the graphics, race list for big fleets"
+    },
+    {
+      "version": "1.0.400",
+      "commit": "3fde06f",
+      "date": "2026-12-26T02:30:41Z",
+      "text": "Race day: shorten the course, abandoned race sailed again, boats without a result, alarms for lost signal"
+    },
+    {
+      "version": "1.0.399",
+      "commit": "bfe4ec1",
+      "date": "2026-12-26T02:11:31Z",
+      "text": "Race day: one shared moment for the order, OCS on the graphics, statuses and times shared with the race, trackers without network"
+    },
+    {
+      "version": "1.0.398",
+      "commit": "d502fbf",
+      "date": "2026-12-26T02:03:25Z",
+      "text": "Race day: trackers and buoys changed during a race, late positions, one shared moment for the order, statuses and times shared with TRACKING GFX"
+    },
     {
       "version": "1.0.396",
       "commit": "04edefa",
@@ -434,54 +482,6 @@
       "commit": "41271da",
       "date": "2026-12-06T23:29:27Z",
       "text": "Tracking: sailing calculations, row swaps, data delay (#38)"
-    },
-    {
-      "version": "1.0.319",
-      "commit": "612fac9",
-      "date": "2026-12-06T22:28:34Z",
-      "text": "TRACKING: BOARD + POINTS slides the points bar out of the leaderboard on air and rolls the points up from 0 (#37)"
-    },
-    {
-      "version": "1.0.318",
-      "commit": "58b24c1",
-      "date": "2026-12-06T20:36:21Z",
-      "text": "Team gradients from team-gradients_ssl26.ai: GER, ITA, USA (given to existing installs once)"
-    },
-    {
-      "version": "1.0.317",
-      "commit": "ae666ea",
-      "date": "2026-12-06T20:29:16Z",
-      "text": "Team keys in shirt colours: GBR, CAN, BRA, ITA, GER"
-    },
-    {
-      "version": "1.0.316",
-      "commit": "2c44447",
-      "date": "2026-12-06T20:28:54Z",
-      "text": "TRACKING: distance to leader in whole metres, no '<10 m' and no km (#36)"
-    },
-    {
-      "version": "1.0.315",
-      "commit": "68f4e18",
-      "date": "2026-12-06T20:08:02Z",
-      "text": "TRACKING: keep a tracking title on air current even with the module switch OFF (#35)"
-    },
-    {
-      "version": "1.0.314",
-      "commit": "5890ccc",
-      "date": "2026-12-06T19:24:10Z",
-      "text": "TRACKING: show scenario, TRACKING page, progress, H2H, position chart, stats, result + points (#34)"
-    },
-    {
-      "version": "1.0.313",
-      "commit": "3add9f8",
-      "date": "2026-12-06T19:08:08Z",
-      "text": "TRACKING GFX: GeoRacing module, 1 s vMix engine, tab, ssl_trk_* fields (#33)"
-    },
-    {
-      "version": "1.0.312",
-      "commit": "e470037",
-      "date": "2026-12-06T17:55:10Z",
-      "text": "GeoRacing recorder + archive download (TRACKING GFX phase 0) (#32)"
     }
   ]
 }

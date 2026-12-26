@@ -9,11 +9,13 @@ import { activeCourse, parseActors, parseCourses, parseLive, parseRaces, parseRa
 import { minuteName } from './source.js';
 import { pickRace } from './mapping.js';
 import { distance } from './geo.js';
-export function racePhase(race, now, live, ranks) {
+export function racePhase(race, now, live, ranks, out = {}) {
     if (!race)
         return 'none';
     const start = Date.parse(race.startTime), avail = Date.parse(race.availableTime), end = Date.parse(race.endTime);
-    const boats = live?.positions.filter((p) => p.type === 1) ?? [];
+    // a boat out of the race (DNF, OCS…) is not waited for
+    const boats = live?.positions.filter((p) => p.type === 1 && !out[p.id]) ?? [];
+    ranks = ranks.filter((r) => !out[r.id]);
     const finished = ranks.length ? ranks.filter((r) => r.finishTime).length : boats.filter((b) => b.finishTime).length;
     const total = ranks.length || boats.length;
     if (total && finished === total)
@@ -290,10 +292,11 @@ export class TrackingFeed {
                 return;
             const id = this.race.id;
             const jobs = [];
-            if (n % 60 === 0 || !this.actors.length)
+            const slow = this.source.local ? 3 : 60; // our own course may change on the water: asked again at once, GeoRacing's once a minute
+            if (n % slow === 0 || !this.actors.length)
                 jobs.push(this.fetch('actors', id).then((t) => { const a = t != null ? parseActors(t) : []; if (a.length)
                     this.actors = a; }));
-            if (n % 60 === 0 || !this.course)
+            if (n % slow === 0 || !this.course)
                 jobs.push(this.fetch('courses', id).then((t) => { const c = t != null ? activeCourse(parseCourses(t)) : null; if (c)
                     this.course = c; }));
             jobs.push(this.fetch('live', id).then((t) => { const f = t != null ? parseLive(t) : null; if (f) {
@@ -307,7 +310,8 @@ export class TrackingFeed {
                 this.dataAt = this.now();
             } }));
             // an empty answer clears the splits only before the start (a fake live run starting the race again)
-            if (n % 2 === 0)
+            // (our own: with every frame, else a boat just round the mark drops behind the ones still coming to it)
+            if (this.source.local || n % 2 === 0)
                 jobs.push(this.fetch('splittimes', id).then((t) => {
                     const s = t != null ? parseSplittimes(t) : [];
                     if (s.length)
@@ -326,6 +330,8 @@ export class TrackingFeed {
     }
     /** the race's split and finish times put right by hand (the engine reads them from its settings) */
     corrections = null;
+    /** the boats out of a race (engine.ts statusOf) */
+    out = null;
     snapshot() {
         const s = this.rawSnapshot();
         return s.race && this.corrections ? applyCorrections(s, this.corrections(s.race.id)) : s;
@@ -347,7 +353,7 @@ export class TrackingFeed {
         }
         return {
             source: this.source.kind, now, races: this.races, race: this.race,
-            phase: racePhase(this.race, now, live, ranks),
+            phase: racePhase(this.race, now, live, ranks, (this.race && this.out?.(this.race.id)) || undefined),
             actors: this.actors, course: this.course, live, ranks, splits,
             // the live frame's own time when it has one (a frozen file keeps answering 200 with old data)
             dataAgeS: Number.isFinite(Date.parse(live?.time ?? '')) ? Math.max(0, (now - Date.parse(live.time)) / 1000) : Number.isFinite(this.dataAt) ? (this.now() - this.dataAt) / 1000 : null,

@@ -28,8 +28,15 @@ export function analyseRace(input) {
         }
         return axis;
     };
-    const wFrom = input.startAt ? Math.min(input.from, input.startAt - 5 * 60_000) : input.from;
-    const est = estimateWind([...tracks.values()].map((k) => k.filter((p) => p.t >= wFrom && p.t <= input.to)), wFrom, input.to, prior);
+    // before the gun boats reach up and down behind the line and point anywhere: the estimate begins with the race
+    const wFrom = input.startAt ? Math.min(input.startAt, input.to) : input.from;
+    // a boat that is home sails anywhere it likes and says nothing about the wind; the estimate ends with the last finish
+    const last = input.course.length - 1;
+    const home = new Map(input.boats.map((b) => [b.id, last > 0 ? b.passings.find((p) => p.index === last)?.t ?? null : null]));
+    const fins = [...home.values()].filter((t) => t != null);
+    const allHome = fins.length > 0 && input.boats.every((b) => b.out || home.get(b.id) != null);
+    const wTo = allHome ? Math.max(wFrom, Math.min(input.to, Math.max(...fins))) : input.to;
+    const est = estimateWind([...tracks].map(([id, k]) => k.filter((p) => p.t >= wFrom && p.t <= Math.min(wTo, home.get(id) ?? wTo))), wFrom, wTo, prior);
     const reported = reports.length > 0;
     const series = reported ? reports.map((r) => ({ t: r.t, twd: r.dir, conf: 1, n: 1, source: 'reported' })) : est.series;
     const wind = { ...est, series: reported ? series : est.series, reported };

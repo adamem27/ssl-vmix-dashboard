@@ -37,12 +37,13 @@ export function liveSource(o) {
     };
 }
 let ownApi = null;
-/** The race tracking service registers its Georacing-compatible API here (services/racing/compat.ts). */
-export function setOwnSource(fn) { ownApi = fn; }
+export let ownRaces = null;
+export function setOwnSource(fn, races = null) { ownApi = fn; ownRaces = races; }
 /** Base URL "own": our own tracking, read in-process (no HTTP, no token). `event` '' or "own" = the active event. */
 export function ownSource(event) {
     return {
         kind: 'live',
+        local: true,
         now: () => Date.now(),
         async get(q) {
             const t0 = Date.now();
