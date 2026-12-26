@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
-import { Badge, Button, cx, Empty, ErrorBox, Loading, useConfirm, useToast } from '../../components/ui';
+import { Badge, Button, cx, Empty, ErrorBox, Loading, Modal, useConfirm, useToast } from '../../components/ui';
 import { Colour, Icon, Menu, Pill, Tabs } from '../../components/kit';
 import { InlineText, RaceState, TrackerChange, TrackerSelect } from './EventPages';
 import { SignalTable } from './Signals';
@@ -94,10 +94,12 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
   const before = !over && !running;
   const remove = async () => { if (await ask('Delete this race?', 'Its course, boats and messages are removed. Tracker positions stay.', 'Delete')) void act(() => api.del(`/api/racing/races/${r.id}`), 'Deleted.').then(() => nav('/racing')); };
   const abandon = async () => { if (await ask('Abandon this race?', 'It stops here and gets no results. You can restore it later.', 'Abandon')) void patch({ status: 'abandoned' }, 'Abandoned.'); };
-  const facts = [r.stage, start && over && `started ${fmtTime(start, tz, true)}`, `${r.boats.length} boats`, leader && `${over ? 'won by' : 'leader'} ${leader.sail}`].filter(Boolean).join(' · ');
+  const [shorten, setShorten] = useState(false);
+  const facts = [r.stage, start && over && `started ${fmtTime(start, tz, true)}`, `${r.boats.length} boats`, state !== 'cancelled' && leader && `${over ? 'won by' : 'leader'} ${leader.sail}`].filter(Boolean).join(' · ');
   return (
     <header className="space-y-3">
       {dialog}
+      {shorten && <ShortenCourse r={r} live={live} onClose={() => setShorten(false)} />}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2.5">
@@ -112,7 +114,7 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
           <a href={`/player.html?race=${r.id}`} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-md border border-ink-700 px-3 text-sm font-medium text-ink-100 hover:bg-ink-800" title="2D player in a new tab (key P)"><Icon name="play" size={13} />Player</a>
           <Menu items={[
             { label: 'Create the next race', hint: 'same boats, course', onClick: () => void act(() => api.post<{ id: number }>(`/api/racing/races/${r.id}/duplicate`), 'Next race created.').then((x: any) => x?.id && nav(`/racing/race/${x.id}`)) },
-            state === 'cancelled' && { label: 'Restore', onClick: () => void patch({ status: 'scheduled' }) },
+            state === 'cancelled' && { label: 'Restore', onClick: () => void patch({ status: 'postponed', actual_start: null }, 'Restored: set a new start.') },
             null,
             !over && { label: 'Abandon', danger: true, onClick: () => void abandon() },
             { label: 'Delete', danger: true, onClick: () => void remove() },
@@ -138,6 +140,7 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
             {running && (
               <>
                 <TwoStep onConfirm={() => patch({ status: 'general_recall', actual_start: null }, 'General recall: set a new start.')}>General recall</TwoStep>
+                {r.course.filter((c) => c.kind !== 'extra_mark').length > 2 && <Button size="sm" className="!h-8" onClick={() => setShorten(true)}>Shorten course</Button>}
                 <TwoStep variant="primary" onConfirm={() => patch({ status: 'finished', actual_start: start, ends_at: Date.now() + 5 * 60_000 }, 'Race finished.')}>Finish race</TwoStep>
               </>
             )}
@@ -145,6 +148,29 @@ function RaceHeader({ r, live, tz }: { r: RaceDetail; live?: Live; tz?: string }
         </div>
       )}
     </header>
+  );
+}
+
+/** The committee shortens the course: where the boats finish now. Points the leader has already passed are not offered as a finish. */
+function ShortenCourse({ r, live, onClose }: { r: RaceDetail; live?: Live; onClose: () => void }) {
+  const act = useAct();
+  const pts = r.course.filter((c) => c.kind !== 'extra_mark'), passed = Math.max(0, ...(live?.actors.map((a) => a.passed) ?? []));
+  const go = (at: number, how: 'here' | 'line', said: string) => () => act(() => api.post(`/api/racing/races/${r.id}/shorten`, { at, how }), said).then((x) => x !== undefined && onClose());
+  const choices = pts.flatMap((p, i): [string, string, () => unknown][] => {
+    if (i < 1 || i >= pts.length - 1) return [];
+    const name = p.label || p.kind, out: [string, string, () => unknown][] = [];
+    if (i >= passed) out.push([`Finish at ${name}`, p.kind === 'gate' ? 'Between the two buoys of the gate.' : 'Between the mark and the committee boat, which has to anchor beside it.', go(i, 'here', `Shortened: finish at ${name}.`)]);
+    if (i < pts.length - 2 && passed <= i + 1) out.push([`${name}, then the finish line`, 'The boats sail from there straight to the finish line.', go(i, 'line', `Shortened: ${name}, then the finish.`)]);
+    return out;
+  });
+  return (
+    <Modal open onClose={onClose} title="Shorten the course" footer={<Button onClick={onClose}>Cancel</Button>}>
+      <ul className="space-y-2">{choices.map(([l, d, run], i) => (
+        <li key={l}><button autoFocus={!i} onClick={() => void run()} className="w-full rounded-md border border-ink-700 px-3 py-2.5 text-left hover:border-accent-400 hover:bg-ink-800"><b className="block font-semibold text-ink-50">{l}</b><span className="text-sm text-ink-400">{d}</span></button></li>
+      ))}</ul>
+      {!choices.length && <p className="text-sm text-ink-400">The leader is already on the last leg.</p>}
+      <p className="mt-3 text-xs text-ink-500">Graphics, 3D and the player follow at once. The full course stays under Courses and can be put back.</p>
+    </Modal>
   );
 }
 
@@ -176,19 +202,47 @@ function Alerts({ r, live }: { r: RaceDetail; live?: Live }) {
   const act = useAct();
   const nav = useNavigate();
   const checks = useChecks(r.id);
-  if (!live || live.race.state === 'replay' || live.race.state === 'cancelled') return null;
+  if (!live) return null;
+  if (live.race.state === 'cancelled') return (
+    <section className="card flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm" aria-label="Abandoned">
+      <span className="min-w-0 flex-1">This race was abandoned: no results. To sail it again, restore it and set a new start.</span>
+      <Button size="sm" onClick={() => void act(() => api.patch(`/api/racing/races/${r.id}`, { status: 'postponed', actual_start: null }), 'Restored: set a new start.')}>Restore</Button>
+    </section>
+  );
+  if (live.race.state === 'replay' || r.status === 'finished') { // the race is over: only what keeps its result from being complete
+    const left = live.actors.filter((a) => !a.committeeStatus && a.status !== 'finished');
+    if (!left.length || left.length === live.actors.length) return null;
+    const dnf = (list: typeof left) => () => act(async () => { for (const a of list) await api.put(`/api/racing/races/${r.id}/boats/${a.id}`, { committee_status: 'DNF' }); }, `${list.map((a) => a.sail).join(', ')}: DNF.`);
+    return (
+      <section className="card overflow-hidden" aria-label="Needs attention">
+        <h2 className="flex items-center gap-3 border-b border-ink-800 px-4 py-2.5 text-sm font-semibold"><span className="flex-1">The race is over, but not every boat has a result ({left.length})</span>{left.length > 1 && <Button size="sm" onClick={dnf(left)}>All DNF</Button>}</h2>
+        <ul className="divide-y divide-ink-800">
+          {left.map((a) => (
+            <li key={a.id} className="flex items-center gap-3 px-4 py-1.5 text-sm">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-red-400" /><span className="min-w-0 flex-1">{a.sail} has not finished</span>
+              <Button size="sm" variant="ghost" onClick={() => nav(`/racing/race/${r.id}/splits`)}>Enter its time</Button><Button size="sm" onClick={dnf([a])}>Score DNF</Button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
   const go = (tab: TabKey) => () => nav(`/racing/race/${r.id}/${tab}`);
   const out: Alert[] = [];
   if (!r.course.length) out.push({ key: 'course', tone: 'error', text: 'No course: the ranking cannot start', fix: { label: 'Set course', go: go('course') } });
   const lost = live.course.filter((c) => !c.a || (c.markBId != null && !c.b)).map((c) => c.label);
   if (lost.length) out.push({ key: 'marks', tone: 'error', text: `No position: ${[...new Set(lost)].join(', ')}`, fix: { label: 'Buoys', go: () => nav('/racing/marks') } });
+  const running = live.race.state === 'live', silent = running ? 20 : 45; // seconds without a position before somebody has to look
+  const onWater = live.actors.filter((a) => !a.committeeStatus && a.status !== 'finished' && a.ageS != null), allSilent = onWater.length > 1 && onWater.every((a) => a.ageS! > silent);
+  if (allSilent) out.push({ key: 'allLost', tone: 'error', text: `No signal from any boat for ${fmtAge(Math.min(...onWater.map((a) => a.ageS!)))}: check the internet of this computer and the mobile network. The trackers store their positions and send them later`, fix: { label: 'Trackers', go: go('trackers') } });
+  for (const m of live.markSignals ?? []) if (m.ageS != null && m.ageS > 120 && !allSilent) out.push({ key: `mark${m.id}`, tone: 'warn', text: `${m.name}: no signal for ${fmtAge(m.ageS)}, shown at its last place`, fix: { label: 'Buoys', go: () => nav('/racing/marks') } });
   for (const a of live.actors) {
     if (a.committeeStatus || a.status === 'finished') continue;
     if (a.status === 'ocs') out.push({ key: `ocs${a.id}`, tone: 'error', text: `${a.sail} over the line at the start and has not come back`, fix: { label: 'Score OCS', go: () => act(() => api.put(`/api/racing/races/${r.id}/boats/${a.id}`, { committee_status: 'OCS' }), `${a.sail}: OCS.`) }, also: { label: 'It started fine', go: () => act(() => api.post(`/api/racing/races/${r.id}/boats/${a.id}/started-fine`), `${a.sail} started with the others.`) } });
     const cfg = r.boats.find((b) => b.team_id === a.id);
     if (cfg && !cfg.tracker1_id && !cfg.tracker2_id && !cfg.tracker3_id) out.push({ key: `none${a.id}`, tone: 'error', text: `${a.sail} has no tracker`, fix: { label: 'Choose', go: go('boats') } });
     else if (a.ageS == null) out.push({ key: `mute${a.id}`, tone: 'warn', text: `${a.sail}: no signal yet`, fix: { label: 'Trackers', go: go('trackers') } });
-    else if (a.ageS > 45) out.push({ key: `lost${a.id}`, tone: 'error', text: `${a.sail}: no signal for ${fmtAge(a.ageS)}`, fix: { label: 'Trackers', go: go('trackers') } });
+    else if (a.ageS > silent) { if (!allSilent) out.push({ key: `lost${a.id}`, tone: 'error', text: `${a.sail}: no signal for ${fmtAge(a.ageS)}`, fix: { label: 'Trackers', go: go('trackers') } }); }
     else if (a.onBackup) out.push({ key: `backup${a.id}`, tone: 'warn', text: `${a.sail} runs on backup tracker ${a.tracker}` });
     if (a.battery != null && a.battery < 20) out.push({ key: `bat${a.id}`, tone: 'warn', text: `${a.sail}: tracker battery ${a.battery}%` });
   }

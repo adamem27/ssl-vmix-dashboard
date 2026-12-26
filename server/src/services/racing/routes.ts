@@ -106,7 +106,7 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
     const teams = r.fleet_id ? db.prepare('SELECT t.id, t.code, t.name FROM fleet_slots fs JOIN teams t ON t.id = fs.team_id WHERE fs.fleet_id = ? ORDER BY fs.position').all(r.fleet_id) : [];
     return { ...r, title: raceTitle({ name: r.name, group: f?.name, stage: null, race_no: r.race_no }), group: f?.name ?? null, stage: f?.stage ?? null, setId: f?.setId ?? null, groupTeams: teams, boats: m.raceBoats(db, r.id), course: m.coursePoints(db, r.id), courses: courses.listCourses(db, r.id), marks: m.listMarks(db, r.event_id) };
   });
-  app.patch('/api/racing/races/:id', async (req: any) => { const r = m.updateRace(db, id(req.params.id), req.body ?? {}); changed(r.id); return r; });
+  app.patch('/api/racing/races/:id', async (req: any) => { const r = m.updateRace(db, id(req.params.id), req.body ?? {}); changed(r.id); if (req.body?.status === 'finished') decided(r.id); return r; });
   app.delete('/api/racing/races/:id', async (req: any) => { racing.sim.stop(id(req.params.id)); m.deleteRace(db, id(req.params.id)); changed(); return { ok: true }; });
   app.post('/api/racing/races/:id/duplicate', async (req: any) => ({ id: m.duplicateRace(db, id(req.params.id)) }));
 
@@ -141,6 +141,10 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   app.delete('/api/racing/races/:id/courses/:courseId', async (req: any) => { courses.deleteCourse(db, id(req.params.id), id(req.params.courseId)); return { ok: true }; });
   app.post('/api/racing/races/:id/courses/:courseId/use', async (req: any) => { const r = id(req.params.id); courses.useCourse(db, r, id(req.params.courseId)); changed(r); return { ok: true }; });
 
+  app.post('/api/racing/races/:id/shorten', async (req: any) => {
+    const r = id(req.params.id), c = courses.shortenCourse(db, r, Number(req.body?.at), req.body?.how === 'line' ? 'line' : 'here');
+    m.addMessage(db, r, { body: 'Shortened course' }); changed(r); return c;
+  });
   app.put('/api/racing/races/:id/hidden', async (req: any) => { const r = id(req.params.id); m.setHidden(db, r, req.body?.layers, !!req.body?.all); changed(req.body?.all ? undefined : r); return { ok: true }; });
   app.get('/api/racing/races/:id/checks', async (req: any) => live.checks(id(req.params.id)) ?? Promise.reject(notFound('Race')));
 

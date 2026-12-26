@@ -329,13 +329,18 @@ export class TrackingEngine {
   }
 
   /** the wind worked out from the boats (auto), smoothed: a race of its own starts again */
+  private windKept = 0;
   private autoWind: { key: string; dir: number | null; at: number } = { key: '', dir: null, at: 0 };
   /** the wind the boards measure on now (where it blows from, degrees); null = mark to mark */
   private windFor(s: FeedSnapshot): number | null {
     const c = this.config;
     // new angles read the wind afresh (the old reading was fitted to the old ones)
     const key = `${s.source}|${s.race?.id ?? ''}|${c.tackUp}|${c.tackDown}`;
-    if (this.autoWind.key !== key) this.autoWind = { key, dir: null, at: 0 };
+    if (this.autoWind.key !== key) {
+      this.autoWind = { key, dir: null, at: 0 };
+      // the dashboard was restarted during the race: go on from the last reading, the boats may all be on one tack for minutes
+      try { const o = JSON.parse(getSetting(this.ctx.db, 'tracking.wind') || 'null'); if (o?.key === key && s.phase === 'racing' && s.now - o.at < 20 * 60_000 && s.now >= o.at) this.autoWind = o; } catch { /* no reading kept */ }
+    }
     // the boats' wind is read every tick whatever the mode, so the panel shows it beside the one set by hand (Adam, 9 Dec)
     const w = this.autoWind;
     const est = windFromBoats(s, w.dir, c.staleAfterS, { up: c.tackUp, down: c.tackDown });
@@ -343,6 +348,7 @@ export class TrackingEngine {
       // a tenth of the way to each new reading (a tick a second): a shift shows over ~10 s, one odd reading hardly at all
       w.dir = w.dir == null ? est : (w.dir + 0.1 * headingDelta(w.dir, est) + 360) % 360;
       w.at = s.now;
+      if (s.source === 'live' && s.now - this.windKept > 15_000) { this.windKept = s.now; setSetting(this.ctx.db, 'tracking.wind', JSON.stringify(w)); }
     }
     if (c.windMode === 'course') return null;
     if (c.windMode === 'manual') return c.windDir % 360;

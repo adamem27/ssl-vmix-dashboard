@@ -6,7 +6,7 @@ import type { KindRow } from './formats.js';
 import { nationColours } from '../nationColours.js';
 import { Failover, STALE_MS } from './failover.js';
 import { SpikeFilter } from './filter.js';
-import { RaceEngine, type Fix, type RaceConfig, type Waypoint } from './engine.js';
+import { RaceEngine, type Fix, type RaceConfig, type RankRow, type Waypoint } from './engine.js';
 import { project, type LatLon } from './geo.js';
 import { PositionHistory } from './history.js';
 import { analyseRace, type RaceAnalysis } from './analytics/race.js';
@@ -394,6 +394,14 @@ export class LiveRace {
     return { until, actors: out, marks };
   }
 
+  /** A boat out of the race that sails home past the marks after the last finish has not rounded them. */
+  private counted(a: { id: string; status: string | null }, rows: Map<string, RankRow>) {
+    const r = rows.get(a.id), own = r?.passings ?? [];
+    if (!a.status || !own.length || r!.finishedAt != null) return own;
+    const over = this.loaded.race.status === 'finished' ? Math.max(0, ...[...rows.values()].map((x) => Number(x.finishedAt) || 0)) : 0;
+    return over ? own.filter((p) => p.t <= over || this.loaded.cfg.overrides?.get(a.id)?.has(p.index)) : own;
+  }
+
   /** Whole-race analysis (wind, start, legs, maneuvers, rank time line). Recomputed at most every 10 s. */
   analyse(): RaceAnalysis {
     const now = Date.now();
@@ -406,7 +414,7 @@ export class LiveRace {
     const data = analyseRace({
       startAt: l.cfg.startAt, from, to,
       course: l.cfg.waypoints.map((w) => ({ kind: w.kind, label: w.label, a: w.a, b: w.b })),
-      boats: l.actors.map((a) => ({ id: a.id, name: a.name, track: this.full.get(a.id) ?? [], passings: rows.get(a.id)?.passings ?? [] })),
+      boats: l.actors.map((a) => ({ id: a.id, name: a.name, track: this.full.get(a.id) ?? [], passings: this.counted(a, rows), out: !!a.status || l.race.status === 'finished' })),
       windReports: this.extras.wind.map((w) => ({ t: w.t, dir: w.dir, kn: w.kn })),
     });
     this.analysis = { at: now, data };
@@ -472,7 +480,7 @@ export class LiveRace {
         gapS: r?.gapS != null ? Math.round(r.gapS * 10) / 10 : null,
         elapsedS: r?.elapsedS != null && !(a.status && r.finishedAt == null) ? Math.round(r.elapsedS) : null, // the clock of a boat out of the race stands
         finishedAt: r?.finishedAt ? new Date(r.finishedAt).toISOString() : null,
-        passings: (r?.passings ?? []).map((p) => ({ index: p.index, at: new Date(p.t).toISOString(), edited: l.cfg.overrides?.get(a.id)?.has(p.index) ?? false, ...(p.est && { est: true }) })),
+        passings: this.counted(a, rank).map((p) => ({ index: p.index, at: new Date(p.t).toISOString(), edited: l.cfg.overrides?.get(a.id)?.has(p.index) ?? false, ...(p.est && { est: true }) })),
         twa: r?.twa ?? null,
         tack: r?.tack ?? null,
         vmgKn: r?.vmgKn != null ? Math.round(r.vmgKn * 10) / 10 : null,
@@ -504,6 +512,11 @@ export class LiveRace {
       },
       now: new Date(now).toISOString(),
       course,
+      // buoys and the committee boat with trackers: when each was last heard (a silent one is drawn at its last place)
+      markSignals: [...l.markKeys].filter(([, keys]) => keys.length).map(([mid, keys]) => {
+        const t = Math.max(0, ...keys.map((k) => this.latest.get(k)?.t ?? 0));
+        return { id: mid, name: l.markNames.get(mid) ?? String(mid), ageS: t ? Math.max(0, Math.round((now - t) / 1000)) : null };
+      }),
       extraMarks: l.extraRows.map((w) => ({ label: w.label, markAId: w.mark_a_id, markBId: w.mark_b_id, a: l.markPos(w.mark_a_id)(tMarks), b: l.markPos(w.mark_b_id)(tMarks) })),
       actors,
     };

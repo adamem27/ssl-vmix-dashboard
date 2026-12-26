@@ -61,6 +61,8 @@ export interface Live {
   now: string;
   course: { index: number; label: string; shortName: string; kind: string; a: unknown; b: unknown; markBId: number | null }[];
   actors: Actor[];
+  /** buoys and the committee boat that carry a tracker */
+  markSignals?: { id: number; name: string; ageS: number | null }[];
   wind: { t: number; dir: number; kn: number | null; gust: number | null; note: string }[];
   messages: { id: number; t: number; body: string; level: string; pinned: boolean }[];
 }

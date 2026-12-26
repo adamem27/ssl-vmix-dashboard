@@ -9,6 +9,8 @@ import { Racing } from '../../src/services/racing/service.js';
 import * as m from '../../src/services/racing/manage.js';
 import { georacingCompat } from '../../src/services/racing/compat.js';
 import { LiveRaces } from '../../src/services/racing/live.js';
+import { listCourses, shortenCourse, useCourse } from '../../src/services/racing/raceCourses.js';
+import { resendResults, setAutoResults } from '../../src/services/racing/raceday.js';
 import { RaceEngine, type Waypoint } from '../../src/services/racing/engine.js';
 
 const T0 = Date.parse('2026-12-25T14:00:00Z'), M = 1 / 111_195;
@@ -174,5 +176,28 @@ describe('TRACKING GFX of our own races', () => {
     expect(getResults(w.db, m.getRace(w.db, w.raceId).fleet_id!).rows.map((r) => r.races[0])).toEqual(['4', '0']);
     e.setStatus(w.teams[1], ''); e.correct({ action: 'set', mark: 'finish', boat: w.teams[1], how: 'time', seconds: 190 }); await tick();
     expect(e.correctionsView().marks[0].rows.map((r) => [r.code, r.raceS, r.set])).toEqual([['FRA', 190, true], ['ESP', 203, true]]);
+  });
+
+  it('a race finished by hand sends its results when the last boat still out gets a status', () => {
+    const w = world(); setAutoResults(w.db, true);
+    w.send(0, -30, 210); w.send(3, -30, 100, 5); w.at(211);
+    const sent = () => (w.db.prepare('SELECT results_sent_at AS at FROM trk_races WHERE id = ?').get(w.raceId) as { at: string | null }).at;
+    m.updateRace(w.db, w.raceId, { status: 'finished' }); resendResults(w.db, w.live, w.raceId);
+    expect(sent()).toBeNull(); // FRA has no result yet
+    m.setBoat(w.db, w.raceId, w.teams[1], { committee_status: 'DNF' }); resendResults(w.db, w.live, w.raceId);
+    expect(sent()).not.toBeNull();
+  });
+
+  it('the course is shortened during the race: finish at the mark by the committee boat, and the full course can come back', () => {
+    const w = world();
+    w.send(0, -30, 90); expect(w.at(90).passed).toBe(1);
+    expect(() => shortenCourse(w.db, w.raceId, 2, 'here')).toThrow(/between the start and the finish/);
+    const full = listCourses(w.db, w.raceId).find((c) => c.active)!;
+    shortenCourse(w.db, w.raceId, 1, 'here'); w.live.invalidate();
+    const pts = m.coursePoints(w.db, w.raceId) as { kind: string; mark_a_id: number }[];
+    expect(pts.map((p) => p.kind)).toEqual(['start_line', 'finish_line']); expect(pts[1].mark_a_id).toBe(w.m1);
+    expect(w.at(91).passed).toBe(1);
+    useCourse(w.db, w.raceId, listCourses(w.db, w.raceId).find((c) => c.name === full.name)!.id); w.live.invalidate();
+    expect((m.coursePoints(w.db, w.raceId) as unknown[]).length).toBe(3);
   });
 });

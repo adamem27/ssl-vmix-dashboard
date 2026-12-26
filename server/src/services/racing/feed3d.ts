@@ -80,19 +80,20 @@ class FeedRace {
       const id = act.id;
       const k = this.kin.get(act.id)?.k;
       const s = k ? stateAt(k, t) : null;
-      if (!s) return { id: `b${act.sail}`, visible: false };
+      const passed = this.r.engine.tracks.get(act.id)?.passed.filter((p) => p.t <= t).length ?? 0;
+      const done = !!act.status || (l.wpRows.length > 1 && passed >= l.wpRows.length); // home, or out of the race: a silent tracker does not matter any more
+      if (!s) return { id: `b${act.sail}`, visible: false, done };
       // rate of turn and a heading smoothed over ±2 s (COG of a boat under sail; no compass on the trackers)
       const p0 = stateAt(k!, t - 1000), p1 = stateAt(k!, t + 1000);
       const rot = p0 && p1 ? angSigned(p0.cog, p1.cog) / 2 : 0;
       const tl = a && ti >= 0 ? a.timeline.boats[id] : null;
       const rel = twd != null ? angSigned(s.cog, twd) : null; // > 0: wind from starboard
-      const passed = act && this.r.engine.tracks.get(act.id)?.passed.filter((p) => p.t <= t).length;
       return {
         id: `b${act.sail}`, visible: true, lat: r7(s.lat), lon: r7(s.lon), x: r2(s.x), y: r2(s.y), z: 0,
         sog: r2(s.sog / MS_TO_KN), sogKn: r2(s.sog), cog: r1(s.cog), hdg: r1(s.cog), rot: r1(rot), heel: null, pitch: null,
         twa: rel != null ? Math.round(Math.abs(rel)) : null, tack: rel == null ? null : rel > 0 ? 'starboard' : 'port',
         vmgKn: twd != null ? r2(Math.abs(s.sog * Math.cos(rad(angSigned(twd, s.cog))))) : null,
-        rank: tl?.rank[ti] ?? null, dtg: tl?.dtgM[ti] ?? null, dbl: tl?.dblM[ti] ?? null, leg: passed ?? 0,
+        rank: tl?.rank[ti] ?? null, dtg: tl?.dtgM[ti] ?? null, dbl: tl?.dblM[ti] ?? null, leg: passed, done,
         stale: k![Math.max(0, indexAt(k!, t))].t < t - 10_000,
       };
     });

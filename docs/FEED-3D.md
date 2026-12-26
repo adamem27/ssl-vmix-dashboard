@@ -70,7 +70,7 @@ Spawn one actor per boat and per element. `course` lists the order of marks, lin
  "wind":{"twd":172.9,"tws":null,"source":"estimated"},
  "boats":[{"id":"bCAN","visible":true,"lat":-22.9214011,"lon":-43.1576908,"x":-558.29,"y":-1251.96,"z":0,
            "sog":3.87,"sogKn":7.53,"cog":208,"hdg":208,"rot":-1.1,"heel":null,"pitch":null,
-           "twa":35,"tack":"port","vmgKn":6.16,"rank":3,"dtg":7900,"dbl":23,"leg":1,"stale":false}],
+           "twa":35,"tack":"port","vmgKn":6.16,"rank":3,"dtg":7900,"dbl":23,"leg":1,"done":false,"stale":false}],
  "elements":[{"id":"e11","visible":true,"lat":-22.91014,"lon":-43.152201,"x":3.99,"y":0.22}]}
 ```
 
@@ -83,7 +83,8 @@ Spawn one actor per boat and per element. `course` lists the order of marks, lin
 | `vmgKn` | Velocity made good towards the next mark along the wind |
 | `rank`, `dtg`, `dbl` | Position, distance to go (m) and distance behind the leader (m) |
 | `leg` | Leg number, 1 = first leg after the start |
-| `stale` | No data for over 30 s: fade the boat out |
+| `stale` | No position for over 10 s: the boat stands at its last place. After 15 s it comes with `visible: false` |
+| `done` | The boat has finished or is out of the race (DNF, OCS…): its tracker may go silent without a warning |
 
 Buoys are on RIBs and move (laid, shifted for a course change, towed home): always use the element positions from each frame.
 

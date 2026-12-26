@@ -46,7 +46,7 @@ interface Track {
   last?: Fix;
   gunChecked: boolean;
   ocs: boolean;
-  closest?: { d: number; t: number; sign: number }; // closest approach to the current mark while inside its circle
+  closest?: { d: number; t: number; sign: number; swept: number }; // closest approach to the current mark while inside its circle, and how far round the mark the boat has gone (radians, signed)
 }
 
 export interface RankRow {
@@ -72,6 +72,10 @@ export interface RankRow {
 
 const angDiff = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 const rad = (d: number) => (d * Math.PI) / 180;
+
+/** The angle a boat goes round a mark between two positions, radians, signed. */
+const turnRound = (p: XY, q: XY, m: XY) => { const ax = p.x - m.x, ay = p.y - m.y, bx = q.x - m.x, by = q.y - m.y; return Math.atan2(ax * by - ay * bx, ax * bx + ay * by); };
+const MIN_SWEEP = Math.PI / 6; // sailing past at the very edge of the circle is still more than this
 
 export class RaceEngine {
   tracks = new Map<string, Track>();
@@ -149,13 +153,16 @@ export class RaceEngine {
           if (near <= circle) tr.passed.push({ index: idx, t: fix.t });
         } else if (near <= circle && p1) {
           // direction check: remember the closest approach and which side the mark was on, decide when the boat leaves the circle
-          const d = dist(p2, a);
+          const d = dist(p2, a), swept = (tr.closest?.swept ?? 0) + turnRound(p1, p2, a);
+          if (tr.closest) tr.closest.swept = swept;
           if (!tr.closest || d < tr.closest.d) {
             const cross = (p2.x - p1.x) * (a.y - p2.y) - (p2.y - p1.y) * (a.x - p2.x); // > 0: mark on the left = port side
-            tr.closest = { d, t: fix.t, sign: Math.sign(cross) };
+            tr.closest = { d, t: fix.t, sign: Math.sign(cross), swept };
           }
         } else if (tr.closest && near > circle) {
-          const ok = tr.closest.sign === (wp.rounding === 'port' ? 1 : -1);
+          // a boat that stops short of the mark and drifts out of the circle where it came in has not rounded it
+          const round = Math.abs(tr.closest.swept + (p1 ? turnRound(p1, p2, a) : 0)) > MIN_SWEEP;
+          const ok = round && tr.closest.sign === (wp.rounding === 'port' ? 1 : -1);
           if (ok) tr.passed.push({ index: idx, t: tr.closest.t });
           tr.closest = undefined; // wrong side: the boat has to go round again
         }

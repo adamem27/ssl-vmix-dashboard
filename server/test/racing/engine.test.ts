@@ -187,3 +187,14 @@ test('per-mark circle override', () => {
   run(e2, { a: sail([[0, -40], [100, 900], [100, 1100]], 5, T0 - 5_000) });
   assert.equal(e2.ranking(T0 + 900_000)[0].passedCount, 1);
 });
+
+test('a boat that stops short of the mark and drifts back out of its circle has not rounded it', () => {
+  const c = config() as any;
+  c.waypoints[1].rounding = 'port';
+  const e = new RaceEngine(c);
+  run(e, { a: sail([[0, -40], [20, 965], [24, 940]], 5, T0 - 5_000) }); // the mark is at 0, 1000, its circle 45 m
+  assert.equal(e.ranking(T0 + 900_000)[0].passedCount, 1);
+  const e2 = new RaceEngine(c);
+  run(e2, { a: sail([[0, -40], [20, 965], [24, 940], [20, 1000], [0, 1020], [-20, 1000], [-20, 900]], 5, T0 - 5_000) }); // and then goes on
+  assert.equal(e2.ranking(T0 + 900_000)[0].passedCount, 2);
+});

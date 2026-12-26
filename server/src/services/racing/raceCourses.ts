@@ -86,6 +86,25 @@ export function useCourse(db: DB, raceId: number, id: number) {
   })();
 }
 
+/**
+ * The committee shortens the course during the race: the boats finish at a later point of it (at the gate, or between a
+ * mark and the committee boat), or go from there straight to the finish line. The full course waits in the list and
+ * can be put back in use.
+ */
+export function shortenCourse(db: DB, raceId: number, at: number, how: 'here' | 'line'): { id: number; name: string } {
+  const pts = inUse(db, raceId), real = pts.filter((p) => p.kind !== 'extra_mark'), p = real[at];
+  if (!p || at < 1 || at >= real.length - 1 || (p.kind !== 'mark' && p.kind !== 'gate')) throw badRequest('Choose a mark or a gate between the start and the finish.');
+  const last = real[real.length - 1], boat = real[0].mark_b_id;
+  if (how === 'line' && (last.kind !== 'finish_line' || at === real.length - 2)) throw badRequest('The course already goes from there to the finish.');
+  if (how === 'here' && p.mark_b_id == null && (boat == null || boat === p.mark_a_id)) throw badRequest('Finishing at a mark needs the committee boat: set it as the end of the start line.');
+  const finish: Pt = how === 'line' ? last : { ...p, kind: 'finish_line', mark_b_id: p.mark_b_id ?? boat, label: 'Finish', short_name: 'F', rounding: null, circle_m: null, direction: 'any' };
+  const keep = real.slice(0, how === 'line' ? at + 1 : at), left = pts.filter((x) => x.kind === 'extra_mark');
+  const name = `Shortened: ${how === 'line' ? `${p.label || p.kind}, then the finish` : `finish at ${p.label || p.kind}`}`.slice(0, 60);
+  const id = addCourse(db, raceId, name, { points: [...keep, finish, ...left] });
+  useCourse(db, raceId, id);
+  return { id, name };
+}
+
 /** A new race starts with the same list of courses as the one it follows (without that race's corrected times). */
 export function copyCourseList(db: DB, from: number, to: number) {
   db.prepare('DELETE FROM trk_courses WHERE race_id = ?').run(to);
