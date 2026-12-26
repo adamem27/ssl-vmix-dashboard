@@ -170,6 +170,12 @@ export class TrackingEngine {
     };
   }
 
+  /** What the headers say while nobody has typed anything: the SSL texts, or the name of an event raced in other boats. */
+  private eventTexts(): Record<string, string> {
+    const e = activeEvent(this.ctx.db) as { name: string; class_id?: string | null } | undefined;
+    return !e || (e.class_id ?? 'ssl47') === 'ssl47' ? {} : { header: e.name.toUpperCase().slice(0, 40), headerBig: '', location: '' };
+  }
+
   get config() { return getTrackingConfig(this.ctx.db); }
 
   private liveSource(): TrackingSource {
@@ -543,7 +549,7 @@ export class TrackingEngine {
       try { standing = getResults(this.ctx.db, fleet.id).rows.map((r) => ({ teamId: r.teamId, points: Number(String(pointsOf(r)).replace(',', '.')) || 0, races: r.races })); } catch { /* no results yet */ }
     }
     const raceNo = isOwnBase(c.base) && fleet && s.race ? (this.ctx.db.prepare('SELECT race_no FROM trk_races WHERE id = ? AND fleet_id = ?').get(Number(s.race.id), fleet.id) as { race_no: number } | undefined)?.race_no : undefined;
-    const v: FieldContext = { raceNo, chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: c.texts, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, low: low === 'places' ? undefined : low, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: this.statusOf(s.race?.id) ?? undefined, tackAngles: { up: c.tackUp, down: c.tackDown },
+    const v: FieldContext = { raceNo, chartPath: (lines, marks) => positionChartPath(this.ctx, lines, marks), h2h: c.h2h, barPath: (code, pct) => progressBarPath(this.ctx, code, pct), piecePath: (name) => marksPiecePath(this.ctx, name), goPath: () => countdownGoPath(this.ctx), sponsorBar: (kind) => sponsorBarPath(this.ctx, kind, c.sponsors, c.sponsorScale), rowBg: (kind, code, last, solid) => rowGradientPath(this.ctx, kind, code, last, solid), barsOn: (id) => barsOn(c, id), roster, eventTitle: activeEvent(this.ctx.db).name, texts: { ...this.eventTexts(), ...c.texts }, teams: info, standing, pointsByPlace: c.doublePoints ? c.pointsByPlace.map((p) => p * 2) : c.pointsByPlace, low: low === 'places' ? undefined : low, groupLabel: fleet ? groupLabel(fleet.name) : '', staleAfterS: c.staleAfterS, projRace: c.projRace || undefined, status: this.statusOf(s.race?.id) ?? undefined, tackAngles: { up: c.tackUp, down: c.tackDown },
       knockout: { on: c.knockout, title: c.koTitle || knockoutTitle(fleet?.name), cut: c.cutAfter, finalist: c.finalist, labels: c.koLabels, medals: c.medals }, koPiece: (name) => knockoutPiecePath(this.ctx, name),
       penalty: new Map(Object.entries((s.race?.id && c.penalty[s.race.id]) || {}).map(([actor, p]) => [info.get(actor)?.teamId ?? '', p] as [string, number]).filter(([id, p]) => id && p)) };
     this.memo = { key, v };
@@ -582,7 +588,7 @@ export class TrackingEngine {
       // the race the projected board is for: picked by hand, or the group's next race by its results (auto)
       projRace: { shown: projectedRace(ctx), auto: projectedRace({ ...ctx, projRace: 0 }) },
       group: ctx.groupLabel, koTitle: (ctx.knockout?.title || ctx.groupLabel).toUpperCase(), mapped: s.actors.map((a) => ({ actorId: a.id, name: a.name, nationality: a.nationality, team: ctx.teams.get(a.id)?.code ?? '' })),
-      texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt, label })),
+      texts: Object.entries(TRACKING_TEXTS).map(([key, [dflt, label]]) => ({ key, dflt: this.eventTexts()[key] ?? dflt, label })),
       // each graphic's overlay channel and whether its rows are in the teams' gradients (null: a graphic without rows)
       graphics: TRACKING_GRAPHICS.map((g) => ({ ...g, overlay: overlayOf(c, g.id), bars: SMALL_BOARDS.includes(g.id) || LARGE_BOARDS.includes(g.id) ? barsOn(c, g.id) : null, fields: Object.fromEntries(this.lastFields.get(g.id) ?? fieldsFor(g.id, s, ctx) ?? []) })),
       push: this.lastPush,

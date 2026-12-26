@@ -411,7 +411,7 @@ const QUICK_MSG = ['Postponement', 'General recall', 'Individual recall', 'Cours
 
 function MessagesPanel({ r, live }: { r: RaceDetail; live?: Live }) {
   const act = useAct();
-  const [body, setBody] = useState('');
+  const [body, setBody] = useState(''), tz = useOverview(r.event_id).data?.event.timezone;
   const send = (text: string) => text.trim() && act(() => api.post(`/api/racing/races/${r.id}/messages`, { body: text }), 'Message shown on the player.').then(() => setBody(''));
   return (
     <section className="card p-4">
@@ -424,7 +424,7 @@ function MessagesPanel({ r, live }: { r: RaceDetail; live?: Live }) {
       <ul className="mt-3 max-h-56 space-y-1 overflow-y-auto">
         {live?.messages.map((m) => (
           <li key={m.id} className="group flex items-start gap-2 text-sm">
-            <span className="shrink-0 text-xs tabular-nums text-ink-500">{fmtTime(m.t)}</span>
+            <span className="shrink-0 text-xs tabular-nums text-ink-500">{fmtTime(m.t, tz)}</span>
             <span className="text-ink-200">{m.body}</span>
             <button className="invisible ml-auto text-xs text-red-300 group-hover:visible" onClick={() => act(() => api.del(`/api/racing/messages/${m.id}`))}>remove</button>
           </li>

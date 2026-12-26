@@ -154,7 +154,7 @@ function RaceTable({ rows, tz, colour, by }: { rows: Row[]; tz: string; colour: 
     <div className="card overflow-x-auto border-l-[3px]" style={{ borderLeftColor: colour }}>
       {dialog}
       <table className="tbl min-w-[1000px] table-fixed">
-        <colgroup><col className="w-[13.5rem]" /><col className="w-28" /><col className="w-[19%]" /><col /><col className="w-28" /><col className="w-20" /><col className="w-24" /><col className="w-32" /><col className="w-12" /></colgroup>
+        <colgroup><col className="w-[13.5rem]" /><col className="w-28" /><col className="w-[19%]" /><col /><col className="w-32" /><col className="w-20" /><col className="w-24" /><col className="w-32" /><col className="w-12" /></colgroup>
         <thead><tr><th>Start</th><th>State</th><th>Race</th><th>Boats</th><th>Signal</th><th>Course</th><th>Results</th><th aria-label="Watch" /><th aria-label="More" /></tr></thead>
         <tbody>
           {rows.map(({ r, label, stage, codes }) => (
@@ -166,7 +166,7 @@ function RaceTable({ rows, tz, colour, by }: { rows: Row[]; tz: string; colour: 
               </td>
               <td><RaceState state={raceShow(r)} /></td>
               <td><Link to={`/racing/race/${r.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium text-ink-50 hover:text-accent-300">{label}</Link>{by !== 'stage' && <span className="block truncate text-xs text-ink-500">{stage}{r.rehearsal && ' · rehearsal'}</span>}</td>
-              <td className="truncate" title={codes.join(' ')}>{!r.boats ? <span className="text-amber-300">No boats</span> : codes.length ? <span className="inline-flex gap-1">{codes.slice(0, 5).map((c) => <span key={c} className="rounded bg-ink-800 px-1.5 py-0.5 text-xs font-medium text-ink-300">{c}</span>)}{codes.length > 5 && <span className="text-xs text-ink-500">+{codes.length - 5}</span>}</span> : <span className="text-ink-400">{r.boats}</span>}</td>
+              <td className="truncate" title={codes.join(' ')}>{!r.boats ? <span className="text-amber-300">No boats</span> : codes.length ? <span className="inline-flex gap-1">{codes.slice(0, codes.length > 5 ? 3 : 5).map((c) => <span key={c} className="rounded bg-ink-800 px-1.5 py-0.5 text-xs font-medium text-ink-300">{c}</span>)}{codes.length > 5 && <span className="text-xs text-ink-500">+{codes.length - 3}</span>}</span> : <span className="text-ink-400">{r.boats}</span>}</td>
               <td className="tabular-nums">{r.state === 'replay' || r.state === 'cancelled' ? null : r.noTracker > 0 ? <span className="text-amber-300">{r.noTracker} no tracker</span> : <span className={r.online === r.boats && r.boats ? 'text-emerald-300' : ''}>{r.online} of {r.boats} online</span>}</td>
               <td>{r.hasCourse ? <Icon name="check" className="text-emerald-400" /> : <button onClick={(e) => { e.stopPropagation(); open(r, 'course'); }} className="font-medium text-amber-300 hover:underline">Set course</button>}</td>
               <td>{r.resultsSentAt ? <Pill tone="green">Sent</Pill> : r.state === 'replay' && r.fleetId ? <button onClick={(e) => { e.stopPropagation(); open(r, 'results'); }} className="text-ink-500 hover:text-ink-100 hover:underline">Not sent</button> : null}</td>

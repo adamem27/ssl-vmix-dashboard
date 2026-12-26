@@ -73,6 +73,15 @@ export interface RankRow {
 const angDiff = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 const rad = (d: number) => (d * Math.PI) / 180;
 
+/** The place that lies to the line a-b as p lay to the line a0-b0. */
+function carried(p: XY, a0: XY | null, b0: XY | null, a: XY, b: XY): XY {
+  if (!a0 || !b0) return p;
+  const ux = b0.x - a0.x, uy = b0.y - a0.y, l2 = ux * ux + uy * uy, vx = b.x - a.x, vy = b.y - a.y, len = Math.hypot(vx, vy);
+  if (l2 === 0 || len === 0) return p;
+  const dx = p.x - a0.x, dy = p.y - a0.y, along = (dx * ux + dy * uy) / l2, off = (ux * dy - uy * dx) / Math.sqrt(l2);
+  return { x: a.x + vx * along - (vy / len) * off, y: a.y + vy * along + (vx / len) * off };
+}
+
 /** The angle a boat goes round a mark between two positions, radians, signed. */
 const turnRound = (p: XY, q: XY, m: XY) => { const ax = p.x - m.x, ay = p.y - m.y, bx = q.x - m.x, by = q.y - m.y; return Math.atan2(ax * by - ay * bx, ax * bx + ay * by); };
 const MIN_SWEEP = Math.PI / 6; // sailing past at the very edge of the circle is still more than this
@@ -127,7 +136,10 @@ export class RaceEngine {
       const a = this.xy(wp.a(this.now), ref);
       const b = wp.b ? this.xy(wp.b(this.now), ref) : null;
       const p2 = project(fix, ref);
-      const p1 = prev ? project(prev, ref) : null;
+      const was = prev ? project(prev, ref) : null;
+      // lines and gates: where the boat was as seen from the line at that moment. Buoys swing (and their GPS with them): with
+      // only the line of now, one that moves a hand's breadth towards a boat just short of it would swallow the crossing
+      const p1 = was && a && b ? carried(was, this.xy(wp.a(prev!.t), ref), this.xy(wp.b!(prev!.t), ref), a, b) : was;
       if (wp.kind === 'start_line' && a && b) {
         const cs = this.courseSide(ref, a, b);
         const gun = this.cfg.startAt;

@@ -198,3 +198,14 @@ test('a boat that stops short of the mark and drifts back out of its circle has 
   run(e2, { a: sail([[0, -40], [20, 965], [24, 940], [20, 1000], [0, 1020], [-20, 1000], [-20, 900]], 5, T0 - 5_000) }); // and then goes on
   assert.equal(e2.ranking(T0 + 900_000)[0].passedCount, 2);
 });
+
+test('a finish line that swings a little towards the boat between two positions does not swallow its finish', () => {
+  // the line lies 0.2 m further every other second, as the GPS of its buoys does
+  const c = config() as any, swing = (x: number) => (t?: number) => ll(x, 500 + (Math.floor((t ?? 0) / 1000) % 2 ? 0.2 : -0.2));
+  c.waypoints = [c.waypoints[0], { kind: 'finish_line', label: 'Finish', a: swing(-100), b: swing(100) }];
+  for (let k = 0; k < 40; k++) { // the same slow finish, the boat 5 cm further each time
+    const e = new RaceEngine(c);
+    run(e, { a: sail([[0, -40 + k * 0.05], [0, 520]], 0.25, T0 - 100_000).filter((_, i) => i % 5 === 0 || i > 2000) });
+    assert.equal(e.ranking(T0 + 9_000_000)[0].passedCount, 2, `offset ${k}`);
+  }
+});
