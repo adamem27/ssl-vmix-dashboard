@@ -49,6 +49,7 @@ export function listTrackers(db, eventId) {
     return rows.map((r) => ({
         id: r.id, key: r.key, label: r.label, kind: r.kind, notes: r.notes, state: r.state, battery: r.last_battery,
         lastFixAt: r.last_fix_at, ageS: r.last_fix_at ? Math.round((t - r.last_fix_at) / 1000) : null, lat: r.last_lat, lon: r.last_lon,
+        /** confirmed profile: silent for this long is normal */ everyS: r.profile_state === 'set' ? r.send_s : null,
         team: teamOf.get(r.id) ?? null, mark: markOf.get(r.id) ?? null,
     }));
 }

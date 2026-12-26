@@ -4,6 +4,7 @@
 import { nowIso } from '../../db/db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { ensureTracker } from './manage.js';
+import { measured, profileCommand, profileLimits } from './profile.js';
 export const STATES = ['ok', 'repair', 'lost'];
 const REAL = `kind NOT IN ('archive', 'sim')`;
 const text = (v, max, what) => { const s = String(v ?? '').trim(); if (s.length > max)
@@ -25,8 +26,10 @@ const CLEAN = {
     state: (v) => { const s = String(v ?? 'ok') || 'ok'; if (!STATES.includes(s))
         throw badRequest('State: ok, repair or lost.'); return s; },
     notes: (v) => text(v, 1000, 'Note'),
+    cmd_password: (v) => { const s = String(v ?? '').trim(); if (s && !/^[\w-]{4,20}$/.test(s))
+        throw badRequest('Tracker password: 4 to 20 letters or digits.'); return s; },
 };
-const COLUMN = { validUntil: 'valid_until' };
+const COLUMN = { validUntil: 'valid_until', cmdPassword: 'cmd_password' };
 /** The number of a tracker is on one tracker only; archive and simulated ones do not count. */
 export function numberTaken(db, label, exceptId = 0) {
     const r = label ? db.prepare(`SELECT key FROM trk_trackers WHERE label = ? COLLATE NOCASE AND id <> ? AND ${REAL} LIMIT 1`).get(label, exceptId) : undefined;
@@ -41,6 +44,8 @@ export function trackerDetails(db) {
     return db.prepare(`SELECT * FROM trk_trackers WHERE ${REAL} ORDER BY label = '', label, key`).all().map((r) => ({
         id: r.id, key: r.key, label: r.label, model: r.model, phone: r.phone, iccid: r.iccid, /** read from the tracker's own status message */ iccidSeen: r.iccid_seen,
         operator: r.operator, pin: r.pin, validUntil: r.valid_until, serial: r.serial, state: r.state, notes: r.notes, /** has sent something: its IMEI is right and it cannot be deleted */ heard: heard(db, r),
+        /** opens the tracker to commands; empty = the one of the factory */ cmdPassword: r.cmd_password,
+        collectS: r.collect_s, sendS: r.send_s, profileState: r.profile_state, profileSentAt: r.profile_sent_at, /** null = this model cannot be set from here */ limits: profileLimits(r.model), /** the command as text, for an SMS */ command: profileCommand(r), measured: measured(db, r.id),
     }));
 }
 export function updateTracker(db, id, v) {

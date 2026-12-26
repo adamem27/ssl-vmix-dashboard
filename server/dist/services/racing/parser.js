@@ -2,7 +2,7 @@
 // Format: +RESP:GTxxx,<wersja protokołu>,<IMEI>,<nazwa urządzenia>,...,<czas wysłania>,<licznik>$
 // Układ pól różni się między modelami i wersjami firmware, więc pozycje szukamy po wzorcu:
 // blok GNSS to zawsze <dokładność>,<prędkość km/h>,<kurs>,<wysokość>,<lon>,<lat>,<czas UTC YYYYMMDDHHMMSS>.
-const DEVICE_PREFIX = { C3: 'GL320M', C2: 'GV600M', '2C': 'GL300W', '1A': 'GL300' };
+const DEVICE_PREFIX = { C3: 'GL320M', C2: 'GV600M', '2C': 'GL300W', '1A': 'GL300', '30': 'GL300 (new)' };
 const TIME_RE = /^\d{14}$/;
 const NUM_RE = /^-?\d+(\.\d+)?$/;
 function parseTime(s) {
@@ -102,6 +102,7 @@ export function parseMessage(raw) {
         iccid,
         sendTime,
         count,
+        serial: kind === 'ACK' && type !== 'GTHBD' ? f[f.length - 3] || null : null,
         reply,
     };
 }

@@ -21,6 +21,7 @@ export function signals(db, eventId, raceId) {
             lat: p?.lat ?? null, lon: p?.lon ?? null, sogKn: p?.sog_kn ?? null, cog: p?.cog ?? null, hdop: r.last_hdop ?? null,
             msgAgeS: age(live ? Math.max(r.last_msg_at ?? 0, p?.received_at ?? 0) || null : null), msgType: r.last_msg_type ?? null,
             battery: r.last_battery ?? null, csq: r.last_csq ?? null,
+            everyS: r.profile_state === 'set' ? r.send_s : null,
             perMin: count.get(id, now - 60_000, now).n,
         };
     };

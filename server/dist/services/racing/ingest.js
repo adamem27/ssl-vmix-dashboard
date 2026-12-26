@@ -6,7 +6,10 @@ import { parseMessage, splitFrames } from './parser.js';
 export function startIngest(opts) {
     const sendOwnSack = opts.sendSack && !opts.upstream;
     const log = opts.log ?? ((m) => console.log(m));
+    /** open connections by IMEI: a command can go out without waiting for the next message */
+    const sockets = new Map();
     const tcp = net.createServer((socket) => {
+        const imeis = new Set();
         const remote = `${socket.remoteAddress}:${socket.remotePort}`;
         log(`[tcp] connected ${remote}`);
         socket.setKeepAlive(true, 60_000);
@@ -31,7 +34,13 @@ export function startIngest(opts) {
                         const msg = parseMessage(raw);
                         if (sendOwnSack && msg?.reply)
                             socket.write(msg.reply);
-                        await opts.onMessage(msg, raw, 'tcp', remote);
+                        if (msg?.imei) {
+                            sockets.set(msg.imei, socket);
+                            imeis.add(msg.imei);
+                        }
+                        const command = await opts.onMessage(msg, raw, 'tcp', remote);
+                        if (command)
+                            socket.write(command);
                     }
                     catch (e) {
                         log(`[tcp] store: ${e.message}`);
@@ -42,6 +51,9 @@ export function startIngest(opts) {
         socket.on('error', (e) => console.warn(`[tcp] ${remote} ${e.message}`));
         socket.on('close', () => {
             log(`[tcp] disconnected ${remote}`);
+            for (const k of imeis)
+                if (sockets.get(k) === socket)
+                    sockets.delete(k);
             upstream?.end();
         });
     });
@@ -81,7 +93,9 @@ export function startIngest(opts) {
                 const msg = parseMessage(raw);
                 if (sendOwnSack && msg?.reply)
                     udp.send(msg.reply, rinfo.port, rinfo.address);
-                await opts.onMessage(msg, raw, 'udp', remote);
+                const command = await opts.onMessage(msg, raw, 'udp', remote);
+                if (command)
+                    udp.send(command, rinfo.port, rinfo.address);
             }
             catch (e) {
                 log(`[udp] store: ${e.message}`);
@@ -115,7 +129,9 @@ export function startIngest(opts) {
     } }, 5 * 60_000).unref();
     openUdp();
     const timer2 = timer;
-    return { tcp, get udp() { return udp; }, stop() { stopped = true; if (retry)
+    /** The tracker's open connection, if it has one. */
+    const connection = (imei) => { const s = sockets.get(imei); return s?.writable ? s : null; };
+    return { tcp, connection, get udp() { return udp; }, stop() { stopped = true; if (retry)
             clearTimeout(retry); if (udpRetry)
             clearTimeout(udpRetry); clearInterval(timer2); if (tcp.listening)
             tcp.close(); try {

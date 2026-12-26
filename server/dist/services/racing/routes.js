@@ -11,6 +11,7 @@ import * as courses from './raceCourses.js';
 import * as events from './events.js';
 import * as setup from './setup.js';
 import * as trackers from './trackerInfo.js';
+import { forgetProfile, setProfile } from './profile.js';
 import { signals, trackerMessages } from './signals.js';
 import { autoResults, setAutoResults } from './raceday.js';
 import { tile } from './tiles.js';
@@ -37,6 +38,8 @@ export function registerRacingRoutes(app, db, racing) {
     app.post('/api/racing/trackers', async (req) => ({ id: trackers.addTracker(db, req.body ?? {}) }));
     app.get('/api/racing/tracker-details', async () => trackers.trackerDetails(db));
     app.post('/api/racing/trackers/import', async (req) => { const r = trackers.importTrackers(db, req.body?.rows); changed(); return r; });
+    app.post('/api/racing/trackers/profile', async (req) => { const r = setProfile(db, req.body ?? {}); return { ...r, sent: racing.sendProfiles(r.set) }; });
+    app.delete('/api/racing/trackers/:id/profile', async (req) => { forgetProfile(db, id(req.params.id)); return { ok: true }; });
     app.delete('/api/racing/trackers/:id', async (req) => { trackers.deleteTracker(db, id(req.params.id)); changed(); return { ok: true }; });
     app.patch('/api/racing/trackers/:id', async (req) => { trackers.updateTracker(db, id(req.params.id), req.body ?? {}); changed(); return { ok: true }; });
     app.put('/api/racing/teams/:teamId/trackers/:slot', async (req) => {

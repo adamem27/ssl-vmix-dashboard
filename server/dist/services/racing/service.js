@@ -8,6 +8,7 @@ import { LiveRaces } from './live.js';
 import { ensureTracker, insertFixes } from './manage.js';
 import { raceDayTick } from './raceday.js';
 import { Simulator } from './simulate.js';
+import { confirmProfile, dueCommand } from './profile.js';
 import { setOwnSource } from '../tracking/source.js';
 const KMH_TO_KN = 1 / 1.852;
 const RAW_KEEP = 200_000;
@@ -20,7 +21,7 @@ export class Racing {
     ingest = null;
     pruneTimer = null;
     /** what the receiver has seen (Trackers page) */
-    stats = { messages: 0, fixes: 0, lastAt: 0, port: null, error: '' };
+    stats = { messages: 0, fixes: 0, lastAt: 0, port: null, error: '', /** the previous server the messages also go to: it can set the trackers too */ upstream: null };
     constructor(db, opts = {}) {
         this.db = db;
         this.opts = opts;
@@ -38,9 +39,10 @@ export class Racing {
                     port, host: this.opts.trackHost, sendSack: this.opts.sendSack ?? true, log: this.opts.log,
                     upstream: up ? { host: up[1], port: Number(up[2]) } : undefined,
                     onError: (m) => { this.stats.error = m; },
-                    onMessage: async (msg, raw, transport, remote) => this.store(msg, raw, `${transport} ${remote}`),
+                    onMessage: async (msg, raw, transport, remote) => { this.store(msg, raw, `${transport} ${remote}`); return msg?.imei ? dueCommand(this.db, msg.imei) : null; },
                 });
                 this.stats.port = port;
+                this.stats.upstream = up ? this.opts.upstream : null;
             }
             catch (e) {
                 this.stats.error = String(e.message);
@@ -65,6 +67,19 @@ export class Racing {
             clearInterval(this.pruneTimer);
         this.live.stop();
     }
+    /** Sends waiting profiles at once to the trackers that are connected; the others get theirs with their next message. */
+    sendProfiles(ids) {
+        let sent = 0;
+        for (const id of ids) {
+            const r = this.db.prepare('SELECT key FROM trk_trackers WHERE id = ?').get(id), socket = r && this.ingest?.connection(r.key);
+            const text = socket ? dueCommand(this.db, r.key) : null;
+            if (text) {
+                socket.write(text);
+                sent++;
+            }
+        }
+        return sent;
+    }
     /** One tracker message: kept raw, and its fixes stored under the tracker (created on first contact). */
     store(msg, raw, remote = '') {
         const t = Date.now();
@@ -82,6 +97,7 @@ export class Racing {
         const newest = msg.fixes.reduce((a, f) => (!a || f.time > a.time ? f : a), null);
         this.db.prepare('UPDATE trk_trackers SET last_msg_at = ?, last_msg_type = ?, last_hdop = COALESCE(?, last_hdop), last_csq = COALESCE(?, last_csq), model = COALESCE(?, model), iccid_seen = COALESCE(?, iccid_seen) WHERE id = ?')
             .run(t, `${msg.type}${msg.kind === 'BUFF' ? ' (stored)' : ''}`, newest?.hdop ?? null, msg.csq, msg.deviceType, msg.iccid, id);
+        confirmProfile(this.db, id, msg);
         if (!fixes.length && msg.batteryPercent != null)
             this.db.prepare('UPDATE trk_trackers SET last_battery = ?, updated_at = ? WHERE id = ?').run(msg.batteryPercent, nowIso(), id);
     }
