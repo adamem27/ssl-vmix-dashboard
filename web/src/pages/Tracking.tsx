@@ -325,8 +325,8 @@ function PlacesPick({ v, save }: { v: TrackingView; save: Save }) {
     <select aria-label={label} className="h-8 rounded-md border border-ink-700 bg-ink-900 px-1 text-[13px] font-semibold" value={n} onChange={(e) => save({ h2h: other(Number(e.target.value)) })}>{[1, 2, 3, 4, 5, 6, 7, 8].map((x) => <option key={x} value={x}>{x}.</option>)}</select>
   );
   return (
-    <div className="flex items-center gap-1 border-t border-ink-800 px-2.5 py-2">
-      {([[1, 2], [2, 3]] as [number, number][]).map((p) => <Seg key={p.join()} on={a === p[0] && b === p[1]} onClick={() => save({ h2h: p })}>{p[0]} v {p[1]}</Seg>)}
+    <div className="flex flex-wrap items-center gap-1 border-t border-ink-800 px-2.5 py-2">
+      {([[1, 2], [2, 3], [3, 4], [1, 4]] as [number, number][]).map((p) => <Seg key={p.join()} on={a === p[0] && b === p[1]} onClick={() => save({ h2h: p })}>{p[0]} v {p[1]}</Seg>)}
       <span className="ml-auto flex items-center gap-1 text-xs text-ink-500">{pick(a, (n) => [n, b], 'First place')}v{pick(b, (n) => [a, n], 'Second place')}</span>
     </div>
   );
