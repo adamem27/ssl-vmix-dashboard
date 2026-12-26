@@ -4,7 +4,7 @@ import { badRequest, conflict, notFound } from './errors.js';
 /** Default teams per fleet; each fleet can be set from MIN_FLEET_SIZE to MAX_FLEET_SIZE. */
 export const FLEET_SIZE = 4;
 export const MIN_FLEET_SIZE = 1;
-export const MAX_FLEET_SIZE = 16;
+export const MAX_FLEET_SIZE = 30;
 
 interface FleetRow { id: string; fleet_set_id: string; name: string; sort: number; placeholders: string; size: number }
 interface SlotRow { fleet_id: string; position: number; team_id: string }

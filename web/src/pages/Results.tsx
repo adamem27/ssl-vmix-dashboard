@@ -9,7 +9,7 @@ import { TeamProfileLink } from '../components/TeamProfileLink';
 import { useStage } from '../components/StagePicker';
 
 interface RRow { teamId: string; races: string[]; points: string; autoPoints: string; total: string }
-interface Group { fleetId: string; fleetName: string; setId: string; setName: string; title: string; subtitle: string; vmixInput: string; line: boolean; races: number; rows: RRow[]; updatedAt: string | null }
+interface Group { fleetId: string; fleetName: string; setId: string; setName: string; title: string; subtitle: string; vmixInput: string; line: boolean; races: number; low: boolean; rows: RRow[]; updatedAt: string | null }
 const MAX_RACES = 12;
 
 /** Race scores, points and order edited but not saved yet. Kept in the browser so a trip to another page keeps them. */
@@ -23,6 +23,14 @@ const pointsOf = (r: DRow) => (r.points.trim() !== '' ? r.points : autoPoints(r.
 const sameRow = (a: DRow, b: DRow) => a.points === b.points && a.races.join('\u0001') === b.races.join('\u0001');
 
 /** Overall results of every group (fleet) of a fleet set, for the results table graphic. */
+/** Level on low points (RRS A8): scores best to worst, the first difference; then the last race, the one before. */
+function tieLow(x: string[], y: string[]) {
+  const v = (l: string[]) => l.filter((r) => r.trim()).map(num), a = v(x), b = v(y), up = (l: number[]) => [...l].sort((p, q) => p - q), sa = up(a), sb = up(b);
+  for (let i = 0; i < Math.min(sa.length, sb.length); i++) if (sa[i] !== sb[i]) return sa[i] - sb[i];
+  for (let i = Math.min(a.length, b.length) - 1; i >= 0; i--) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+
 export function ResultsPage() {
   const [params, setParams] = useSearchParams();
   const sets = useQuery({ queryKey: ['fleet-sets'], queryFn: () => api.get<FleetSetSummary[]>('/api/fleet-sets') });
@@ -93,7 +101,7 @@ function GroupCard({ g, teamById }: { g: Group; teamById: Map<string, Team> }) {
   };
   const discard = async () => { if (await ask(`Discard changes in ${g.fleetName}?`, 'The table goes back to the last saved results.', 'Discard')) setDraft(null); };
   const sort = () => edit(rows.map((r, i) => ({ r, p: num(pointsOf(r)), has: pointsOf(r) !== '', i }))
-    .sort((a, b) => Number(b.has) - Number(a.has) || b.p - a.p || a.i - b.i).map((x) => x.r));
+    .sort((a, b) => Number(b.has) - Number(a.has) || (g.low ? a.p - b.p || tieLow(a.r.races, b.r.races) : b.p - a.p) || a.i - b.i).map((x) => x.r));
   const clear = async () => { if (await ask(`Clear ${g.fleetName}?`, 'Race scores, points and the order go back to empty.', 'Clear')) { try { done(await api.del<Group>(`/api/results/${g.fleetId}`)); setDraft(null); } catch (e) { toast.error(e); } } };
   const move = (from: number, to: number) => {
     if (to < 0 || to >= rows.length || from === to) return;
@@ -135,7 +143,7 @@ function GroupCard({ g, teamById }: { g: Group; teamById: Map<string, Team> }) {
           <span className="w-5 text-center text-sm tabular-nums">{g.races}</span>
           <Button size="sm" variant="ghost" disabled={g.races >= MAX_RACES} onClick={() => put({ races: g.races + 1 })} aria-label="One race more">+</Button>
         </div>
-        <Button size="sm" onClick={sort} title="Order the teams by points, highest first (saved on SAVE)">Sort by points</Button>
+        <Button size="sm" onClick={sort} title={`Order the teams by points, ${g.low ? 'fewest' : 'highest'} first (saved on SAVE)`}>Sort by points</Button>
         <Button size="sm" variant="ghost" onClick={clear}>Clear</Button>
         <label className="flex items-center gap-1.5 pb-1 text-xs text-ink-300" title="The line between the first two and the last two teams on the Provisional overall title (layer Rectangle1)">
           <input type="checkbox" checked={g.line} onChange={(e) => void setLine(e.target.checked)} /> Line 2 | 2</label>

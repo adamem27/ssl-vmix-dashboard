@@ -6,7 +6,7 @@ import { api } from '../../api';
 import { ALL_TIMEZONES, COMMON_TIMEZONES, tzLabel } from '../../timezones';
 import { Button, cx, ErrorBox, Field, Loading, Modal, useConfirm } from '../../components/ui';
 import { Icon, Menu, PageHead, Pill } from '../../components/kit';
-import { dayName, eventDays, EventItem, fmtTime, Overview, setupPath, useAct, useEvents, zonedMs } from './data';
+import { dayName, eventDays, EventItem, EventKind, fmtTime, Overview, setupPath, useAct, useEvents, zonedMs } from './data';
 
 const dayMonth = (d: string, year = false) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }).format(Date.parse(d));
 export function eventDates(e: Pick<EventItem, 'startsOn' | 'days' | 'from' | 'to' | 'timezone' | 'year'>) {
@@ -63,10 +63,20 @@ export function EventsPage() {
 /** The current event keeps the short address, so old links still work. */
 export const eventPath = (e: { id: string; active: boolean }) => (e.active ? '/racing' : `/racing/event/${e.id}`);
 
-type EventFieldsV = { name: string; startsOn: string; days: string; timezone: string };
-export const eventFields = (e: Pick<EventItem, 'name' | 'timezone' | 'startsOn' | 'days'> | null, tz?: string): EventFieldsV => ({ name: e?.name ?? '', startsOn: e?.startsOn ?? '', days: String(e?.days ?? 5), timezone: e?.timezone ?? tz ?? 'Europe/Warsaw' });
-export const eventBody = (f: EventFieldsV) => ({ name: f.name, startsOn: f.startsOn || null, days: Number(f.days), timezone: f.timezone });
-export const eventOk = (f: EventFieldsV) => !!f.name.trim() && Number.isInteger(Number(f.days)) && Number(f.days) >= 1 && Number(f.days) <= 60;
+type EventFieldsV = { name: string; startsOn: string; days: string; timezone: string; classId: string; className: string; classLengthM: string; format: EventKind['format']; scoring: EventKind['scoring'] };
+/** Classes with a name and length of their own. */
+const OWN = ['sailboat', 'motorboat', 'other'];
+const CLASS: [string, [string, string][]][] = [['Sailing', [['ssl47', 'SSL47'], ['tp52', 'TP52 (52 Super Series)'], ['sailboat', 'Another sailing boat']]], ['Other', [['motorboat', 'Motorboat'], ['other', 'Another sport']]]];
+/** What usually goes with a class; it can still be changed. */
+const usual = (id: string): Pick<EventFieldsV, 'format' | 'scoring'> => (id === 'ssl47' ? { format: 'groups', scoring: 'places' } : { format: 'fleet', scoring: id === 'tp52' ? 'tp52' : 'rrs' });
+const POINTS: Record<EventKind['scoring'], [string, string]> = {
+  places: ['Points by place, most wins', 'SSL: 4, 3, 2, 1. The numbers are in Tracking GFX.'],
+  tp52: ['Low points, 52 Super Series', '1st = 1, 2nd = 2. DNF, RET and DNS: finishers + 2. DSQ: starters + 1. No race is dropped.'],
+  rrs: ['Low points, Racing Rules', '1st = 1, 2nd = 2. Out of the race: boats entered + 1. No race is dropped.'],
+};
+export const eventFields = (e: Pick<EventItem, 'name' | 'timezone' | 'startsOn' | 'days' | keyof EventKind> | null, tz?: string): EventFieldsV => ({ name: e?.name ?? '', startsOn: e?.startsOn ?? '', days: String(e?.days ?? 5), timezone: e?.timezone ?? tz ?? 'Europe/Warsaw', classId: e?.boatClass.id ?? 'ssl47', className: OWN.includes(e?.boatClass.id ?? '') ? e!.boatClass.name : '', classLengthM: OWN.includes(e?.boatClass.id ?? '') ? String(e!.boatClass.lengthM) : '', format: e?.format ?? 'groups', scoring: e?.scoring ?? 'places' });
+export const eventBody = (f: EventFieldsV) => ({ name: f.name, startsOn: f.startsOn || null, days: Number(f.days), timezone: f.timezone, classId: f.classId, className: f.className, classLengthM: f.classLengthM ? Number(f.classLengthM) : null, format: f.format, scoring: f.scoring });
+export const eventOk = (f: EventFieldsV) => !!f.name.trim() && Number.isInteger(Number(f.days)) && Number(f.days) >= 1 && Number(f.days) <= 60 && (!OWN.includes(f.classId) || !f.classLengthM || (Number(f.classLengthM) >= 1 && Number(f.classLengthM) <= 100));
 export function EventFields({ f, setF }: { f: EventFieldsV; setF: (f: EventFieldsV) => void }) {
   return (
     <>
@@ -78,6 +88,21 @@ export function EventFields({ f, setF }: { f: EventFieldsV; setF: (f: EventField
       <Field label="Time zone" hint="Race times are shown and typed in it."><select className="input" value={f.timezone} onChange={(x) => setF({ ...f, timezone: x.target.value })}>
         <optgroup label="Common">{COMMON_TIMEZONES.map((t) => <option key={t} value={t}>{tzLabel(t)}</option>)}</optgroup>
         <optgroup label="All">{ALL_TIMEZONES.filter((t) => !COMMON_TIMEZONES.includes(t)).map((t) => <option key={t} value={t}>{tzLabel(t)}</option>)}</optgroup>
+      </select></Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Boat class or sport"><select className="input" value={f.classId} onChange={(x) => setF({ ...f, classId: x.target.value, className: '', classLengthM: '', ...usual(x.target.value) })}>
+          {CLASS.map(([g, l]) => <optgroup key={g} label={g}>{l.map(([k, n]) => <option key={k} value={k}>{n}</option>)}</optgroup>)}
+        </select></Field>
+        <Field label="Format"><select className="input" value={f.format} onChange={(x) => setF({ ...f, format: x.target.value as EventKind['format'] })}>
+          <option value="groups">Stages and groups</option><option value="fleet">One fleet, all race together</option>
+        </select></Field>
+      </div>
+      {OWN.includes(f.classId) && <div className="grid grid-cols-[1fr_120px] gap-3">
+        <Field label="Name of the class"><input className="input" maxLength={40} placeholder="e.g. J/70" value={f.className} onChange={(x) => setF({ ...f, className: x.target.value })} /></Field>
+        <Field label="Length, m"><input className="input tabular-nums" type="number" min={1} max={100} step="0.01" value={f.classLengthM} onChange={(x) => setF({ ...f, classLengthM: x.target.value })} /></Field>
+      </div>}
+      <Field label="Points" hint={POINTS[f.scoring][1]}><select className="input" value={f.scoring} onChange={(x) => setF({ ...f, scoring: x.target.value as EventKind['scoring'] })}>
+        {(Object.keys(POINTS) as EventKind['scoring'][]).map((k) => <option key={k} value={k}>{POINTS[k][0]}</option>)}
       </select></Field>
     </>
   );

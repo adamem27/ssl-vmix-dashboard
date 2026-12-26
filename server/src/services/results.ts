@@ -4,6 +4,7 @@ import { DB, nowIso } from '../db/db.js';
 import { AssetCtx } from './assets.js';
 import { notFound } from './errors.js';
 import { listTeams } from './teams.js';
+import { scoringOf, tieLow } from './racing/formats.js';
 
 /**
  * Overall results of each group (a fleet of a fleet set), as on the SSL26 board “SSL GOLD CUP RIO 2026 Group A”:
@@ -47,7 +48,7 @@ function load(db: DB, fleetId: string): { data: ResultData; updatedAt: string | 
 export function getResults(db: DB, fleetId: string) {
   const f = fleetInfo(db, fleetId);
   const { data, updatedAt } = load(db, fleetId);
-  return { fleetId, fleetName: f.name, setId: f.setId, setName: f.setName, ...data, rows: data.rows.map((r) => ({ ...r, autoPoints: autoPoints(r.races), total: pointsOf(r) })), updatedAt };
+  return { fleetId, fleetName: f.name, setId: f.setId, setName: f.setName, /** the fewest points win */ low: scoringOf(db, fleetId) !== 'places', ...data, rows: data.rows.map((r) => ({ ...r, autoPoints: autoPoints(r.races), total: pointsOf(r) })), updatedAt };
 }
 
 export function listResults(db: DB, setId: string) {
@@ -78,11 +79,12 @@ export function saveResults(db: DB, fleetId: string, patch: { title?: string; su
   return getResults(db, fleetId);
 }
 
-/** Sorts the standing by points (highest first); ties keep their order. */
+/** Sorts the standing by points (highest first; the fewest first in an event with low points, ties by RRS A8); ties keep their order. */
 export function sortResults(db: DB, fleetId: string) {
   const { data } = load(db, fleetId);
-  const order = data.rows.map((r, i) => ({ id: r.teamId, p: num(pointsOf(r)), has: pointsOf(r) !== '', i }))
-    .sort((a, b) => Number(b.has) - Number(a.has) || b.p - a.p || a.i - b.i).map((x) => x.id);
+  const low = scoringOf(db, fleetId) !== 'places';
+  const order = data.rows.map((r, i) => ({ id: r.teamId, p: num(pointsOf(r)), has: pointsOf(r) !== '', i, races: r.races.filter((x) => x.trim()).map(num) }))
+    .sort((a, b) => Number(b.has) - Number(a.has) || (low ? a.p - b.p || tieLow(a.races, b.races) : b.p - a.p) || a.i - b.i).map((x) => x.id);
   return saveResults(db, fleetId, { order });
 }
 

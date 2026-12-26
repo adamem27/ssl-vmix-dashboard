@@ -2,8 +2,10 @@
 // usual course. Races that have not started yet follow every change; races under way or over keep what they were sailed with.
 import { nowIso, type DB } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
-import { createFleet, createSet, firstFreePosition, isExtraGroup, MAX_FLEET_SIZE, placeTeam, setEvent } from '../fleets.js';
+import { createFleet, createSet, firstFreePosition, isExtraGroup, MAX_FLEET_SIZE, placeTeam, setEvent, setFleetSize } from '../fleets.js';
+import { nationColours } from '../nationColours.js';
 import { createTeam } from '../teams.js';
+import { PALETTE } from './formats.js';
 import { buildCourse, TEMPLATES, type BuildInput } from './courses.js';
 import { raceState, type RaceRow } from './live.js';
 import { addGroupBoats, courseFromTemplate, listMarks, listTrackers, racesAhead, saveMark, setTeamTracker } from './manage.js';
@@ -35,18 +37,54 @@ export function addParticipants(db: DB, eventId: string, v: { teamIds?: unknown;
     }
     const before = new Set(participants(db, eventId).map((t) => t.id)), ins = db.prepare('INSERT OR IGNORE INTO event_teams (event_id, team_id) VALUES (?, ?)');
     for (const t of ids) { if (!db.prepare('SELECT 1 FROM teams WHERE id = ?').get(t)) throw notFound('Team'); ins.run(eventId, t); }
+    ownColours(db, eventId, ids.filter((t) => !before.has(t)));
+    syncFleet(db, eventId);
     return { added: new Set(ids.filter((t) => !before.has(t))).size, created };
   })();
 }
 
+/** Teams that are not a country get a colour of their own: the first of the palette nobody has yet. */
+function ownColours(db: DB, eventId: string, ids: string[]) {
+  const used = new Set((db.prepare('SELECT color FROM event_teams WHERE event_id = ? AND color IS NOT NULL').all(eventId) as { color: string }[]).map((x) => x.color));
+  for (const id of ids) {
+    const { code } = db.prepare('SELECT code FROM teams WHERE id = ?').get(id) as { code: string }, free = PALETTE.find((c) => !used.has(c));
+    if (!free || nationColours(db, code).length) continue;
+    used.add(free); db.prepare('UPDATE event_teams SET color = ? WHERE event_id = ? AND team_id = ? AND color IS NULL').run(free, eventId, id);
+  }
+}
+
+/**
+ * An event raced as one fleet: everybody is in its only group, which grows with the entry. With more stages or groups made
+ * by hand nothing is changed.
+ */
+export function syncFleet(db: DB, eventId: string) {
+  if ((db.prepare('SELECT format FROM events WHERE id = ?').get(eventId) as { format: string }).format !== 'fleet') return;
+  const groups = () => db.prepare('SELECT f.id, f.size, f.fleet_set_id AS setId FROM fleets f JOIN fleet_sets s ON s.id = f.fleet_set_id WHERE s.event_id = ?').all(eventId) as { id: string; size: number; setId: string }[];
+  followGroups(db, eventId, () => {
+    const stages = (db.prepare('SELECT COUNT(*) AS n FROM fleet_sets WHERE event_id = ?').get(eventId) as { n: number }).n;
+    if (!stages) createFleet(db, createSet(db, eventId, 'Series'), 'Fleet', 1);
+    const g = groups();
+    if (stages > 1 || g.length !== 1) return;
+    const inside = new Set((db.prepare('SELECT team_id FROM fleet_slots WHERE fleet_id = ?').all(g[0].id) as { team_id: string }[]).map((x) => x.team_id));
+    const outs = new Set((db.prepare('SELECT team_id FROM event_teams WHERE event_id = ? AND out = 1').all(eventId) as { team_id: string }[]).map((x) => x.team_id));
+    const add = participants(db, eventId).filter((t) => !inside.has(t.id) && !outs.has(t.id)), need = inside.size + add.length;
+    if (need > MAX_FLEET_SIZE) throw badRequest(`One fleet has at most ${MAX_FLEET_SIZE} boats. Use groups for more.`);
+    if (need > g[0].size) setFleetSize(db, g[0].id, need);
+    for (const t of add) placeTeam(db, g[0].setId, { teamId: t.id, fleetId: g[0].id, position: firstFreePosition(db, g[0].id)! });
+  });
+}
+
 /** Settings of a team in this event only: boat, colour on the map, a note, and whether it is out of the event. */
-export function updateParticipant(db: DB, eventId: string, teamId: string, v: { boat?: unknown; color?: unknown; note?: unknown; out?: unknown }) {
+export function updateParticipant(db: DB, eventId: string, teamId: string, v: { boat?: unknown; color?: unknown; note?: unknown; out?: unknown; country?: unknown }) {
   if (!participants(db, eventId).some((t) => t.id === teamId)) throw notFound('Participant');
   if (v.color && !/^#[0-9a-f]{6}$/i.test(String(v.color))) throw badRequest('Colour: #rrggbb.');
+  const country = v.country === undefined ? undefined : String(v.country ?? '').trim().toUpperCase();
+  if (country && !/^[A-Z]{3}$/.test(country)) throw badRequest('Country: 3 letters, such as GER.');
   db.transaction(() => {
     db.prepare('INSERT OR IGNORE INTO event_teams (event_id, team_id) VALUES (?, ?)').run(eventId, teamId);
     const set = (col: string, x: unknown) => db.prepare(`UPDATE event_teams SET ${col} = ? WHERE event_id = ? AND team_id = ?`).run(x, eventId, teamId);
     if (v.boat !== undefined) set('boat', String(v.boat ?? '').trim().slice(0, 40));
+    if (country !== undefined) set('country', country);
     if (v.note !== undefined) set('note', String(v.note ?? '').trim().slice(0, 500));
     if (v.color !== undefined) set('color', v.color ? String(v.color).toLowerCase() : null);
     if (v.out !== undefined) {
@@ -198,7 +236,7 @@ export function copySetup(db: DB, from: string, to: string, what: { participants
         if (!own.has(t.id)) n.participants++;
         db.prepare('INSERT OR IGNORE INTO event_teams (event_id, team_id) VALUES (?, ?)').run(to, t.id);
         // out of the other event does not mean out of this one
-        if (!own.has(t.id)) db.prepare('UPDATE event_teams SET (boat, color, note) = (SELECT boat, color, note FROM event_teams WHERE event_id = ? AND team_id = ?) WHERE event_id = ? AND team_id = ? AND EXISTS (SELECT 1 FROM event_teams WHERE event_id = ? AND team_id = ?)').run(from, t.id, to, t.id, from, t.id);
+        if (!own.has(t.id)) db.prepare('UPDATE event_teams SET (boat, color, note, country) = (SELECT boat, color, note, country FROM event_teams WHERE event_id = ? AND team_id = ?) WHERE event_id = ? AND team_id = ? AND EXISTS (SELECT 1 FROM event_teams WHERE event_id = ? AND team_id = ?)').run(from, t.id, to, t.id, from, t.id);
       }
     }
     if (what.groups) {
@@ -218,6 +256,7 @@ export function copySetup(db: DB, from: string, to: string, what: { participants
         n.course = true;
       }
     }
+    syncFleet(db, to);
   })();
   return n;
 }

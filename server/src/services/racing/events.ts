@@ -2,10 +2,12 @@
 // them (SSL 3D). The current event is the one the whole dashboard works on: groups, line-ups, vMix graphics, trackers.
 import { newId, nowIso, type DB } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
+import { cleanKind, DEFAULT_KIND, kindOf, type KindIn, type KindRow } from './formats.js';
+import { syncFleet } from './setup.js';
 import { raceStartMs, raceState, type LiveRaces, type RaceRow } from './live.js';
 import { overview } from './manage.js';
 
-interface Row { id: string; name: string; timezone: string; year: number; is_active: number; starts_on: string | null; days: number }
+interface Row extends KindRow { id: string; name: string; timezone: string; year: number; is_active: number; starts_on: string | null; days: number }
 
 /** Every event, the latest first. */
 export function eventList(db: DB, now = Date.now()) {
@@ -16,7 +18,7 @@ export function eventList(db: DB, now = Date.now()) {
   return events.map((e) => {
     const own = races.filter((r) => r.event_id === e.id), starts = own.map(raceStartMs).filter((t): t is number => t != null), is = (s: string) => own.filter((r) => raceState(r, now) === s).length;
     return {
-      id: e.id, name: e.name, timezone: e.timezone, year: e.year, active: !!e.is_active, startsOn: e.starts_on, days: e.days,
+      id: e.id, name: e.name, timezone: e.timezone, year: e.year, active: !!e.is_active, startsOn: e.starts_on, days: e.days, ...kindOf(e),
       races: own.length, live: is('live'), upcoming: is('upcoming'), over: is('replay'), empty: !own.length && !groups.get(e.id) && !joined.has(e.id),
       from: starts.length ? Math.min(...starts) : null, to: starts.length ? Math.max(...starts) : null,
     };
@@ -24,7 +26,7 @@ export function eventList(db: DB, now = Date.now()) {
 }
 const when = (e: { startsOn: string | null; from: number | null; year: number }) => (e.startsOn ? Date.parse(e.startsOn) : e.from ?? Date.UTC(e.year, 0, 1));
 
-export interface EventIn { name?: unknown; timezone?: unknown; startsOn?: unknown; days?: unknown }
+export interface EventIn extends KindIn { name?: unknown; timezone?: unknown; startsOn?: unknown; days?: unknown }
 function clean(v: EventIn, cur: { name: string; timezone: string; starts_on: string | null; days: number; year: number }) {
   const name = v.name === undefined ? cur.name : String(v.name ?? '').trim().slice(0, 200), timezone = v.timezone === undefined ? cur.timezone : String(v.timezone);
   if (!name) throw badRequest('Name the event.');
@@ -38,13 +40,17 @@ function clean(v: EventIn, cur: { name: string; timezone: string; starts_on: str
 const find = (db: DB, id: string) => { const e = db.prepare('SELECT * FROM events WHERE id = ?').get(id) as Row | undefined; if (!e) throw notFound('Event'); return e; };
 
 export function createEvent(db: DB, v: EventIn): string {
-  const n = clean(v, { name: '', timezone: 'Europe/Warsaw', starts_on: null, days: 5, year: new Date().getFullYear() }), id = newId();
+  const n = clean(v, { name: '', timezone: 'Europe/Warsaw', starts_on: null, days: 5, year: new Date().getFullYear() }), k = cleanKind(v, DEFAULT_KIND), id = newId();
   db.prepare('INSERT INTO events (id, name, timezone, year, starts_on, days, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)').run(id, n.name, n.timezone, n.year, n.starts_on, n.days, nowIso(), nowIso());
+  setKind(db, id, k);
   return id;
 }
+const setKind = (db: DB, id: string, k: KindRow) => db.prepare('UPDATE events SET class_id = ?, class_name = ?, class_length = ?, format = ?, scoring = ? WHERE id = ?').run(k.class_id, k.class_name, k.class_length, k.format, k.scoring, id);
 export function updateEvent(db: DB, id: string, v: EventIn) {
-  const n = clean(v, find(db, id));
+  const cur = find(db, id), n = clean(v, cur), k = cleanKind(v, cur);
   db.prepare('UPDATE events SET name = ?, timezone = ?, year = ?, starts_on = ?, days = ?, updated_at = ? WHERE id = ?').run(n.name, n.timezone, n.year, n.starts_on, n.days, nowIso(), id);
+  setKind(db, id, k);
+  syncFleet(db, id);
 }
 /** The whole dashboard goes over to this event. Not in the middle of a race. */
 export function setCurrentEvent(db: DB, id: string) {
