@@ -4,51 +4,36 @@ import { useMeta } from '../App';
 import { api, Asset, FleetSetDetail, FleetSetSummary } from '../api';
 import { Button, cx, ErrorBox, Loading, todayIn, useToast } from '../components/ui';
 import { Cell, ImgCell, SelectCell } from '../components/cells';
-import { GraphicSetsSections } from './GraphicSets';
+import { GraphicSetsSections, useGraphicSets } from './GraphicSets';
 import { ComparePanel } from './CompareTab';
 import { useStage } from '../components/StagePicker';
 import { SaveInput } from '../components/fields';
 import { groupLabel } from '../../../server/src/services/groupNames';
-import { FoldTitle, useFold } from '../components/fold';
+import { Section } from '../components/fold';
+import { IconName, SideItem, SidePage } from '../components/kit';
 
 const CONDITIONS = ['Sunny', 'Mostly sunny', 'Partly cloudy', 'Cloudy', 'Overcast', 'Light rain', 'Rain', 'Showers', 'Thunderstorm', 'Fog', 'Windy'];
 const DIRECTIONS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 
-const SECTIONS: [string, string][] = [['g-welcome', 'Welcome'], ['g-schedule', 'Schedule'], ['g-weather', 'Weather'], ['g-announcement', 'Announcements'], ['g-ticker', 'Tickers'], ['g-tickertop', 'Top ticker'], ['g-officials', 'Race officials'], ['g-socials', 'Follow us'], ['g-people', 'People'], ['g-compare', 'Team comparison']];
 
 const shiftDate = (d: string, days: number) => new Date(Date.parse(d + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);
 
+/** General graphics, one kind at a time. */
 export function GeneralPage() {
+  const sets = useGraphicSets().data?.sets ?? [], n = (kind: string) => { const c = sets.filter((s) => s.kind === kind).length; return `${c} ${c === 1 ? 'version' : 'versions'}`; };
+  const items: SideItem[] = [
+    { key: 'welcome', label: 'Welcome', icon: 'general', sub: n('welcome') }, { key: 'schedule', label: 'Schedule', icon: 'calendar', sub: 'races of the day' }, { key: 'weather', label: 'Weather', icon: 'sun', sub: 'forecast and wind' },
+    { key: 'announcement', label: 'Announcements', icon: 'bell', sub: n('announcement') }, { key: 'ticker', label: 'Tickers', icon: 'text', sub: n('ticker') }, { key: 'tickertop', label: 'Top ticker', icon: 'text', sub: n('tickertop') },
+    { key: 'officials', label: 'Race officials', icon: 'declarations', sub: n('officials') }, { key: 'socials', label: 'Follow us', icon: 'heart', sub: n('socials') }, { key: 'people', label: 'People', icon: 'teams', sub: 'commentators, guests' }, { key: 'compare', label: 'Team comparison', icon: 'groups', sub: 'two teams side by side' },
+  ];
   return (
-    <div className="space-y-4">
-      <nav className="sticky top-[52px] z-10 -mx-1 flex flex-wrap gap-1 rounded-lg border border-ink-800 bg-ink-950/90 px-2 py-1.5 backdrop-blur" aria-label="Sections">
-        {SECTIONS.map(([id, label]) => (
-          <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
-            className="rounded px-2 py-1 text-xs font-medium text-ink-400 hover:bg-ink-850 hover:text-ink-100">{label}</a>
-        ))}
-      </nav>
-      <GraphicSetsSections kinds={['welcome']} />
-      <div id="g-schedule" className="scroll-mt-28"><SchedulePanel /></div>
-      <div id="g-weather" className="scroll-mt-28"><WeatherPanel /></div>
-      <GraphicSetsSections kinds={['announcement', 'ticker', 'tickertop', 'officials', 'socials']} />
-      <div id="g-people" className="scroll-mt-28"><PeoplePanel /></div>
-      <div id="g-compare" className="scroll-mt-28"><ComparePanel /></div>
-    </div>
+    <SidePage items={items} label="General graphics">
+      {(k) => k === 'schedule' ? <SchedulePanel /> : k === 'weather' ? <WeatherPanel /> : k === 'people' ? <PeoplePanel /> : k === 'compare' ? <ComparePanel /> : <GraphicSetsSections kinds={[k]} />}
+    </SidePage>
   );
 }
 
-function Panel({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useFold(`general:${title}`);
-  return (
-    <section className="card">
-      <header className={`flex flex-wrap items-center gap-2 px-3 py-2 ${open ? 'border-b border-ink-800' : ''}`}>
-        <FoldTitle open={open} onToggle={() => setOpen(!open)}>{title}</FoldTitle>
-        {open && <div className="ml-auto flex flex-wrap items-center gap-2">{right}</div>}
-      </header>
-      {open && <div className="p-2">{children}</div>}
-    </section>
-  );
-}
+const Panel = ({ title, icon, sum, right, children }: { title: string; icon?: IconName; sum?: ReactNode; right?: ReactNode; children: ReactNode }) => <Section id={`general:${title}`} title={title} icon={icon} sum={sum} right={right} body="p-3">{children}</Section>;
 
 // ---------- weather ----------
 type Weather = Record<string, string>;
@@ -60,8 +45,8 @@ function WeatherPanel() {
   const save = async (k: string, v: string) => {
     try { qc.setQueryData(['weather'], await api.put<Weather>('/api/weather', { [k]: v })); } catch (e) { toast.error(e); throw e; }
   };
-  if (w.isLoading) return <Panel title="Weather"><Loading /></Panel>;
-  if (w.error) return <Panel title="Weather"><ErrorBox error={w.error} /></Panel>;
+  if (w.isLoading) return <Panel title="Weather" icon="sun"><Loading /></Panel>;
+  if (w.error) return <Panel title="Weather" icon="sun"><ErrorBox error={w.error} /></Panel>;
   const d = w.data!;
   const field = (label: string, node: ReactNode) => (
     <div className="min-w-0">
@@ -72,7 +57,7 @@ function WeatherPanel() {
   const text = (k: string, label: string, ph?: string) => field(label, <Cell value={d[k]} onSave={(v) => save(k, v)} label={label} placeholder={ph} className="text-ink-50" />);
   const select = (k: string, label: string, opts: string[]) => field(label, <SelectCell value={d[k]} options={opts} onSave={(v) => save(k, v)} label={label} className="text-ink-50" />);
   return (
-    <Panel title="Weather">
+    <Panel title="Weather" icon="sun">
       <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3 lg:grid-cols-6">
         {select('forecast', 'Forecast', CONDITIONS)}
         {text('air_temp', 'Air °C', '24°C')}
@@ -142,7 +127,7 @@ function SchedulePanel() {
   const called = new Set(opts.data?.cancelled ?? []);
 
   return (
-    <Panel title="Schedule" right={
+    <Panel title="Schedule" icon="calendar" right={
       <div className="flex items-center gap-3">
       <label className="flex items-center gap-1.5 text-xs text-ink-300" title="Off: the board leaves TIME out and centres the rest of each row">
         <input type="checkbox" checked={showTime} onChange={(e) => void setOpts({ showTime: e.target.checked })} /> Show time
@@ -250,7 +235,7 @@ function PeoplePanel() {
   const shown = people;
 
   return (
-    <Panel title="People" right={<Button size="sm" onClick={addSet}>+ 3 commentators</Button>}>
+    <Panel title="People" icon="teams" right={<Button size="sm" onClick={addSet}>+ 3 commentators</Button>}>
       {q.isLoading ? <Loading /> : q.error ? <ErrorBox error={q.error} /> : (
         <table className="w-full table-fixed text-sm max-md:block max-md:overflow-x-auto">
           <thead className="text-left text-[10px]  text-ink-500">

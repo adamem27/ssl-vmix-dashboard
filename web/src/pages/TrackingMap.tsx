@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
+import { Section } from '../components/fold';
+import { Seg, Tabs } from '../components/kit';
 import { cx } from '../components/ui';
 import { StatusCard, TimesCard, useTrackingView, WindCard } from './Tracking';
 
@@ -47,8 +49,8 @@ const niceLen = (max: number) => {
   return [5, 2, 1].map((k) => k * p).find((v) => v <= max) ?? p;
 };
 const fmtClock = (s: number) => {
-  const t = Math.abs(Math.round(s)), m = Math.floor(t / 60), sec = t % 60;
-  return `${s < 0 ? '−' : ''}${m}:${String(sec).padStart(2, '0')}`;
+  const t = Math.abs(Math.round(s)), h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), two = (n: number) => String(n).padStart(2, '0');
+  return `${s < 0 ? '−' : ''}${h ? `${h}:${two(m)}` : m}:${two(t % 60)}`;
 };
 const compass = (d: number) => ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round(norm(d) / 22.5) % 16];
 
@@ -70,32 +72,12 @@ export function TrackingMapPage({ standalone = false }: { standalone?: boolean }
       </div>
       {/* race control (Adam, 11 Dec): what changes during a race is set here, beside the map; TRACKING GFX keeps the rest */}
       <aside className="flex w-full shrink-0 flex-col lg:w-[460px] gap-3 overflow-y-auto pr-1">
-        <section className="space-y-2 rounded-lg border border-ink-800 bg-ink-900/50 p-3">
-          <div className="flex items-baseline gap-2">
-            <div className="min-w-0 flex-1 truncate text-sm font-bold text-ink-50">{d?.raceName || 'No race'}</div>
-            <span className="text-xs uppercase text-ink-400">{d?.phase ?? ''}</span>
-            {d?.startTime && <span className="font-mono text-lg font-bold tabular-nums text-ink-100">{fmtClock((d.now - Date.parse(d.startTime)) / 1000)}</span>}
-          </div>
-          <Row label="View">
-            <Seg on={windUp} onClick={() => setWindUp(true)}>Wind up</Seg>
-            <Seg on={!windUp} onClick={() => setWindUp(false)}>North up</Seg>
-          </Row>
-          <Row label="Laylines">
-            <Seg on={lay === 'next'} onClick={() => setLay('next')}>Next mark</Seg>
-            <Seg on={lay === 'all'} onClick={() => setLay('all')}>All</Seg>
-            <Seg on={lay === 'off'} onClick={() => setLay('off')}>Off</Seg>
-          </Row>
-          <Row label="Tails">
-            {TAILS.map(([s, l]) => <Seg key={s} on={tail === s} onClick={() => setTail(s)}>{l}</Seg>)}
-          </Row>
-          <div className="flex items-center gap-2 text-[11px] text-ink-400">
-            <span className="inline-block h-0.5 w-5" style={{ background: STARBOARD }} />starboard
-            <span className="ml-1 inline-block h-0.5 w-5" style={{ background: PORT }} />port layline
-            {!standalone && <a href="/tracking-map" target="_blank" rel="noreferrer" className="ml-auto text-accent-300 hover:underline">Full screen ↗</a>}
-          </div>
-        </section>
-        <section className="rounded-lg border border-ink-800 bg-ink-900/50 p-2">
-          <div className="px-1 pb-1 text-[10px] font-bold  text-ink-500">Boats · click to pick out</div>
+        <div className="card flex items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1"><div className="truncate font-semibold text-ink-50">{d?.raceName || 'No race'}</div><div className="text-[13px] text-ink-400 first-letter:uppercase">{d?.phase ?? ''}</div></div>
+          {d?.startTime && <span className="font-mono text-2xl font-bold tabular-nums text-ink-50">{fmtClock((d.now - Date.parse(d.startTime)) / 1000)}</span>}
+        </div>
+        <RaceControl />
+        <Section id="map:boats" title="Boats" icon="tracker" body="p-2" sum={d ? `${d.boats.length} · click one to pick it out` : ''}>
           {(d?.boats ?? []).slice().sort((a, b) => a.position - b.position).map((b) => {
             const next = d!.marks[Math.min(d!.marks.length - 1, Math.max(1, b.passed))];
             const c = next?.points.length ? { lat: next.points.reduce((a, p) => a + p.lat, 0) / next.points.length, lng: next.points.reduce((a, p) => a + p.lng, 0) / next.points.length } : null;
@@ -114,8 +96,26 @@ export function TrackingMapPage({ standalone = false }: { standalone?: boolean }
               </button>
             );
           })}
-        </section>
-        <RaceControl />
+        </Section>
+        <Section id="map:view" title="Map view" icon="map" body="space-y-2.5 p-3" sum={`${windUp ? 'wind up' : 'north up'} · laylines ${lay === 'next' ? 'to the next mark' : lay} · tails ${TAILS.find(([t]) => t === tail)?.[1].toLowerCase()}`}>
+          <Row label="View">
+            <Seg wide on={windUp} onClick={() => setWindUp(true)}>Wind up</Seg>
+            <Seg wide on={!windUp} onClick={() => setWindUp(false)}>North up</Seg>
+          </Row>
+          <Row label="Laylines">
+            <Seg wide on={lay === 'next'} onClick={() => setLay('next')}>Next mark</Seg>
+            <Seg wide on={lay === 'all'} onClick={() => setLay('all')}>All</Seg>
+            <Seg wide on={lay === 'off'} onClick={() => setLay('off')}>Off</Seg>
+          </Row>
+          <Row label="Tails">
+            {TAILS.map(([s, l]) => <Seg key={s} wide on={tail === s} onClick={() => setTail(s)}>{l}</Seg>)}
+          </Row>
+          <div className="flex items-center gap-2 text-[11px] text-ink-400">
+            <span className="inline-block h-0.5 w-5" style={{ background: STARBOARD }} />starboard
+            <span className="ml-1 inline-block h-0.5 w-5" style={{ background: PORT }} />port layline
+            {!standalone && <a href="/tracking-map" target="_blank" rel="noreferrer" className="ml-auto text-accent-300 hover:underline">Full screen ↗</a>}
+          </div>
+        </Section>
       </aside>
     </div>
   );
@@ -132,12 +132,7 @@ function RaceControl() {
   const pickTab = (t: ControlTab) => { setTab(t); localStorage.setItem('trk-map-tab', t); };
   return (
     <div className="space-y-2">
-      <div className="flex gap-1" role="tablist" aria-label="Race control">
-        {CONTROL_TABS.map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => pickTab(k)}
-            className={cx('h-9 flex-1 rounded-md border px-2 text-xs font-bold ', tab === k ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>{l}</button>
-        ))}
-      </div>
+      <Tabs items={CONTROL_TABS.map(([key, label]) => ({ key, label }))} value={tab} onChange={pickTab} label="Race control" />
       {tab === 'wind' && (q.data ? <WindCard v={q.data} save={save} /> : <div className="text-sm text-ink-400">Loading…</div>)}
       {tab === 'times' && <TimesCard />}
       {tab === 'status' && <StatusCard />}
@@ -148,18 +143,11 @@ function RaceControl() {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="pb-1 text-[10px] font-bold  text-ink-500">{label}</div>
+      <div className="pb-1 text-xs font-medium text-ink-400">{label}</div>
       <div className="flex flex-wrap gap-1">{children}</div>
     </div>
   );
 }
-function Seg({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button onClick={onClick} aria-pressed={on}
-      className={cx('flex-1 rounded-md border px-2 py-1 text-xs font-bold', on ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>{children}</button>
-  );
-}
-
 function MapCanvas({ d, w, h, windUp, lay, pick }: { d: TrackingMapData; w: number; h: number; windUp: boolean; lay: 'next' | 'all' | 'off'; pick: string }) {
   const wind = d.wind.dir;
   // no wind known (before the start, after the finish): the first leg up, so the map does not turn over

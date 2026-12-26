@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { useMeta } from '../App';
 import { api } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, Loading, useToast } from '../components/ui';
+import { GroupHead, Section } from '../components/fold';
+import { Help, Icon, Seg, Switch } from '../components/kit';
 
 /** What GET /api/tracking answers (server/src/services/tracking/engine.ts view()). */
 interface TrackingConfig {
@@ -57,6 +59,18 @@ const fmtDur = (s: number) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
 };
 const OVERLAYS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** The graphics by the moment they are needed, not in the order they were made. */
+const GROUPS: [string, string[]][] = [
+  ['Start and clock', ['trk_countdown', 'trk_clock']],
+  ['During the race', ['trk_leader', 'trk_names', 'trk_progress', 'trk_h2h', 'trk_stats', 'trk_chart']],
+  ['At the marks', ['trk_marks', 'trk_marks_points']],
+  ['Projected points', ['trk_points', 'trk_projected', 'trk_points_q']],
+  ['Results', ['trk_finish', 'trk_results']],
+];
+const groupsOf = (all: TrackingView['graphics']) => {
+  const known = new Set(GROUPS.flatMap(([, ids]) => ids));
+  return [...GROUPS.map(([name, ids]) => [name, ids.flatMap((id) => all.filter((g) => g.id === id))] as const), ['Other', all.filter((g) => !known.has(g.id))] as const].filter(([, list]) => list.length);
+};
 export type Save = (p: Partial<TrackingConfig>) => void;
 
 /** The tracking settings and state (GET /api/tracking, every second) and a save that shows at once: TRACKING GFX and
@@ -92,6 +106,9 @@ export function TrackingPage() {
   const v = q.data;
   const onAir = new Map((show.data?.graphics ?? []).filter((g) => g.id.startsWith('trk_')).map((g) => [g.id, g]));
 
+  const air = [...onAir.values()].filter((g) => g.onAir).length;
+  const act = async (a: string) => { try { await api.post(`/api/show/do?a=${encodeURIComponent(a)}`); } catch (e) { toast.error(e); } finally { show.refetch(); } };
+
   return (
     <div className="space-y-4">
       {v.replay && (
@@ -104,59 +121,58 @@ export function TrackingPage() {
 
       <TopBar v={v} save={save} vmixOk={show.data?.vmix.ok} />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
         <div className="min-w-0 space-y-4">
-          <RaceCard v={v} save={save} onRefresh={async () => {
+          <Section id="trk:graphics" title="Graphics" icon="live" keep={<span className={cx('rounded-md px-2 py-1 text-xs font-semibold', air ? 'tally' : 'bg-ink-800 text-ink-400')}>{air ? `${air} on air` : 'Nothing on air'}</span>}>
+            <div className="space-y-4">
+              {groupsOf(v.graphics).map(([name, list]) => (
+                <div key={name} className="space-y-2">
+                  <GroupHead>{name}</GroupHead>
+                  <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+                    {list.map((g) => (
+                      <GraphicTile key={g.id} g={g} show={onAir.get(g.id)} onToggle={() => act(`show:${g.id}`)}
+                        // full names ⇄ codes + distances (comes in with the names when it is not on air)
+                        onFlip={g.id === 'trk_names' ? () => act('trknames:flip') : undefined}>
+                        {g.id === 'trk_marks' ? <MarkPick v={v} save={save} /> : g.id === 'trk_h2h' ? <PlacesPick v={v} save={save} /> : g.id === 'trk_projected' ? <GroupRacePick v={v} save={save} /> : null}
+                      </GraphicTile>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              <OnBoards v={v} save={save} act={async (a) => { await act(a); refresh(); }} />
+            </div>
+          </Section>
+        </div>
+        <div className="min-w-0 space-y-3">
+          <RaceSection v={v} save={save} onRefresh={async () => {
             try { const r = await api.post<TrackingView>('/api/tracking/refresh'); qc.setQueryData(['tracking'], r); toast.ok('Race times read again'); } catch (e) { toast.error(e); }
           }} />
-          <section className="rounded-lg border border-ink-800 bg-ink-900/50 p-4">
-            <div className="mb-3 flex items-center gap-2">
-              <h2 className="mr-auto text-sm font-bold  text-ink-300">Graphics</h2>
-              <span className="text-xs text-ink-500">IN / OUT on the overlay set on the right</span>
-            </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
-              {v.graphics.map((g) => (
-                <GraphicTile key={g.id} g={g} show={onAir.get(g.id)} onToggle={async () => {
-                  try { await api.post(`/api/show/do?a=${encodeURIComponent(`show:${g.id}`)}`); } catch (e) { toast.error(e); } finally { show.refetch(); }
-                }} onFlip={g.id === 'trk_names' ? async () => {
-                  // full names ⇄ codes + distances (comes in with the names when it is not on air)
-                  try { await api.post(`/api/show/do?a=${encodeURIComponent('trknames:flip')}`); } catch (e) { toast.error(e); } finally { show.refetch(); }
-                } : undefined}>
-                  {g.id === 'trk_marks' && <MarkPick v={v} save={save} />}
-                </GraphicTile>
-              ))}
-            </div>
-          </section>
-        </div>
-        <div className="min-w-0 space-y-4">
+          <RaceKind v={v} save={save} />
           <RaceControlLink v={v} />
-          <OutputCard v={v} save={save} />
-          <MoreTabs v={v} save={save} refresh={refresh} />
+          <DelaySection v={v} save={save} />
+          <GroupHead>Set once per event</GroupHead>
+          <EventSections v={v} save={save} refresh={refresh} />
         </div>
       </div>
     </div>
   );
 }
 
-/** Title, the one big ON/OFF and the health of the chain: GeoRacing → dashboard → vMix. */
 /** Where the race is run from now: the tracking map's race control (wind, angles, times, boats out, penalties). */
 function RaceControlLink({ v }: { v: TrackingView }) {
   const w = v.wind;
   const used = w.mode === 'manual' ? w.manual : w.mode === 'auto' ? w.auto : null;
   return (
-    <section className="space-y-2 rounded-lg border border-accent-500/40 bg-accent-500/5 p-4">
-      <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold  text-ink-300">Race control</h2>
-        <Link to="/vmix/tracking-map" className="rounded-md bg-accent-500 px-3 py-1.5 text-sm font-bold text-white hover:bg-accent-400">Tracking map →</Link>
-      </div>
-      <div className="text-sm text-ink-300">
-        Wind <b className="font-mono text-sky-300">{used == null ? 'course axis' : `${used}° ${compass(used)}`}</b> · {w.mode === 'manual' ? 'BY HAND' : w.mode.toUpperCase()} · angles {v.config.tackUp ?? 42}° / {v.config.tackDown ?? 35}°
-      </div>
-      <div className="text-xs text-ink-500">Wind and laylines, finish &amp; split times, boats out of the race and penalties are set beside the tracking map.</div>
-    </section>
+    <Link to="/vmix/tracking-map" className="card flex items-center gap-3 px-3 py-2.5 hover:border-accent-500/60" title="Wind and laylines, finish and split times, boats out of the race and penalties are set beside the tracking map">
+      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-accent-500/15 text-accent-300"><Icon name="wind" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink-50">Wind, times, penalties</span>
+        <span className="block truncate text-[13px] text-ink-400">Wind {used == null ? 'along the course' : `${used}° ${compass(used)}`} · {w.mode === 'manual' ? 'by hand' : w.mode}</span></span>
+      <span className="flex items-center gap-1 whitespace-nowrap text-[13px] font-medium text-accent-300">Tracking map<Icon name="chevron" size={14} /></span>
+    </Link>
   );
 }
 
+/** The race on the graphics with its clock, the health of the chain (positions, dashboard, vMix) and the one big ON/OFF. */
 function TopBar({ v, save, vmixOk }: { v: TrackingView; save: Save; vmixOk?: boolean }) {
   const stale = v.dataAgeS !== null && v.dataAgeS > v.config.staleAfterS;
   const pushAgo = v.push.at ? Math.max(0, Math.round((Date.now() - v.push.at) / 1000)) : null;
@@ -170,46 +186,44 @@ function TopBar({ v, save, vmixOk }: { v: TrackingView; save: Save; vmixOk?: boo
   const vm = !on ? { tone: 'neutral' as const, text: 'vMix: not written' }
     : v.push.error || vmixOk === false ? { tone: 'error' as const, text: vmixOk === false || /not answer|ECONNREFUSED|fetch failed/i.test(v.push.error) ? 'vMix: not answering' : `vMix: ${v.push.error.slice(0, 60)}`, title: v.push.error }
     : { tone: 'ok' as const, text: pushAgo !== null ? `vMix: sent ${pushAgo} s ago` : 'vMix: waiting' };
+  const time = useEventTime(), r = v.race, startMs = r ? Date.parse(r.startTime) : NaN, toStart = (startMs - v.now) / 1000;
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-ink-800 bg-ink-900/50 px-4 py-3">
-      <div className="mr-auto min-w-0">
-        <h1 className="text-xl font-semibold text-ink-50">Tracking GFX</h1>
-        <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
-          <Dot tone={geo.tone} /><span className="text-ink-300">{geo.text}</span>
-          <span className="text-ink-700">→</span>
-          <Dot tone={vm.tone} /><span className="text-ink-300" title={'title' in vm ? vm.title : undefined}>{vm.text}</span>
+    <div className="card flex flex-wrap items-stretch gap-x-6 gap-y-3 p-3">
+      <h1 className="sr-only">Tracking GFX</h1>
+      <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5 pl-2">
+        <div className="flex flex-wrap items-baseline gap-x-3"><span className="text-2xl font-semibold text-ink-50">{r?.name ?? 'No race'}</span><span className="text-sm text-ink-400">{v.config.raceId ? 'picked by hand' : 'automatic'}{v.group && <> · {v.group}</>}{r && <> · start {time.t(startMs)}</>}</span></div>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-300">
+          <Dot tone={geo.tone} />{geo.text}<Icon name="chevron" size={13} className="text-ink-600" />
+          <Dot tone={vm.tone} /><span title={'title' in vm ? vm.title : undefined}>{vm.text}</span>
           {v.clockOffsetS !== 0 && <Badge tone="warn" title="GeoRacing plays an old race again with its own timestamps">fake live</Badge>}
         </div>
       </div>
-      <button
-        onClick={() => save({ enabled: !on })}
-        className={cx('flex items-center gap-3 rounded-lg border-2 px-5 py-3 text-left transition',
-          on ? 'border-emerald-500 bg-emerald-950/50 hover:bg-emerald-950/80' : 'border-ink-600 bg-ink-950 hover:border-ink-400')}
+      {r && Number.isFinite(toStart) && (
+        <div className="flex min-w-44 flex-col items-center justify-center rounded-lg bg-ink-950 px-5 py-2">
+          <span className={cx('font-mono text-3xl font-bold leading-none tabular-nums', toStart > 0 ? 'text-amber-300' : 'text-emerald-300')}>{toStart > 0 ? `−${fmtDur(toStart)}` : fmtDur(-toStart)}</span>
+          <span className="mt-1.5 text-xs text-ink-400">{toStart > 0 ? 'to the start' : PHASE[v.phase]}</span>
+        </div>
+      )}
+      <button onClick={() => save({ enabled: !on })} role="switch" aria-checked={on}
+        className={cx('flex min-w-56 items-center gap-3 rounded-lg border-2 px-4 py-3 text-left transition-colors', on ? 'border-emerald-500/70 bg-emerald-500/10 hover:bg-emerald-500/20' : 'border-ink-600 bg-ink-950 hover:border-ink-500')}
         title={on ? 'Click to stop writing to vMix' : 'Click to start writing to vMix'}>
-        <span className={cx('relative h-7 w-12 rounded-full transition', on ? 'bg-emerald-500' : 'bg-ink-700')}>
-          <span className={cx('absolute top-1 h-5 w-5 rounded-full bg-white transition-all', on ? 'left-6' : 'left-1')} />
-        </span>
-        <span>
-          <span className={cx('block text-lg font-black leading-tight', on ? 'text-emerald-300' : 'text-ink-200')}>{on ? 'LIVE TO vMIX' : 'OFF'}</span>
-          <span className="block text-xs text-ink-400">{on ? 'data written every second' : 'nothing is sent to vMix'}</span>
-        </span>
+        <span className={cx('relative h-7 w-12 shrink-0 rounded-full transition', on ? 'bg-emerald-500' : 'bg-ink-700')}><span className={cx('absolute top-1 h-5 w-5 rounded-full bg-white transition-all', on ? 'left-6' : 'left-1')} /></span>
+        <span><span className={cx('block text-base font-bold leading-tight', on ? 'text-emerald-300' : 'text-ink-200')}>{on ? 'Live to vMix' : 'Off'}</span><span className="block text-xs text-ink-400">{on ? 'data written every second' : 'nothing is sent to vMix'}</span></span>
       </button>
     </div>
   );
 }
 
 function Dot({ tone }: { tone: 'ok' | 'warn' | 'error' | 'neutral' }) {
-  return <span className={cx('inline-block h-2.5 w-2.5 rounded-full', tone === 'ok' && 'bg-emerald-400', tone === 'warn' && 'bg-amber-400', tone === 'error' && 'bg-red-500 animate-pulse', tone === 'neutral' && 'bg-ink-500')} />;
+  return <span className={cx('led', tone === 'ok' && 'ok', tone === 'warn' && 'warn', tone === 'error' && 'bad')} />;
 }
 
-/** The race: the one on the graphics in big (start time, countdown), the day's races to pick from, its group. */
-function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefresh: () => void }) {
+/** Which race is on the graphics: automatic, or one of the day's picked by hand. */
+function RaceSection({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefresh: () => void }) {
   const [all, setAll] = useState(false);
   const time = useEventTime(), { day } = time;
   const c = v.config;
   const r = v.race;
-  const startMs = r ? Date.parse(r.startTime) : NaN;
-  const toStart = Number.isFinite(startMs) ? (startMs - v.now) / 1000 : NaN;
   // the day of the race on air (or today): other days only on request
   const refDay = r ? day(r.startTime) : day(v.now);
   const races = [...v.races].sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
@@ -222,32 +236,10 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
     return { tone: 'neutral' as const, text: `in ${fmtDur((st - v.now) / 1000)}` };
   };
   return (
-    <section className="rounded-lg border border-ink-800 bg-ink-900/50 p-4">
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold  text-ink-300">Race</h2>
-        <Button size="sm" variant="ghost" onClick={onRefresh} title="Read the start times now (they are also read every 5 s)">↻ Refresh times</Button>
-      </div>
-
-      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3 rounded-lg border border-ink-700 bg-ink-950/60 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <div className="text-xl font-bold text-ink-50">{r?.name ?? 'No race'}</div>
-          <div className="text-sm text-ink-400">
-            {c.raceId ? 'Picked by hand' : 'Automatic'}{v.group && <> · {v.group}</>}{r && <> · start {time.t(startMs)}</>}
-          </div>
-        </div>
-        {r && Number.isFinite(toStart) && (
-          <div className="text-right">
-            <div className={cx('font-mono text-3xl font-black tabular-nums', toStart > 0 ? 'text-amber-300' : 'text-emerald-300')}>
-              {toStart > 0 ? `−${fmtDur(toStart)}` : fmtDur(-toStart)}
-            </div>
-            <div className="text-xs  text-ink-400">{toStart > 0 ? 'to the start' : PHASE[v.phase]}</div>
-          </div>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 gap-1.5" role="radiogroup" aria-label="Race">
+    <Section id="trk:race" title="Race" icon="races" body="p-3" sum={c.raceId ? `${r?.name ?? ''} · by hand` : 'automatic'} right={<Button size="sm" variant="ghost" onClick={onRefresh} title="Read the start times now (they are also read every 5 s)">Refresh times</Button>}>
+      <div className="grid grid-cols-1 gap-0.5" role="radiogroup" aria-label="Race">
         <RaceRow selected={!c.raceId} onClick={() => save({ raceId: '' })} title="Automatic"
-          sub={`the race running now, then the next one 10 min before its start${r && !c.raceId ? ` (now: ${r.name})` : ''}`} />
+          sub={'the race now, then the next from 10 min before'} />
         {shown.map((x) => {
           const st = state(x);
           return <RaceRow key={x.id} selected={c.raceId === x.id} onClick={() => save({ raceId: x.id })} title={x.name}
@@ -260,93 +252,105 @@ function RaceCard({ v, save, onRefresh }: { v: TrackingView; save: Save; onRefre
         ) : null}
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Field label="Group (teams before the start, projected points)">
-          <select className={INPUT} value={c.fleetId} onChange={(e) => save({ fleetId: e.target.value })}>
-            <option value="">Automatic{v.group && !c.fleetId ? ` (${v.group})` : ''}</option>
-            {v.groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Group projected: race of the group (GROUP PROJECTED key)">
-          <select className={INPUT} value={c.projRace ?? 0} onChange={(e) => save({ projRace: Number(e.target.value) })}>
-            <option value={0}>Automatic (race {v.projRace?.auto ?? 1})</option>
-            {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>Race {n}{n > 1 ? ` (races 1–${n - 1} from Results)` : ''}</option>)}
-          </select>
-        </Field>
-        <div className="flex items-end">
-          <label className={cx('flex w-full cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-semibold', c.doublePoints ? 'border-amber-500 bg-amber-950/40 text-amber-200' : 'border-ink-700 text-ink-300')}>
-            <input type="checkbox" checked={c.doublePoints} onChange={(e) => save({ doublePoints: e.target.checked })} />
-            Double points race{c.doublePoints && ` (${c.pointsByPlace.map((p) => p * 2).join(', ')})`}
-          </label>
-        </div>
-      </div>
-      <KnockoutBox v={v} save={save} />
-    </section>
+    </Section>
+  );
+}
+
+/** Text that is saved when the field is left or on Enter. */
+function TextRow({ label, value, placeholder, maxLength, onSave }: { label: string; value: string; placeholder?: string; maxLength?: number; onSave: (v: string) => void }) {
+  const [text, setText] = useState(value);
+  useEffect(() => setText(value), [value]);
+  return (
+    <Field label={label}>
+      <input className="input" value={text} placeholder={placeholder} maxLength={maxLength} onChange={(e) => setText(e.target.value)} onBlur={() => text.trim() !== value && onSave(text.trim())}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+    </Field>
   );
 }
 
 /**
- * Knockout races (semifinals: one race per group, the top places go on, no points): the boards' header shows the
- * race's title alone, the result GRAND FINAL / PETIT FINAL in place of points; the white cut line under a place
- * (also in group races) and the FINALIST tabs (the FINALIST LABEL key does the same on air).
+ * What kind of race it is. Knockout (semifinals: one race per group, the top places go on, no points): the boards'
+ * header shows the race's title alone, the result GRAND FINAL / PETIT FINAL in place of points.
  */
-function KnockoutBox({ v, save }: { v: TrackingView; save: Save }) {
+function RaceKind({ v, save }: { v: TrackingView; save: Save }) {
   const c = v.config;
-  const toast = useToast();
-  const qc = useQueryClient();
-  const [title, setTitle] = useState(c.koTitle);
-  useEffect(() => setTitle(c.koTitle), [c.koTitle]);
-  const run = async (a: string) => {
-    try { await api.post(`/api/show/do?a=${encodeURIComponent(a)}`); } catch (e) { toast.error(e); } finally { qc.invalidateQueries({ queryKey: ['tracking'] }); }
-  };
-  const flip = () => run('trkfinal:flip');
   return (
-    <div className={cx('mt-3 space-y-3 rounded-lg border p-3', c.knockout ? 'border-sky-600 bg-sky-950/30' : 'border-ink-800')}>
-      <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-ink-200">
-        <input type="checkbox" checked={c.knockout} onChange={(e) => save({ knockout: e.target.checked })} />
-        Knockout race (semifinal): no race number, no points, GRAND / PETIT FINAL on the result
-      </label>
+    <Section id="trk:kind" title="Points and group" icon="results" body="space-y-3 p-3" open={false} sum={[c.fleetId ? v.group : 'group automatic', c.doublePoints && 'double points', c.knockout && 'knockout'].filter(Boolean).join(' · ')}>
+      <Field label="Group" hint="Its teams are on the boards before the start and in the projected points.">
+        <select className="input" value={c.fleetId} onChange={(e) => save({ fleetId: e.target.value })}>
+          <option value="">Automatic{v.group && !c.fleetId ? ` (${v.group})` : ''}</option>
+          {v.groups.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+        </select>
+      </Field>
+      <Switch on={c.doublePoints} onChange={(x) => save({ doublePoints: x })} tone="amber" hint={c.doublePoints && c.pointsByPlace.length ? c.pointsByPlace.map((p) => p * 2).join(', ') : undefined}>Double points</Switch>
+      <Switch on={c.knockout} onChange={(x) => save({ knockout: x })} hint="Semifinal: no race number and no points on the boards">Knockout race</Switch>
       {c.knockout && (
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink-300">
-          <input type="checkbox" checked={c.koLabels} onChange={(e) => save({ koLabels: e.target.checked })} />
-          GRAND FINAL / PETIT FINAL labels on the race result (off in the finals)
-        </label>
-      )}
-      {c.knockout && (
-        <Field label="Title on the boards (empty = from the group)">
-          <input className={INPUT} value={title} placeholder={v.koTitle || 'SEMIFINAL A'} maxLength={40}
-            onChange={(e) => setTitle(e.target.value)} onBlur={() => title.trim() !== c.koTitle && save({ koTitle: title.trim() })}
-            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
-        </Field>
-      )}
-      <div>
-        <div className="label">White line under place (it flashes as the board comes in and goes out)</div>
-        <div className="flex gap-1.5">
-          {[0, 1, 2, 3].map((n) => <Seg key={n} wide on={c.cutAfter === n} onClick={() => save({ cutAfter: n })}>{n ? `${n}` : 'OFF'}</Seg>)}
+        <div className="space-y-3 border-l-2 border-accent-500/50 pl-3">
+          <Switch on={c.koLabels} onChange={(x) => save({ koLabels: x })} hint="On the race result. Off in the finals.">GRAND FINAL / PETIT FINAL</Switch>
+          <TextRow label="Title on the boards (empty: from the group)" value={c.koTitle} placeholder={v.koTitle || 'SEMIFINAL A'} maxLength={40} onSave={(t) => save({ koTitle: t })} />
         </div>
+      )}
+    </Section>
+  );
+}
+
+/** What comes and goes on the boards while they are on air: the cut line, the FINALIST tabs, the medals. */
+function OnBoards({ v, save, act }: { v: TrackingView; save: Save; act: (a: string) => void }) {
+  const c = v.config;
+  const key = (on: boolean, a: string, name: string, sub: string) => (
+    <button type="button" aria-pressed={on} onClick={() => act(a)} className={cx('flex items-center gap-3 rounded-lg border p-2.5 text-left transition-colors', on ? 'border-red-500 bg-red-500/10' : 'border-ink-700 bg-ink-850 hover:border-ink-600')}>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold text-ink-50">{name}</span><span className="block truncate text-xs text-ink-400">{sub}</span></span>
+      <span className={cx('grid h-9 w-16 place-items-center rounded-md text-sm font-bold', on ? 'tally' : 'border border-ink-600 bg-ink-800 text-ink-100')}>{on ? 'OUT' : 'IN'}</span>
+    </button>
+  );
+  return (
+    <div className="space-y-2">
+      <GroupHead>On top of the boards</GroupHead>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
+        <div className="rounded-lg border border-ink-700 bg-ink-850 p-2.5" title="It flashes as the board comes in and goes out">
+          <div className="mb-1.5 text-sm font-semibold text-ink-50">White line under place</div>
+          <div className="flex gap-1.5" role="radiogroup" aria-label="White line under place">{[0, 1, 2, 3].map((n) => <Seg key={n} wide on={c.cutAfter === n} onClick={() => save({ cutAfter: n })}>{n || 'Off'}</Seg>)}</div>
+        </div>
+        {key(c.finalist, 'trkfinal:flip', 'FINALIST label', `places 1–${c.cutAfter || 2}`)}
+        {key(c.medals, 'trkmedal:flip', 'Medals', 'gold, silver, bronze for the first three home')}
       </div>
-      <button onClick={flip}
-        className={cx('w-full rounded-md border px-3 py-2 text-sm font-bold transition', c.finalist ? 'border-emerald-500 bg-emerald-600 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>
-        FINALIST label {c.finalist ? 'ON: click to slide it back in' : 'OFF: click to slide it out'} (places 1–{c.cutAfter || 2})
-      </button>
-      <button onClick={() => run('trkmedal:flip')}
-        className={cx('w-full rounded-md border px-3 py-2 text-sm font-bold transition', c.medals ? 'border-amber-500 bg-amber-600 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500')}>
-        MEDALS {c.medals ? 'ON: click to fade them out' : 'OFF: click to fade them in'} (gold, silver, bronze for the first three home)
-      </button>
+    </div>
+  );
+}
+
+/** Head to head: the two places compared. */
+function PlacesPick({ v, save }: { v: TrackingView; save: Save }) {
+  const [a, b] = v.config.h2h;
+  const pick = (n: number, other: (n: number) => [number, number], label: string) => (
+    <select aria-label={label} className="h-8 rounded-md border border-ink-700 bg-ink-900 px-1 text-[13px] font-semibold" value={n} onChange={(e) => save({ h2h: other(Number(e.target.value)) })}>{[1, 2, 3, 4, 5, 6, 7, 8].map((x) => <option key={x} value={x}>{x}.</option>)}</select>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-1 border-t border-ink-800 px-2.5 py-2">
+      {([[1, 2], [2, 3], [3, 4], [1, 4]] as [number, number][]).map((p) => <Seg key={p.join()} on={a === p[0] && b === p[1]} onClick={() => save({ h2h: p })}>{p[0]} v {p[1]}</Seg>)}
+      <span className="ml-auto flex items-center gap-1 text-xs text-ink-500">{pick(a, (n) => [n, b], 'First place')}v{pick(b, (n) => [a, n], 'Second place')}</span>
+    </div>
+  );
+}
+
+/** Group projected: which race of the group it counts. */
+function GroupRacePick({ v, save }: { v: TrackingView; save: Save }) {
+  return (
+    <div className="border-t border-ink-800 px-2.5 py-2">
+      <select aria-label="Race of the group" className="input !py-1.5 !text-[13px]" value={v.config.projRace ?? 0} onChange={(e) => save({ projRace: Number(e.target.value) })}>
+        <option value={0}>Race of the group: automatic ({v.projRace?.auto ?? 1})</option>
+        {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>Race {n}{n > 1 ? ` (races 1–${n - 1} from Results)` : ''}</option>)}
+      </select>
     </div>
   );
 }
 
 function RaceRow({ selected, onClick, title, sub, badge }: { selected: boolean; onClick: () => void; title: string; sub: string; badge?: React.ReactNode }) {
   return (
-    <button role="radio" aria-checked={selected} onClick={onClick}
-      className={cx('flex items-center gap-3 rounded-lg border px-3 py-2 text-left transition',
-        selected ? 'border-accent-500 bg-accent-500/10' : 'border-ink-800 bg-ink-950/40 hover:border-ink-600')}>
-      <span className={cx('h-4 w-4 shrink-0 rounded-full border-2', selected ? 'border-accent-500 bg-accent-500 shadow-[inset_0_0_0_3px_rgb(var(--ink-950))]' : 'border-ink-600')} />
-      <span className="min-w-0 flex-1">
-        <span className={cx('block truncate text-sm font-semibold', selected ? 'text-ink-50' : 'text-ink-200')}>{title}</span>
-        <span className="block truncate text-xs text-ink-500">{sub}</span>
-      </span>
+    <button role="radio" aria-checked={selected} onClick={onClick} title={sub}
+      className={cx('flex min-h-9 items-center gap-2.5 rounded-md px-2.5 py-1 text-left transition-colors', selected ? 'bg-accent-500/15' : 'hover:bg-ink-800')}>
+      <span className={cx('h-4 w-4 shrink-0 rounded-full border-2', selected ? 'border-accent-500 bg-accent-500 shadow-[inset_0_0_0_3px_rgb(var(--ink-900))]' : 'border-ink-600')} />
+      <span className={cx('shrink-0 text-sm font-medium', selected ? 'text-ink-50' : 'text-ink-200')}>{title}</span>
+      <span className="min-w-0 flex-1 truncate text-[13px] text-ink-500">{sub}</span>
       {badge}
     </button>
   );
@@ -379,35 +383,18 @@ function Stations({ v, save }: { v: TrackingView; save: Save }) {
   );
 }
 
-/** Where the graphics go in vMix and how late: overlays as buttons, the delay as a stepper with presets. */
-function OutputCard({ v, save }: { v: TrackingView; save: Save }) {
-  const c = v.config;
+/** One moment of the race for the graphics, the 3D and the cameras. */
+function DelaySection({ v, save }: { v: TrackingView; save: Save }) {
+  const c = v.config, apart = v.source === 'live' && v.stations.some((s) => !s.replay && Math.abs(s.behindMs - c.delayS * 1000) >= 500);
   return (
-    <section className="space-y-4 rounded-lg border border-ink-800 bg-ink-900/50 p-4">
-      <h2 className="text-sm font-bold  text-ink-300">vMix output</h2>
-      <GraphicOutputs v={v} save={save} />
-      <div>
-        <div className="label">Head to head: places compared</div>
-        <div className="flex flex-wrap items-center gap-1.5">
-          {([[1, 2], [2, 3], [3, 4], [1, 4]] as [number, number][]).map((p) => (
-            <Seg key={p.join()} on={c.h2h[0] === p[0] && c.h2h[1] === p[1]} onClick={() => save({ h2h: p })}>{p[0]} v {p[1]}</Seg>
-          ))}
-          <select className="ml-1 rounded-md border border-ink-700 bg-ink-950 px-1.5 py-1 text-xs" value={c.h2h[0]} onChange={(e) => save({ h2h: [Number(e.target.value), c.h2h[1]] })}>
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}.</option>)}
-          </select>
-          <span className="text-xs text-ink-500">v</span>
-          <select className="rounded-md border border-ink-700 bg-ink-950 px-1.5 py-1 text-xs" value={c.h2h[1]} onChange={(e) => save({ h2h: [c.h2h[0], Number(e.target.value)] })}>
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => <option key={n} value={n}>{n}.</option>)}
-          </select>
-        </div>
-      </div>
+    <Section id="trk:delay" title="Delay and 3D" icon="clock" body="space-y-4 p-3" warn={apart} sum={`${c.delayS} s${v.source === 'live' && v.stations.length ? (apart ? ' · 3D shows another moment' : ' · 3D in step') : ''}`}>
       <Stepper label="Data delay" unit="s" value={c.delayS} min={0} max={30} step={0.5} presets={[0, 2, 4, 7]}
         hint="Holds the graphics and the 3D picture back to one moment of the race. Delay the cameras in vMix by as much. With GeoRacing, itself ~6 s behind, usually 0."
         onChange={(n) => save({ delayS: n })} />
       <Stations v={v} save={save} />
       <Stepper label="Board refresh" unit="s" value={c.boardRefreshS} min={1} max={10} step={0.5} presets={[1, 2, 3]}
         hint="How often places and distances on the boards may change." onChange={(n) => save({ boardRefreshS: n })} />
-    </section>
+    </Section>
   );
 }
 
@@ -422,9 +409,9 @@ export function WindCard({ v, save }: { v: TrackingView; save: Save }) {
   const autoText = w.auto === null ? 'no reading yet: needs boats racing upwind or downwind'
     : `from the boats${w.autoAgeS !== null ? (w.autoAgeS <= 2 ? ' · now' : ` · read ${w.autoAgeS} s ago`) : ''}`;
   return (
-    <section className="space-y-3 rounded-lg border border-ink-800 bg-ink-900/50 p-4">
+    <section className="space-y-3 card p-4">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold  text-ink-300">Wind</h2>
+        <h2 className="mr-auto text-sm font-semibold text-ink-50">Wind</h2>
         <span className="text-xs text-ink-500">distance to leader measured on it</span>
       </div>
       <div className="flex items-center gap-4">
@@ -483,9 +470,7 @@ export function WindCard({ v, save }: { v: TrackingView; save: Save }) {
         </div>
       )}
       <TackAngleRow v={v} save={save} />
-      <div className="text-xs text-ink-500">
-        Where the wind blows from. AUTO reads it from the boats' courses ({v.config.tackUp ?? 42}° either side of the wind upwind, {180 - (v.config.tackDown ?? 35)}° to it downwind) and follows shifts over ~10 s. Upwind and downwind legs then count progress straight into or away from the wind, so a shift puts the boat on the lifted side ahead. COURSE measures mark to mark.
-      </div>
+      <Help title="How the wind is used"><p>Where the wind blows from. AUTO reads it from the boats' courses ({v.config.tackUp ?? 42}° either side of the wind upwind, {180 - (v.config.tackDown ?? 35)}° to it downwind) and follows shifts over ~10 s. Upwind and downwind legs then count progress straight into or away from the wind, so a shift puts the boat on the lifted side ahead. COURSE measures mark to mark.</p></Help>
     </section>
   );
 }
@@ -515,9 +500,7 @@ function TackAngleRow({ v, save }: { v: TrackingView; save: Save }) {
     <div className="space-y-1.5 rounded-lg border border-ink-800 bg-ink-950/40 p-2">
       {row('tackUp', 'Upwind', 25, 60, 42, `off the wind each tack · tacking angle ${up * 2}°`)}
       {row('tackDown', 'Downwind', 15, 60, 35, `off dead downwind each gybe · ${180 - down}° to the wind`)}
-      <div className="text-xs text-ink-400">
-        Larger angle = the laylines open WIDER (the boats sail further off the wind axis) and the distance to the mark on the tacks / gybes grows (in the middle of the leg {(1 / Math.cos((up * Math.PI) / 180)).toFixed(2)}× the straight line upwind, {(1 / Math.cos((down * Math.PI) / 180)).toFixed(2)}× downwind now). Smaller angle = narrower laylines, nearer the straight line. AUTO wind reads afresh after a change.
-      </div>
+      <Help title="What the angles change"><p>Larger angle = the laylines open WIDER (the boats sail further off the wind axis) and the distance to the mark on the tacks / gybes grows (in the middle of the leg {(1 / Math.cos((up * Math.PI) / 180)).toFixed(2)}× the straight line upwind, {(1 / Math.cos((down * Math.PI) / 180)).toFixed(2)}× downwind now). Smaller angle = narrower laylines, nearer the straight line. AUTO wind reads afresh after a change.</p></Help>
     </div>
   );
 }
@@ -584,9 +567,9 @@ export function StatusCard() {
   };
   const v = q.data, own = !!v?.own;
   return (
-    <section className="space-y-3 rounded-lg border border-ink-800 bg-ink-900/50 p-4">
+    <section className="space-y-3 card p-4">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold  text-ink-300">Boat out of the race · penalty</h2>
+        <h2 className="mr-auto text-sm font-semibold text-ink-50">Boat out of the race · penalty</h2>
         <span className="text-xs text-ink-500">DNF, RET, OCS… instead of the distance</span>
       </div>
       {!v?.raceId ? <div className="text-sm text-ink-400">No race picked.</div> : !v.boats.length ? <div className="text-sm text-ink-400">No boats in this race yet.</div> : (
@@ -632,9 +615,9 @@ export function TimesCard() {
   };
   const btn = 'h-9 min-w-9 rounded-md border border-ink-700 bg-ink-950 px-2 text-sm font-bold text-ink-200 hover:border-ink-500 disabled:opacity-30';
   return (
-    <section className="space-y-3 rounded-lg border border-ink-800 bg-ink-900/50 p-4">
+    <section className="space-y-3 card p-4">
       <div className="flex items-center gap-2">
-        <h2 className="mr-auto text-sm font-bold  text-ink-300">Finish &amp; split times</h2>
+        <h2 className="mr-auto text-sm font-semibold text-ink-50">Finish &amp; split times</h2>
         <span className="text-xs text-ink-500">put the order right, or set a time the tracking missed</span>
       </div>
       {!q.data?.raceId ? <div className="text-sm text-ink-400">No race picked.</div> : (
@@ -719,13 +702,13 @@ function GraphicOutputs({ v, save }: { v: TrackingView; save: Save }) {
   const barsOf = (id: string) => c.bars?.[id] ?? (SMALL_BOARDS.includes(id) ? c.gradSmall : c.gradLarge);
   return (
     <div>
-      <div className="label">Each graphic<span className="ml-1 font-normal normal-case tracking-normal text-ink-500">· its overlay and team colours on its rows (PNG generator)</span></div>
+      <p className="mb-2 text-xs text-ink-400">The overlay each graphic comes in on, and whether its rows are in the teams' colours (PNG generator).</p>
       <div className="divide-y divide-ink-800 rounded-lg border border-ink-800">
         {v.graphics.map((g) => {
           const bars = g.bars === null ? null : barsOf(g.id);
           return (
             <div key={g.id} className="flex items-center gap-2 px-2.5 py-1.5">
-              <span className="min-w-0 flex-1 truncate text-sm text-ink-200" title={g.input}>{g.label.replace(/^Tracking: /, '')}</span>
+              <span className="min-w-0 flex-1 truncate text-sm text-ink-200" title={g.input}>{g.label.replace(/^Tracking:\s*/i, '').replace(/^./, (x) => x.toUpperCase())}</span>
               <select aria-label={`${g.label} overlay`} className="rounded-md border border-ink-700 bg-ink-950 px-1.5 py-1 text-xs font-bold tabular-nums"
                 value={overlayOf(g.id)} onChange={(e) => save({ overlays: { ...c.overlays, [g.id]: Number(e.target.value) } })}>
                 {OVERLAYS.map((n) => <option key={n} value={n}>Overlay {n}</option>)}
@@ -733,7 +716,7 @@ function GraphicOutputs({ v, save }: { v: TrackingView; save: Save }) {
               {bars === null ? <span className="w-[74px]" /> : (
                 <button onClick={() => save({ bars: { ...c.bars, [g.id]: !bars } })} title="Rows in the teams' gradients"
                   className={cx('w-[74px] rounded-md border py-1 text-xs font-bold transition', bars ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-400 hover:border-ink-500')}>
-                  {bars ? 'BARS ON' : 'BARS OFF'}
+                  {bars ? 'Colours' : 'Plain'}
                 </button>
               )}
             </div>
@@ -744,16 +727,6 @@ function GraphicOutputs({ v, save }: { v: TrackingView; save: Save }) {
   );
 }
 
-
-function Seg({ on, onClick, children, wide }: { on: boolean; onClick: () => void; children: React.ReactNode; wide?: boolean }) {
-  return (
-    <button role="radio" aria-checked={on} onClick={onClick}
-      className={cx('rounded-md border py-1.5 text-sm font-bold tabular-nums transition', wide ? 'flex-1' : 'px-2.5',
-        on ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500 hover:text-ink-100')}>
-      {children}
-    </button>
-  );
-}
 
 function Stepper({ label, unit, value, min, max, step, presets, hint, onChange }: { label: string; unit: string; value: number; min: number; max: number; step: number; presets: number[]; hint?: string; onChange: (n: number) => void }) {
   const set = (n: number) => { const x = Math.round(Math.min(max, Math.max(min, n)) / step) * step; if (x !== value) onChange(x); };
@@ -780,27 +753,22 @@ function GraphicTile({ g, show, onToggle, onFlip, children }: { g: TrackingView[
   const missing = show && !show.input;
   const air = !!show?.onAir;
   return (
-    <div className={cx('rounded-lg border bg-ink-950/60', air ? 'border-red-500 shadow-[0_0_0_1px_rgb(239_68_68)]' : 'border-ink-800')}>
+    <div className={cx('overflow-hidden rounded-lg border', air ? 'border-red-500 bg-red-500/10' : 'border-ink-700 bg-ink-850')}>
       <div className="flex items-center gap-2 p-2.5">
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-semibold text-ink-100">{g.label.replace(/^Tracking:\s*/i, '').replace(/^./, (x) => x.toUpperCase())}</div>
-          <div className="truncate text-[11px] text-ink-500">
-            {missing ? <span className="text-amber-400">{g.input}: not in vMix</span> : air ? <span className="font-bold text-red-400">ON AIR{show ? ` · overlay ${show.overlay}` : ''}</span> : g.input}
+          <div className="line-clamp-2 text-sm font-semibold leading-snug text-ink-100">{g.label.replace(/^Tracking:\s*/i, '').replace(/^./, (x) => x.toUpperCase())}</div>
+          <div className="truncate text-xs text-ink-400" title={g.input}>
+            {missing ? <span className="text-amber-400">not in vMix: {g.input}</span> : air ? <span className="font-semibold text-red-400">on air · overlay {show?.overlay ?? g.overlay}</span> : `overlay ${show?.overlay ?? g.overlay}`}
           </div>
         </div>
-        <button className="px-1 text-xs text-ink-500 hover:text-ink-200" onClick={() => setOpen(!open)} title="Show the values sent to vMix">{open ? '▴' : '▾'}</button>
-        {onFlip && (
-          <button onClick={onFlip} disabled={missing} title="Roll the full names up into codes + distances, or back"
-            className="rounded-md border border-ink-600 bg-ink-800 px-2 py-2 text-xs font-bold text-ink-100 hover:bg-ink-700 disabled:opacity-40">
-            NAME ⇄ m
-          </button>
-        )}
+        <button className="grid h-8 w-6 place-items-center rounded text-ink-500 hover:text-ink-50" aria-expanded={open} aria-label="Values sent to vMix" onClick={() => setOpen(!open)} title="Show the values sent to vMix"><Icon name="down" size={15} className={cx('transition-transform', open && 'rotate-180')} /></button>
         <button onClick={onToggle} disabled={missing}
-          className={cx('w-16 rounded-md py-2 text-sm font-black tracking-wide transition disabled:opacity-40',
-            air ? 'bg-red-600 text-white hover:bg-red-500' : 'border border-ink-600 bg-ink-800 text-ink-100 hover:bg-ink-700')}>
+          className={cx('h-9 w-16 rounded-md text-sm font-bold transition-colors disabled:opacity-40',
+            air ? 'tally' : 'border border-ink-600 bg-ink-800 text-ink-100 hover:border-accent-500 hover:bg-accent-500 hover:text-white')}>
           {air ? 'OUT' : 'IN'}
         </button>
       </div>
+      {onFlip && <div className="border-t border-ink-800 px-2.5 py-2"><button onClick={onFlip} disabled={missing} title="Roll the full names up into codes + distances, or back" className="h-8 w-full rounded-md border border-ink-700 bg-ink-850 text-[13px] font-semibold text-ink-200 hover:border-ink-600 hover:text-ink-50 disabled:opacity-40">Full names ⇄ codes and distances</button></div>}
       {children}
       {open && (
         <div className="max-h-56 overflow-auto border-t border-ink-800 px-2.5 py-2 font-mono text-[11px] leading-5">
@@ -833,37 +801,22 @@ function MarkPick({ v, save }: { v: TrackingView; save: Save }) {
   );
 }
 
-const TABS = [['texts', 'Texts'], ['sponsors', 'Sponsors'], ['points', 'Points'], ['boats', 'Boats'], ['test', 'Test'], ['setup', 'Setup']] as const;
-type TabKey = typeof TABS[number][0];
-
-/** What is set once per event (texts, sponsors, points, GeoRacing) or for rehearsals, out of the way in tabs. */
-function MoreTabs({ v, save, refresh }: { v: TrackingView; save: Save; refresh: () => void }) {
-  const [tab, setTab] = useState<TabKey>(() => (localStorage.getItem('trk-tab') as TabKey) || 'texts');
-  const pick = (t: TabKey) => { setTab(t); localStorage.setItem('trk-tab', t); };
-  const warn: Partial<Record<TabKey, boolean>> = { boats: v.mapped.some((m) => !m.team), setup: !v.hasToken, test: !!v.replay };
-  return (
-    <section className="rounded-lg border border-ink-800 bg-ink-900/50">
-      <div className="flex flex-wrap gap-1 border-b border-ink-800 p-2" role="tablist">
-        {TABS.map(([k, label]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => pick(k)}
-            className={cx('relative rounded-md px-2.5 py-1.5 text-xs font-semibold transition', tab === k ? 'bg-ink-700 text-ink-50' : 'text-ink-400 hover:bg-ink-800 hover:text-ink-100')}>
-            {label}{warn[k] && <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-amber-400" />}
-          </button>
-        ))}
-      </div>
-      <div className="p-4">
-        {tab === 'texts' && <TextsCard v={v} save={save} />}
-        {tab === 'sponsors' && <SponsorsCard v={v} save={save} onChange={refresh} />}
-        {tab === 'points' && <PointsPanel v={v} save={save} />}
-        {tab === 'boats' && <MappingCard v={v} save={save} />}
-        {tab === 'test' && <ReplayCard v={v} onChange={refresh} />}
-        {tab === 'setup' && <SetupPanel v={v} save={save} onToken={refresh} />}
-      </div>
-    </section>
-  );
+/** What is set once per event (texts, sponsors, points, where the data comes from) or for rehearsals: folded, each with its state in a few words. */
+function EventSections({ v, save, refresh }: { v: TrackingView; save: Save; refresh: () => void }) {
+  const c = v.config, changed = Object.keys(c.texts ?? {}).length, lost = v.mapped.filter((m) => !m.team).length, used = [...new Set(v.graphics.map((g) => g.overlay))].sort(), own = /^\s*own\s*$/i.test(c.base);
+  const part = { open: false, body: 'p-3' } as const;
+  return <>
+    <Section id="trk:overlays" title="Overlays and colours" icon="layers" sum={`overlay ${used.join(', ')}`} {...part}><GraphicOutputs v={v} save={save} /></Section>
+    <Section id="trk:texts" title="Texts" icon="text" sum={changed ? `${changed} changed` : 'built-in'} {...part}><TextsCard v={v} save={save} /></Section>
+    <Section id="trk:sponsors" title="Sponsors" icon="heart" sum={c.sponsors?.length ? `${c.sponsors.length} ${c.sponsors.length === 1 ? 'logo' : 'logos'}` : 'none'} {...part}><SponsorsCard v={v} save={save} onChange={refresh} /></Section>
+    <Section id="trk:points" title="Points by place" icon="results" sum={c.pointsByPlace.length ? c.pointsByPlace.join(', ') : 'no projection'} {...part}><PointsPanel v={v} save={save} /></Section>
+    <Section id="trk:boats" title="Boats and teams" icon="teams" warn={!!lost} sum={!v.mapped.length ? 'no boats yet' : lost ? `${lost} without a team` : `${v.mapped.length} matched`} {...part}><MappingCard v={v} save={save} /></Section>
+    <Section id="trk:source" title="Data source" icon="signal" warn={!own && !v.hasToken} sum={own ? 'our own tracking' : v.hasToken ? 'GeoRacing' : 'GeoRacing: no token'} {...part}><SetupPanel v={v} save={save} onToken={refresh} /></Section>
+    <Section id="trk:test" title="Rehearsal" icon="flask" warn={!!v.replay} sum={v.replay ? 'test data on the graphics' : 'off'} {...part}><ReplayCard v={v} onChange={refresh} /></Section>
+  </>;
 }
 
-const INPUT = 'w-full rounded-md border border-ink-700 bg-ink-950 px-2.5 py-1.5 text-sm';
+const INPUT = 'input';
 
 function PointsPanel({ v, save }: { v: TrackingView; save: Save }) {
   const toast = useToast();
@@ -882,7 +835,7 @@ function PointsPanel({ v, save }: { v: TrackingView; save: Save }) {
             if (list.join(',') !== c.pointsByPlace.join(',')) save({ pointsByPlace: list });
           }} />
       </Field>
-      <p className="text-xs text-ink-500">Double points: the switch under the race.</p>
+      <p className="text-xs text-ink-500">Double points: the switch in “Points and group”.</p>
     </div>
   );
 }
@@ -899,7 +852,7 @@ function SetupPanel({ v, save, onToken }: { v: TrackingView; save: Save; onToken
   const own = /^\s*own\s*$/i.test(c.base);
   return (
     <div className="space-y-3">
-      <Field label="Data source" hint={own ? 'Races of the Tracking section (top menu): our own trackers or imported archives.' : 'Live data from GeoRacing (needs the token and the event id).'}>
+      <Field label="Data source" hint={own ? 'Races of the Tracking section (menu on the left): our own trackers or imported archives.' : 'Live data from GeoRacing (needs the token and the event id).'}>
         <div className="flex gap-1">
           <Button size="sm" variant={own ? 'primary' : 'secondary'} onClick={() => !own && save({ base: 'own', event: '', raceId: '' })}>This dashboard's tracking</Button>
           <Button size="sm" variant={!own ? 'primary' : 'secondary'} onClick={() => own && save({ base: 'https://apiv3.georacing.com/', raceId: '' })}>GeoRacing</Button>
@@ -935,7 +888,7 @@ function TextsCard({ v, save }: { v: TrackingView; save: (p: Partial<TrackingCon
     if (value.trim() === dflt || (!value.trim() && !dflt)) delete t[key]; else t[key] = value.trim();
     if (JSON.stringify(t) !== JSON.stringify(texts)) save({ texts: t });
   };
-  const input = 'w-full rounded-md border border-ink-700 bg-ink-950 px-2.5 py-1.5 text-sm';
+  const input = 'input';
   const main = ['header', 'headerBig', 'location'];
   const row = (x: TrackingView['texts'][number]) => {
     const value = texts[x.key] ?? x.dflt;
@@ -1054,7 +1007,7 @@ function ReplayCard({ v, onChange }: { v: TrackingView; onChange: () => void }) 
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
-        <h3 className="mr-auto text-sm font-semibold text-ink-200">Rehearsal with test data</h3>
+        <h3 className="mr-auto text-sm font-semibold text-ink-200">Race with test data</h3>
         <Badge tone={v.replay ? 'warn' : 'ok'}>{v.replay ? 'replay' : 'live'}</Badge>
       </div>
       <p className="text-xs text-ink-400">Plays a made-up race, a downloaded archive or a recording as if it were live now, for rehearsals. The titles get the same data as from GeoRacing.</p>

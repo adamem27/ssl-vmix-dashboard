@@ -15,6 +15,7 @@ import { listGraphicSets } from './graphicSets.js';
 import { compareTab, setCompareOverride } from './showData.js';
 import { getLtConfig } from './lowerthirds.js';
 import { todayIn } from './dates.js';
+import { stations } from './racing/stations.js';
 
 /** Show control: one GET per Stream Deck key (/api/show/key/<page>/<row>/<col>, older presets /api/show/do?a=…), the tab's view and the Companion page files. */
 import { hasDeeplKey, setDeeplKey, setManualTranslation, setTickerLangsConfig, testDeepl } from './tickerLangs.js';
@@ -28,6 +29,7 @@ export function registerShowRoutes(app: FastifyInstance, ctx: AssetCtx, show: Sh
     const fleets = (listSets(db, ev) as { id: string; name: string }[]).flatMap((s) => getSetDetail(db, s.id).fleets.map((f) => ({ id: f.id, name: `${s.name} · ${f.name}`, size: f.filled })));
     return { ...(await show.view()), fleets, tickers: listGraphicSets(db, ev, 'ticker').map((t) => ({ id: t.id, name: t.name })), breakGroups: show.breakStageFleets(), breakShown: show.breakFleets(), companionUrl: JSON.parse(getSetting(db, 'lt.config') || '{}').companionUrl ?? '', companion: show.companionStatus() };
   });
+  app.get('/api/show/tally', async () => ({ ...(await show.tally()), stations: stations().map((s) => ({ from: s.from, behindMs: s.behindMs, replay: s.replay })) }));
   // Ticker languages: the bottom ticker translated (DeepL) onto the streaming PCs
   app.get('/api/ticker-langs', async () => show.langs.view());
   app.put('/api/ticker-langs/config', async (req) => { const c = setTickerLangsConfig(db, req.body); show.langs.resend(); return c; });

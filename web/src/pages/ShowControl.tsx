@@ -1,8 +1,8 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
-import { Help } from '../components/kit';
+import { Help, Icon } from '../components/kit';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
-import { FoldTitle, useFold } from '../components/fold';
+import { GroupHead, Section } from '../components/fold';
 import { groupLabel } from '../../../server/src/services/groupNames';
 import { Button, cx, ErrorBox, Loading, useToast } from '../components/ui';
 import { TickerLangsPanel } from './TickerLangs';
@@ -29,21 +29,6 @@ interface ShowData {
   mixStatus?: { board: string; lbar: string; missing: string[]; error: string; loop?: boolean; boards?: string[]; nextAt?: string | null; log?: { at: string; q: string; ok: boolean; answer: string }[] };
   lbarLooks?: { look1: boolean; look2: boolean; ready: boolean; size: string; changed: number };
 }
-
-function Panel({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
-  const [open, setOpen] = useFold(`show:${title}`);
-  return (
-    <section className="card">
-      <header className={cx('flex flex-wrap items-center gap-2 px-3 py-2', open && 'border-b border-ink-800')}>
-        <FoldTitle open={open} onToggle={() => setOpen(!open)}>{title}</FoldTitle>
-        {open && <div className="ml-auto flex flex-wrap items-center gap-2">{right}</div>}
-      </header>
-      {open && <div className="p-3">{children}</div>}
-    </section>
-  );
-}
-
-const OVERLAY = ['', 'OV1', 'OV2', 'OV3', 'OV4'];
 
 export function ShowControlPage() {
   const q = useQuery({ queryKey: ['show'], queryFn: () => api.get<ShowData>('/api/show'), refetchInterval: 2000 });
@@ -105,21 +90,18 @@ function Show({ data }: { data: ShowData }) {
   const last = data.state.last;
   return (
     <div className="space-y-3">
-      <Panel title="Show control" right={<>
-        <span className={cx('rounded px-2 py-1 text-xs font-bold', data.vmix.ok ? 'bg-emerald-800 text-emerald-100' : 'bg-red-800 text-red-100')}>{data.vmix.ok ? 'vMix connected' : 'vMix not answering'}</span>
-        {[1, 2, 3, 4].map((n) => <span key={n} className={cx('rounded px-2 py-1 text-xs', data.vmix.overlays[n] ? 'bg-red-600 text-white' : 'bg-ink-800 text-ink-400')}>{OVERLAY[n]}{data.vmix.overlays[n] ? ` · ${data.graphics.find((g) => g.input && g.overlay === n && g.onAir)?.label ?? `input ${data.vmix.overlays[n]}`}` : ''}</span>)}
-      </>}>
-        <Champions config={data.config} onSave={(patch) => persist(patch)} />
+      <Section id="show:keys" title="Stream Deck keys" icon="groups" sum={edit ? 'click a key to change it' : 'the same keys as on the decks; right-click one to edit it'}
+        right={<Button size="sm" variant={edit ? 'primary' : 'secondary'} onClick={() => { setEdit(!edit); setPick(null); }}>{edit ? <><Icon name="check" size={14} />Done</> : <><Icon name="editor" size={14} />Edit keys</>}</Button>}
+        keep={<span className="flex gap-1.5">{[1, 2, 3, 4].map((n) => <span key={n} title={`Overlay ${n}`} className={cx('max-w-48 truncate rounded-md px-2 py-1 text-xs', data.vmix.overlays[n] ? 'tally' : 'bg-ink-800 text-ink-400')}>{n}{data.vmix.overlays[n] ? ` · ${data.graphics.find((g) => g.input && g.overlay === n && g.onAir)?.label ?? `input ${data.vmix.overlays[n]}`}` : ''}</span>)}</span>}>
+        {!data.vmix.ok && <p role="alert" className="mb-3 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-200">vMix does not answer, so the keys do nothing. Its address is in Settings.</p>}
         {last && (
           <div className={cx('mb-3 rounded px-3 py-2 text-sm', last.error ? 'bg-red-950/60 text-red-200' : 'bg-ink-900 text-ink-400')}>
             Last key ({new Date(last.at).toLocaleTimeString()}, {last.action}): {last.error ?? 'OK'}
           </div>
         )}
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          <Button size="sm" variant={edit ? 'primary' : 'secondary'} onClick={() => { setEdit(!edit); setPick(null); }}>{edit ? '✓ Done editing' : '✎ Edit keys'}</Button>
-          {edit ? <span className="text-xs text-ink-400">Click a key to change its text, colour or action · drag a key onto another to swap them (Alt+drag copies) · saved at once (download the Companion preset again to put it on the decks).</span>
-            : <span className="text-xs text-ink-500">Right-click a key to edit it.</span>}
-          {edit && <>
+        {edit && <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs text-ink-400">Click a key to change its text, colour or action · drag a key onto another to swap them (Alt+drag copies) · saved at once (download the Companion preset again to put it on the decks).</span>
+          <>
             <span className="ml-auto text-xs text-ink-400">Colours by kind:</span>
             {Object.entries(data.kindColours).map(([kind, def]) => (
               <label key={kind} className="flex items-center gap-1 text-[11px] text-ink-300" title={`Every ${kind} key without its own colour`}>
@@ -128,8 +110,8 @@ function Show({ data }: { data: ShowData }) {
               </label>
             ))}
             {(Object.keys(keys).length > 0 || Object.keys(kindColours).length > 0) && <Button size="sm" variant="ghost" onClick={() => { setKindColours({}); setKeys({}); setPick(null); persist({ keys: {}, kindColours: {} }); }} title="Every key back to the built-in layout and colours">Reset all</Button>}
-          </>}
-        </div>
+          </>
+        </div>}
         <div className="mb-3"><Help title="What the keys do"><p>
           Both Stream Decks as the Companion preset has them, for testing and preview: the show runs from the decks. Deck 1 runs the programme (before, after, break, end; TICKER ON / OFF on channel 1 and TOP TICKER ON / OFF on the AFTER / BREAK page; RESULTS/COMPARE holds each group's Team comparison with its RESULTS, Provisional overall, under it, for the stage picked at the top); deck 2 has TEAMS (16 keys in group order, A1–A4, B1–B4…; each opens the team's page with its lower thirds TEAM LT, QUALIFIED and LINEUP LT and its places with the sailors' names and shirt numbers, PHOTO mode; a place with no team yet shows its name, A1…, until a team is put there), every announcement (BUGS OFTEN, BUGS RARE), every ticker and top ticker (TICKERS) and everyone in People (PEOPLE) on a key of its own, a new one at once. Pressing a key sends its General graphics data straight into the vMix title before it comes in.
           A key brings its graphic in and a second press takes it out. Team and sailor keys are in the team's national colours; on air (●) and selected (▶) show in the team's colours too. Other keys: red = on air (read from vMix), amber = selected. The bottom row is the same on every page.
@@ -163,7 +145,7 @@ function Show({ data }: { data: ShowData }) {
                     return k ? (
                       <button key={id} {...dnd} onClick={() => (edit ? setPick(id) : run(k.action))} disabled={!edit && (!!busy || k.empty)} title={k.action}
                         style={{ background: k.bg, color: k.fg }}
-                        className={cx('aspect-square whitespace-pre-line rounded-lg px-0.5 text-center text-[10px] font-bold leading-tight shadow transition hover:brightness-125 disabled:opacity-60', k.onAir && 'ring-2 ring-red-300', k.active && !k.onAir && 'ring-2 ring-white/70', busy === k.action && 'animate-pulse', edit && 'cursor-grab', picked && 'outline outline-2 outline-offset-2 outline-sky-400')}>
+                        className={cx('aspect-square whitespace-pre-line rounded-lg px-0.5 text-center text-[10.5px] font-bold leading-tight 2xl:text-[11px] shadow transition hover:brightness-125 disabled:opacity-60', k.onAir && 'ring-2 ring-red-300', k.active && !k.onAir && 'ring-2 ring-white/70', busy === k.action && 'animate-pulse', edit && 'cursor-grab', picked && 'outline outline-2 outline-offset-2 outline-sky-400')}>
                         {k.text.replace(/\\n/g, '\n')}
                       </button>
                     ) : p.dsk && p.dsk[0] === r && p.dsk[1] === c ? (
@@ -180,7 +162,8 @@ function Show({ data }: { data: ShowData }) {
             );
           })}
         </div>
-      </Panel>
+      </Section>
+      <Section id="show:champions" title="Defending champions" icon="results" open={false} sum={data.config.championsTeam || 'HUN'}><Champions config={data.config} onSave={(patch) => persist(patch)} /></Section>
       <BreakScene data={data} onSaved={refresh} />
       <TickerLangsPanel />
       <CompanionSetup data={data} onSaved={refresh} />
@@ -287,17 +270,12 @@ function BreakScene({ data, onSaved }: { data: ShowData; onSaved: () => void }) 
   const toast = useToast();
   const mixDo = async (a: 'mixloop' | 'mixnext') => { try { await api.post(`/api/show/do?a=${a}`); } catch (e) { toast.error(e); } finally { onSaved(); } };
   return (
-    <Panel title="Break scene" right={<Button size="sm" variant="primary" disabled={!dirty} onClick={save}>Save</Button>}>
-      <div className="max-w-3xl">
-        <div className="space-y-2">
-          <div className="text-xs font-semibold text-ink-300">Overlay channels</div>
-          <div className="flex gap-2">
-            {([['L-bar', 'breakLbarLayer', 2, 2], ['Ticker', 'breakTickerLayer', 3, 2], ['Schedule / results', 'breakBoardLayer', 4, 2], ['Top ticker', 'tickerTopLayer', 2, 1]] as const).map(([label, k, d, min]) => (
-              <label key={k} className="block text-xs text-ink-400">{label}<input type="number" min={min} max={4} className="input mt-1 w-16 py-1 text-sm" value={c[k] ?? d} onChange={(e) => setC({ ...c, [k]: Number(e.target.value) || d })} /></label>
-            ))}
-          </div>
+    <Section id="show:Break scene" title="Break scene" icon="clock" open={false} warn={dirty} sum={dirty ? 'not saved yet' : `boards change every ${c.rotateSeconds} s${(c.breakMix ?? 0) >= 2 ? ` · clean break on Mix ${c.breakMix}` : ''}`} right={<Button size="sm" variant="primary" disabled={!dirty} onClick={save}>Save</Button>}>
+      <div className="grid items-start gap-x-10 gap-y-6 xl:grid-cols-2">
+        <div className="space-y-3">
+          <GroupHead>What it shows</GroupHead>
           {data.breakGroups.length > 0 && (
-            <div className="text-xs text-ink-400">Group results shown
+            <div className="text-[13px] text-ink-400">Group results shown
               <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                 {data.breakGroups.map((g) => {
                   const shown = c.breakFleets.length ? c.breakFleets.filter((id) => data.breakGroups.some((x) => x.id === id)) : data.breakShown;
@@ -312,18 +290,30 @@ function BreakScene({ data, onSaved }: { data: ShowData; onSaved: () => void }) 
               <span className="text-ink-500">None ticked: every group but the Last Chance Race.</span>
             </div>
           )}
-          <label className="flex items-center gap-2 text-xs text-ink-300"><input type="checkbox" checked={c.breakSchedule !== false} onChange={(e) => setC({ ...c, breakSchedule: e.target.checked })} /> Day schedule in the switching (off: the scene starts on the first group results)</label>
-          <label className="flex items-center gap-2 text-xs text-ink-300"><input type="checkbox" checked={c.breakAuto} onChange={(e) => setC({ ...c, breakAuto: e.target.checked })} /> Switch day schedule / group results by itself</label>
-          <label className="block text-xs text-ink-400">Switch every (s)<input type="number" min={4} max={120} className="input mt-1 w-20 py-1 text-sm" value={c.rotateSeconds} onChange={(e) => setC({ ...c, rotateSeconds: Number(e.target.value) || 30 })} /></label>
-          <label className="block text-xs text-ink-400">Out animation before the next board (ms)<input type="number" min={0} max={5000} step={100} className="input mt-1 w-24 py-1 text-sm" value={c.breakOutMs} onChange={(e) => setC({ ...c, breakOutMs: Math.max(0, Number(e.target.value) || 0) })} /></label>
-          <label className="block text-xs text-ink-400">Team comparison: wait for the flags' out animation (ms)<input type="number" min={0} max={3000} step={100} className="input mt-1 w-24 py-1 text-sm" value={c.flagChangeMs ?? 500} onChange={(e) => setC({ ...c, flagChangeMs: Math.max(0, Number(e.target.value) || 0) })} /></label>
-          <label className="block text-xs text-ink-400" title="All the time (on air or not), for the ATEM: the copies of the day schedule and of each group's results named with 2 (ssl_schedule 2, ssl_results_H 2…) come in and go out in turn on the board channel of this vMix Mix, with their own animations, every board switch time; the L-bar's copy (ssl_lbar 2) stays in on the L-bar channel and changes look with the L-bar. No ticker. UNDO and ALL OUT leave these channels alone. 0 = off.">Clean break (no ticker) on Mix (0 = off)<input type="number" min={0} max={16} step={1} className="input mt-1 w-24 py-1 text-sm" value={c.breakMix ?? 0} onChange={(e) => setC({ ...c, breakMix: Math.max(0, Math.min(16, Number(e.target.value) || 0)) })} /></label>
+          <label className="flex items-center gap-2 text-[13px] text-ink-300"><input type="checkbox" checked={c.breakSchedule !== false} onChange={(e) => setC({ ...c, breakSchedule: e.target.checked })} /> Day schedule in the switching (off: the scene starts on the first group results)</label>
+          <label className="flex items-center gap-2 text-[13px] text-ink-300"><input type="checkbox" checked={c.breakAuto} onChange={(e) => setC({ ...c, breakAuto: e.target.checked })} /> Switch day schedule / group results by itself</label>
+          <GroupHead>Timing</GroupHead>
+          <div className="flex flex-wrap items-end gap-4">
+          <label className="block text-[13px] text-ink-400">Switch every (s)<input type="number" min={4} max={120} className="input mt-1 !w-24" value={c.rotateSeconds} onChange={(e) => setC({ ...c, rotateSeconds: Number(e.target.value) || 30 })} /></label>
+          <label className="block text-[13px] text-ink-400">Out animation before the next board (ms)<input type="number" min={0} max={5000} step={100} className="input mt-1 !w-24" value={c.breakOutMs} onChange={(e) => setC({ ...c, breakOutMs: Math.max(0, Number(e.target.value) || 0) })} /></label>
+          <label className="block text-[13px] text-ink-400">Team comparison: wait for the flags' out animation (ms)<input type="number" min={0} max={3000} step={100} className="input mt-1 !w-24" value={c.flagChangeMs ?? 500} onChange={(e) => setC({ ...c, flagChangeMs: Math.max(0, Number(e.target.value) || 0) })} /></label>
+          </div>
+          <GroupHead>Overlay channels</GroupHead>
+          <div className="flex gap-2">
+            {([['L-bar', 'breakLbarLayer', 2, 2], ['Ticker', 'breakTickerLayer', 3, 2], ['Schedule / results', 'breakBoardLayer', 4, 2], ['Top ticker', 'tickerTopLayer', 2, 1]] as const).map(([label, k, d, min]) => (
+              <label key={k} className="block text-[13px] text-ink-400">{label}<input type="number" min={min} max={4} className="input mt-1 !w-20" value={c[k] ?? d} onChange={(e) => setC({ ...c, [k]: Number(e.target.value) || d })} /></label>
+            ))}
+          </div>
+        </div>
+        <div className="space-y-3">
+          <GroupHead>Clean break on a vMix Mix</GroupHead>
+          <label className="block text-[13px] text-ink-400" title="All the time (on air or not), for the ATEM: the copies of the day schedule and of each group's results named with 2 (ssl_schedule 2, ssl_results_H 2…) come in and go out in turn on the board channel of this vMix Mix, with their own animations, every board switch time; the L-bar's copy (ssl_lbar 2) stays in on the L-bar channel and changes look with the L-bar. No ticker. UNDO and ALL OUT leave these channels alone. 0 = off.">Clean break (no ticker) on Mix (0 = off)<input type="number" min={0} max={16} step={1} className="input mt-1 !w-24" value={c.breakMix ?? 0} onChange={(e) => setC({ ...c, breakMix: Math.max(0, Math.min(16, Number(e.target.value) || 0)) })} /></label>
           {(c.breakMix ?? 0) >= 2 && <div className="flex gap-3">
-            <label className="block text-xs text-ink-400">Mix: boards channel<input type="number" min={5} max={8} step={1} className="input mt-1 w-20 py-1 text-sm" value={c.mixBoardLayer ?? 6} onChange={(e) => setC({ ...c, mixBoardLayer: Math.max(5, Math.min(8, Number(e.target.value) || 6)) })} /></label>
-            <label className="block text-xs text-ink-400">Mix: L-bar channel (0 = none)<input type="number" min={0} max={8} step={1} className="input mt-1 w-20 py-1 text-sm" value={c.mixLbarLayer ?? 5} onChange={(e) => setC({ ...c, mixLbarLayer: Math.max(0, Math.min(8, Number(e.target.value) || 0)) })} /></label>
-            <label className="flex items-center gap-2 self-end text-xs text-ink-400" title="On (default): counted from 0, as the show's vMix takes it (Mix=1 for Mix 2). Off: Mix=2 for Mix 2."><input type="checkbox" checked={!!c.mixZeroBased} onChange={(e) => setC({ ...c, mixZeroBased: e.target.checked })} /> Mix counted from 0</label>
+            <label className="block text-[13px] text-ink-400">Mix: boards channel<input type="number" min={5} max={8} step={1} className="input mt-1 !w-24" value={c.mixBoardLayer ?? 6} onChange={(e) => setC({ ...c, mixBoardLayer: Math.max(5, Math.min(8, Number(e.target.value) || 6)) })} /></label>
+            <label className="block text-[13px] text-ink-400">Mix: L-bar channel (0 = none)<input type="number" min={0} max={8} step={1} className="input mt-1 !w-24" value={c.mixLbarLayer ?? 5} onChange={(e) => setC({ ...c, mixLbarLayer: Math.max(0, Math.min(8, Number(e.target.value) || 0)) })} /></label>
+            <label className="flex items-center gap-2 self-end text-[13px] text-ink-400" title="On (default): counted from 0, as the show's vMix takes it (Mix=1 for Mix 2). Off: Mix=2 for Mix 2."><input type="checkbox" checked={!!c.mixZeroBased} onChange={(e) => setC({ ...c, mixZeroBased: e.target.checked })} /> Mix counted from 0</label>
           </div>}
-          {(c.breakMix ?? 0) >= 2 && <div className="space-y-1 rounded border border-ink-800 p-2 text-xs text-ink-400">
+          {(c.breakMix ?? 0) >= 2 && <div className="space-y-1 rounded border border-ink-800 p-2 text-[13px] text-ink-400">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-ink-200">The Mix is started in vMix (your Companion key: ssl_lbar 2 on 5, ssl_schedule 2 on 6). Here only the boards on channel {c.mixBoardLayer ?? 6} switch.</span>
               <Button size="sm" variant={data.config.mixLoopOn !== false ? 'primary' : undefined} title="Off: the boards stop switching and stay as they are. On: the next board at once, then every switch time. Same as the MIX LOOP key on AFTER / BREAK." onClick={() => mixDo('mixloop')}>Mix loop: {data.config.mixLoopOn !== false ? 'ON' : 'OFF'}</Button>
@@ -346,7 +336,7 @@ function BreakScene({ data, onSaved }: { data: ShowData; onSaved: () => void }) 
               <span className="text-ink-500">None ticked: the groups of the break scene.</span>
             </div>}
           </div>}
-          {(c.breakMix ?? 0) >= 2 && data.mixStatus && <div className="text-xs text-ink-400">
+          {(c.breakMix ?? 0) >= 2 && data.mixStatus && <div className="text-[13px] text-ink-400">
             Mix {c.breakMix}: {data.mixStatus.board || 'no board yet'}{data.mixStatus.lbar ? ` + ${data.mixStatus.lbar}` : ''}
             {data.mixStatus.missing.length > 0 && <div className="text-amber-400">Missing in vMix: {data.mixStatus.missing.join(', ')}</div>}
             {data.mixStatus.boards && data.mixStatus.boards.length > 0 && <div>In turn: {data.mixStatus.boards.join(' → ')}{data.mixStatus.nextAt ? ` · next at ${new Date(data.mixStatus.nextAt).toLocaleTimeString()}` : data.mixStatus.loop === false ? ' · loop off' : ''}</div>}
@@ -355,8 +345,9 @@ function BreakScene({ data, onSaved }: { data: ShowData; onSaved: () => void }) 
               {data.mixStatus.log!.map((l, i) => <div key={i} className={cx('font-mono', l.ok ? 'text-ink-400' : 'text-red-400')}>{new Date(l.at).toLocaleTimeString()} {l.q} → {l.answer}</div>)}
             </details>}
           </div>}
-          <label className="block text-xs text-ink-400" title="An L-bar title with a Swap picture (L-bar_switch.gtzip) changes look while it is on air: only the parts that differ cross-fade. 0 = off.">L-bar switch: change look every (s, 0 = off)<input type="number" min={0} max={300} step={1} className="input mt-1 w-24 py-1 text-sm" value={c.lbarSwapSeconds ?? 8} onChange={(e) => setC({ ...c, lbarSwapSeconds: Math.max(0, Math.min(300, Number(e.target.value) || 0)) })} /></label>
-          <div className="text-xs text-ink-400">
+          <GroupHead>L-bar with two looks</GroupHead>
+          <label className="block text-[13px] text-ink-400" title="An L-bar title with a Swap picture (L-bar_switch.gtzip) changes look while it is on air: only the parts that differ cross-fade. 0 = off.">L-bar switch: change look every (s, 0 = off)<input type="number" min={0} max={300} step={1} className="input mt-1 !w-24" value={c.lbarSwapSeconds ?? 8} onChange={(e) => setC({ ...c, lbarSwapSeconds: Math.max(0, Math.min(300, Number(e.target.value) || 0)) })} /></label>
+          <div className="text-[13px] text-ink-400">
             {!data.lbarSwap?.length ? <span>L-bar switch: no title with a Swap picture in vMix (load L-bar_switch.gtzip).</span>
               : data.lbarSwap.map((x, i) => (
                 <div key={i} className={x.error ? 'text-red-300' : ''}>
@@ -367,10 +358,10 @@ function BreakScene({ data, onSaved }: { data: ShowData; onSaved: () => void }) 
               ))}
           </div>
           <LbarLooks looks={data.lbarLooks} />
-          <p className="text-xs text-ink-500">BREAK SCENE brings in three inputs, each on its own overlay channel with its own animations: the L-bar (ssl_lbar), the ticker (ssl_ticker: the one picked last, else the automatic one) and the day schedule (if ticked), which then switches with the results of the groups picked. Each group can have its own results input, ssl_results_H, ssl_results_I…, with its own RESULTS key on the AFTER / BREAK page. NEXT SLIDE switches the board by hand, a TICKER key (one per ticker, on the AFTER / BREAK page) puts that ticker on; AUTO SWITCH turns the timed switching on or off. TICKER ON / OFF puts the ticker (ssl_ticker) on its channel alone, without the scene, so it stays on under boards and lower thirds; TOP TICKER ON / OFF does the same for the top ticker (ssl_ticker_top, its versions in General graphics → Top ticker) on its own channel. The break scene's L-bar or board takes the place of the top ticker when they share a channel.</p>
         </div>
       </div>
-    </Panel>
+      <div className="mt-5"><Help title="How the break scene works"><p>BREAK SCENE brings in three inputs, each on its own overlay channel with its own animations: the L-bar (ssl_lbar), the ticker (ssl_ticker: the one picked last, else the automatic one) and the day schedule (if ticked), which then switches with the results of the groups picked. Each group can have its own results input, ssl_results_H, ssl_results_I…, with its own RESULTS key on the AFTER / BREAK page. NEXT SLIDE switches the board by hand, a TICKER key (one per ticker, on the AFTER / BREAK page) puts that ticker on; AUTO SWITCH turns the timed switching on or off. TICKER ON / OFF puts the ticker (ssl_ticker) on its channel alone, without the scene, so it stays on under boards and lower thirds; TOP TICKER ON / OFF does the same for the top ticker (ssl_ticker_top, its versions in General graphics → Top ticker) on its own channel. The break scene's L-bar or board takes the place of the top ticker when they share a channel.</p></Help></div>
+    </Section>
   );
 }
 
@@ -405,7 +396,7 @@ function CompanionSetup({ data, onSaved }: { data: ShowData; onSaved: () => void
     } catch (e) { toast.error(e); } finally { setPushing(false); onSaved(); }
   };
   return (
-    <Panel title="Companion" right={<>
+    <Section id="show:Companion" title="Companion" icon="exchange" open={false} warn={!!st?.error} sum={!st?.enabled ? 'live keys off' : st.error ? 'the last push failed' : st.at ? `${st.sent ?? 0} keys sent at ${new Date(st.at).toLocaleTimeString('en-GB')}` : 'nothing sent yet'} right={<>
       <Button size="sm" disabled={pushing || !st?.enabled} onClick={push}>{pushing ? 'Pushing…' : 'Push to Companion now'}</Button>
       <Button size="sm" variant="primary" disabled={!dirty && url === (data.companionUrl || '')} onClick={saveAll}>Save</Button>
     </>}>
@@ -427,6 +418,7 @@ function CompanionSetup({ data, onSaved }: { data: ShowData; onSaved: () => void
           : st.at ? `Last push ${new Date(st.at).toLocaleTimeString()}: ${st.sent ?? 0} keys sent${st.missing ? `, ${st.missing} places Companion has no button for (import the preset again)` : ''}.`
           : 'Nothing pushed yet.'}
       </p>
+      <div className="mt-4"><Help title="First time: put the keys on the Stream Decks">
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-300">
         <li>Download the preset (from the dashboard opened at the address Companion will call). It holds every page in one file: deck 1 on pages 1–2, deck 2 on pages 3–6 (TEAMS, BUGS OFTEN, BUGS RARE, TICKERS), the fallback on page 8, a page per place of the stage's groups on pages 9–24 in group order (A1–A4, B1…; a place with no team yet is named by the place), then COMPARE (25) and PEOPLE (26) ({teams.length} places: {teams.map((p) => p.name).join(', ') || 'none yet'}).
           <div className="mt-2"><a className="rounded bg-accent-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-600" href={`/api/show/preset.companionconfig?base=${encodeURIComponent(origin)}`} download>Download Companion preset</a></div>
@@ -436,6 +428,7 @@ function CompanionSetup({ data, onSaved }: { data: ShowData; onSaved: () => void
         <li>After that import, changes in the key editor, teams, line-ups, announcements and tickers reach the decks by themselves: each key runs whatever is at its place now, and its text and colour are sent live. Putting a team into a group's place needs no new import: its page and its TEAMS key take the team at once. Download and import again only when the page-switching keys change or the stage's groups change (more places, another stage).</li>
         <li>The last key of the bottom row is the ATEM downstream key (DSK) on every page. TITLES (AFTER / BREAK) puts Rolling_Titles on overlay channel 8 at once, held on its first frame, plays the video 3 seconds later, and takes it off on a second press. The fallback page works without the dashboard: it toggles the graphics straight in vMix with the data they last had.</li>
       </ol>
-    </Panel>
+      </Help></div>
+    </Section>
   );
 }

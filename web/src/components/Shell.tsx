@@ -121,7 +121,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
   const link = (it: Item) => (
     <li key={it.to}>
       <NavLink to={it.to} end={it.end} title={small ? it.label : it.keys && `${it.label} (key ${it.keys})`} className={({ isActive }) => cx('flex h-8 items-center gap-2.5 rounded-md text-sm', small ? 'justify-center' : 'px-2',
-        isActive ? 'bg-accent-500/15 font-medium text-accent-300' : 'text-ink-300 hover:bg-ink-800 hover:text-ink-50')}>
+        isActive ? 'bg-accent-500/15 font-medium text-accent-300 shadow-[inset_3px_0_0_rgb(var(--accent-500))]' : 'text-ink-300 hover:bg-ink-800 hover:text-ink-50')}>
         <Icon name={it.icon} size={17} />
         {!small && <span className="min-w-0 flex-1 truncate">{it.label}</span>}
         {it.to === '/racing/signals' && signal && !small && <span className={cx('h-2 w-2 rounded-full', signal.tone)} title={signal.text} />}
@@ -201,12 +201,37 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
     <header className="sticky top-0 z-30 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-800 bg-ink-900 px-3 py-1 lg:px-6">
       <button onClick={onMenu} aria-label="Open the menu" className="grid h-8 w-8 place-items-center rounded-md text-ink-300 hover:bg-ink-800 md:hidden"><Icon name="menu" size={18} /></button>
       <Crumbs />
+      <Status />
       <div className="ml-auto flex items-center gap-2">
         <div className="hidden lg:block"><StagePicker /></div>
         <div className="lg:hidden"><Popover width={300} button={({ toggle }) => <button onClick={toggle} className="rounded-md border border-ink-700 px-2 py-1 text-xs font-medium text-ink-300">Day & stage</button>}>{() => <div className="p-2"><StagePicker /></div>}</Popover></div>
         <CommentatorLinkButton />
       </div>
     </header>
+  );
+}
+
+interface Tally { vmix: boolean; onAir: { id: string; label: string; overlay: number }[]; stations: { from: string; behindMs: number; replay: boolean }[] }
+/** The state of the show on every page: what is on air, vMix, the trackers, the 3D. Each one leads to its page. */
+function Status() {
+  const q = useQuery({ queryKey: ['tally'], queryFn: () => api.get<Tally>('/api/show/tally'), refetchInterval: 2000 });
+  const ov = useOverview(), t = q.data, air = t?.onAir ?? [], rc = ov.data?.receiver, age = rc?.lastAt ? (Date.now() - rc.lastAt) / 1000 : null;
+  const chip = (to: string, led: string, name: string, title: string) => <Link key={name} to={to} title={title} className="flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-ink-300 hover:bg-ink-800 hover:text-ink-50"><span className={cx('led', led)} /><span className="hidden xl:inline">{name}</span></Link>;
+  if (!t) return null;
+  return (
+    <div className="ml-2 hidden items-center gap-1 md:flex" role="status" aria-label="State of the show">
+      <Popover width={300} align="left" button={({ open, toggle }) => (
+        <button onClick={toggle} aria-expanded={open} className={cx('flex h-8 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold', air.length ? 'tally' : 'bg-ink-800 font-medium text-ink-400 hover:text-ink-50')}>{air.length ? `On air ${air.length}` : 'Nothing on air'}</button>
+      )}>
+        {(close) => <div className="p-1">
+          {air.map((g) => <Link key={g.id} onClick={close} to={g.id.startsWith('trk_') ? '/vmix/tracking' : '/vmix/show'} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-ink-100 hover:bg-ink-800"><span className="led bad" /><span className="min-w-0 flex-1 truncate">{g.label}</span><span className="text-xs text-ink-500">overlay {g.overlay}</span></Link>)}
+          {!air.length && <p className="px-2 py-1.5 text-ink-400">No graphic of the dashboard is on air.</p>}
+        </div>}
+      </Popover>
+      {chip('/vmix/settings#paths', t.vmix ? 'ok' : 'bad', 'vMix', t.vmix ? 'vMix answers' : 'vMix does not answer: its address is in Settings')}
+      {rc?.port ? chip('/racing/signals', rc.error ? 'bad' : age != null && age < 30 ? 'ok' : '', 'Trackers', rc.error ? `Receiver: ${rc.error}` : age == null ? 'No tracker has sent anything yet' : `Last message ${fmtAge(age)} ago`) : null}
+      {t.stations.length > 0 && chip('/vmix/tracking', t.stations.some((s) => s.replay) ? 'warn' : 'ok', '3D', t.stations.map((s) => (s.replay ? 'The 3D is playing a replay' : `The 3D is ${(s.behindMs / 1000).toFixed(1)} s behind`)).join('\n'))}
+    </div>
   );
 }
 

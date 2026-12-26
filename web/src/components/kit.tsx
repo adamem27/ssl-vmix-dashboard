@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { cx } from './ui';
 
 /** Line icons (24×24, stroke = text colour). */
@@ -38,6 +39,17 @@ const ICON = {
   play: 'M7 5l12 7-12 7z',
   check: 'M5 12.500l4.5 4.500L19 7.5',
   close: 'M6 6l12 12M18 6L6 18',
+  clock: 'M12 12m-8.500 0a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0 -17 0M12 7v5l3.5 2',
+  wind: 'M3 9h11a2.500 2.500 0 1 0-2.500-2.500M3 13h15a2.500 2.500 0 1 1-2.500 2.500M3 17h7a2 2 0 1 1-2 2',
+  text: 'M5 6h14M12 6v13M9 19h6',
+  layers: 'M12 4l8.500 4.500L12 13 3.500 8.500zM3.500 12.500L12 17l8.500-4.500M3.500 16.500L12 21l8.500-4.500',
+  cube: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9',
+  flask: 'M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8.500 3h7M7.500 15h9',
+  heart: 'M12 20s-7.500-4.700-7.500-10A4.300 4.300 0 0 1 12 7.300 4.300 4.300 0 0 1 19.500 10c0 5.300-7.500 10-7.500 10z',
+  globe: 'M12 12m-8.500 0a8.500 8.500 0 1 0 17 0a8.500 8.500 0 1 0 -17 0M3.500 12h17M12 3.500c5 5 5 12 0 17M12 3.500c-5 5-5 12 0 17',
+  folder: 'M3 6h6l2 2.500h10V19H3z',
+  save: 'M12 4v11M7.500 10.500L12 15l4.500-4.500M4 19h16',
+  bell: 'M6 17V11a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4',
 } as const;
 export type IconName = keyof typeof ICON;
 export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
@@ -171,3 +183,56 @@ export function Menu({ items, label = 'More', button, width = 220, align }: { it
 
 /** Boat colour next to its code. */
 export const Colour = ({ c }: { c: string | null | undefined }) => <span className="mr-2 inline-block h-4 w-1 rounded-full align-middle" style={{ background: c ?? '#f08a1c' }} />;
+
+// ---------- controls: one look for every choice ----------
+/** One choice out of a few, as a row of keys (put several side by side). */
+export function Seg({ on, onClick, children, wide, title }: { on: boolean; onClick: () => void; children: ReactNode; wide?: boolean; title?: string }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={onClick} title={title}
+      className={cx('min-h-8 rounded-md border px-2.5 py-1 text-[13px] font-semibold tabular-nums transition-colors', wide && 'flex-1',
+        on ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-850 text-ink-300 hover:border-ink-600 hover:text-ink-50')}>
+      {children}
+    </button>
+  );
+}
+
+/** Something that is on or off: what it does on the left, the switch on the right. */
+export function Switch({ on, onChange, children, hint, tone = 'accent' }: { on: boolean; onChange: (v: boolean) => void; children: ReactNode; hint?: ReactNode; tone?: 'accent' | 'amber' }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className="flex w-full items-center gap-3 rounded-md py-1 text-left">
+      <span className="min-w-0 flex-1"><span className="block text-sm text-ink-100">{children}</span>{hint && <span className="block text-xs text-ink-500">{hint}</span>}</span>
+      <span className={cx('relative h-6 w-11 shrink-0 rounded-full transition-colors', on ? (tone === 'amber' ? 'bg-amber-500' : 'bg-accent-500') : 'bg-ink-700')}>
+        <span className={cx('absolute top-1 h-4 w-4 rounded-full bg-white shadow transition-all', on ? 'left-6' : 'left-1')} />
+      </span>
+    </button>
+  );
+}
+
+export interface SideItem { key: string; label: string; icon: IconName; sub?: ReactNode; warn?: boolean }
+/** The parts of a page on the left, the chosen one on the right: no scrolling through everything. The choice is in the
+ * address (#key), so a link can open a part. */
+export function SidePage({ items, children, label }: { items: readonly SideItem[]; children: (key: string) => ReactNode; label: string }) {
+  const nav = useNavigate(), { hash, pathname } = useLocation(), store = `part:${pathname}`;
+  const [kept] = useState(() => { try { return localStorage.getItem(store); } catch { return null; } });
+  const key = [hash.slice(1), kept].find((k) => items.some((i) => i.key === k)) ?? items[0].key;
+  useEffect(() => { try { localStorage.setItem(store, key); } catch { /* storage unavailable */ } }, [store, key]);
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
+      <nav aria-label={label} className="lg:sticky lg:top-16">
+        <ul className="flex gap-1 overflow-x-auto lg:block lg:space-y-1">
+          {items.map((i) => (
+            <li key={i.key} className="shrink-0">
+              <button type="button" aria-current={i.key === key ? 'page' : undefined} onClick={() => nav(`#${i.key}`, { replace: true })}
+                className={cx('flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left', i.key === key ? 'bg-accent-500/15' : 'hover:bg-ink-800')}>
+                <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-lg', i.key === key ? 'bg-accent-500 text-white' : 'bg-ink-800 text-ink-400')}><Icon name={i.icon} size={16} /></span>
+                <span className="min-w-0 flex-1"><span className={cx('block truncate text-sm font-medium', i.key === key ? 'text-accent-300' : 'text-ink-100')}>{i.label}</span>{i.sub != null && <span className="block truncate text-xs text-ink-500">{i.sub}</span>}</span>
+                {i.warn && <span className="led warn" />}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className="min-w-0 space-y-4" key={key}>{children(key)}</div>
+    </div>
+  );
+}

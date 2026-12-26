@@ -17,7 +17,8 @@ function fakeDist(dir: string) {
   fs.writeFileSync(path.join(dir, 'commentator.html'), '<script type="module" src="/assets/commentator-A.js"></script><link rel="stylesheet" href="/assets/src-C.css">');
   fs.writeFileSync(path.join(dir, 'assets', 'commentator-A.js'), 'import{a}from"./src-B.js";');
   fs.writeFileSync(path.join(dir, 'assets', 'src-B.js'), 'export const a=1;');
-  fs.writeFileSync(path.join(dir, 'assets', 'src-C.css'), 'body{}');
+  fs.writeFileSync(path.join(dir, 'assets', 'src-C.css'), '@font-face{src:url(/assets/inter-D.woff2)}');
+  fs.writeFileSync(path.join(dir, 'assets', 'inter-D.woff2'), 'font');
   fs.writeFileSync(path.join(dir, 'assets', 'index-main.js'), 'the whole dashboard');
   return dir;
 }
@@ -44,7 +45,8 @@ describe('static commentator page', () => {
     expect(site.folderName()).toMatch(/^komentator-[a-z0-9]{8,}$/);
     expect(s.url).toBe(`https://komentator.example.com/${site.folderName()}/index.html`);
     expect(fs.readFileSync(path.join(folder, 'index.html'), 'utf8')).toContain('src="assets/commentator-A.js"');
-    expect(fs.readdirSync(path.join(folder, 'assets')).sort()).toEqual(['commentator-A.js', 'src-B.js', 'src-C.css']);
+    expect(fs.readdirSync(path.join(folder, 'assets')).sort()).toEqual(['commentator-A.js', 'inter-D.woff2', 'src-B.js', 'src-C.css']);
+    expect(fs.readFileSync(path.join(folder, 'assets', 'src-C.css'), 'utf8')).toContain('url(inter-D.woff2)'); // relative: the page lies in a folder
     const data = JSON.parse(fs.readFileSync(path.join(folder, 'data.json'), 'utf8'));
     const sets = data.routes['/api/fleet-sets'];
     expect(sets[0].name).toBe('Group stage');
