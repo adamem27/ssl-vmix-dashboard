@@ -82,7 +82,7 @@ export function Shell() {
 
 /** Pages with the usual margins (Commentator and Draw fill the window themselves). */
 export function Padded() {
-  return <main className="min-w-0 flex-1 px-4 py-4 lg:px-6 lg:py-5"><Outlet /></main>;
+  return <main className="min-w-0 flex-1 px-4 py-4 lg:px-6 lg:py-5"><CopyNote /><Outlet /></main>;
 }
 
 function useShortcuts(find: () => void) {
@@ -115,8 +115,9 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
   const fold = (k: string) => setShut((o) => { const n = { ...o, [k]: !o[k] }; store.set('nav-shut', JSON.stringify(n)); return n; });
   const live = liveNow(ov.data);
   const rc = ov.data?.receiver, age = rc?.lastAt ? (Date.now() - rc.lastAt) / 1000 : null;
-  const signal = !rc ? null : rc.error ? { tone: 'bg-red-400', text: `Receiver: ${rc.error}` } : !rc.port ? { tone: 'bg-ink-600', text: 'Tracker receiver is off' }
-    : { tone: age != null && age < 30 ? 'bg-emerald-400' : 'bg-ink-600', text: `Trackers send to port ${rc.port} · ${age == null ? 'no data yet' : `last message ${fmtAge(age)} ago`}` };
+  const cloud = ov.data?.relay;
+  const signal = !rc ? null : cloud?.on && cloud.state !== 'connected' ? { tone: 'bg-red-400', text: `Trackers through the cloud: ${cloud.error || 'connecting'}` } : rc.error ? { tone: 'bg-red-400', text: `Receiver: ${rc.error}` } : !rc.port ? { tone: 'bg-ink-600', text: 'Tracker receiver is off' }
+    : { tone: age != null && age < 30 ? 'bg-emerald-400' : 'bg-ink-600', text: `Trackers send to ${cloud?.on ? cloud.url.replace(/^https?:\/\//, '') : `port ${rc.port}`} · ${age == null ? 'no data yet' : `last message ${fmtAge(age)} ago`}` };
   const link = (it: Item) => (
     <li key={it.to}>
       <NavLink to={it.to} end={it.end} title={small ? it.label : it.keys && `${it.label} (key ${it.keys})`} className={({ isActive }) => cx('flex h-8 items-center gap-2.5 rounded-md text-sm', small ? 'justify-center' : 'px-2',
@@ -305,4 +306,11 @@ function Finder({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
+}
+
+/** On the dashboard in the cloud: what is typed here is replaced by the studio's. */
+function CopyNote() {
+  const ov = useOverview();
+  if (!ov.data?.copy) return null;
+  return <p className="mb-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">This is the copy of the studio's dashboard, for the public player and the trackers. Set up races in the studio: changes to races, teams and buoys made here are replaced.</p>;
 }

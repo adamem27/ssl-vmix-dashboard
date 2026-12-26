@@ -15,7 +15,8 @@ import { getSetDetail, listSets } from '../fleets.js';
 import { currentStage } from '../workbookSheets.js';
 import { getResults, pointsOf } from '../results.js';
 import { groupLabel } from '../groups.js';
-import { TrackingFeed, FeedSnapshot } from './feed.js';
+import { MAX_DELAY_S, TrackingFeed, FeedSnapshot } from './feed.js';
+import { stations } from '../racing/stations.js';
 import { isOwnBase, liveSource, ownRaces, ownSource, recordingSource, ReplayClock, simSource, TrackingSource } from './source.js';
 import { syntheticRace, Scenario, SCENARIOS } from './synthetic.js';
 import { trackingMap } from './map.js';
@@ -54,8 +55,8 @@ export const trackingConfigSchema = z.object({
   /** the two boats of the head to head, by place in the race (1 = leader) */
   h2h: z.tuple([z.number().int().min(1).max(8), z.number().int().min(1).max(8)]).default([1, 2]),
   staleAfterS: z.number().int().min(5).max(600).default(30),
-  /** everything shown this many seconds late, to match the pictures from the water (0 = as it comes) */
-  delayS: z.number().min(0).max(15).default(0),
+  /** everything shown this many seconds late, to match the pictures from the water (0 = as it comes); the 3D picture follows it */
+  delayS: z.number().min(0).max(MAX_DELAY_S).default(0),
   /** the boards' distances refresh this often (s); a change of places shows once it has held this long too */
   boardRefreshS: z.number().min(1).max(10).default(2),
   /** how the boards measure progress on a leg: course = along the line mark to mark; auto = along the wind axis, the wind
@@ -578,7 +579,7 @@ export class TrackingEngine {
     const c = this.config;
     const ctx = this.fieldContext(s);
     return {
-      config: c, hasToken: hasTrackingToken(this.ctx.db),
+      config: c, hasToken: hasTrackingToken(this.ctx.db), stations: stations(),
       source: s.source, replay: this.replayInfo, clock: this.clock?.state() ?? null,
       now: s.now, clockOffsetS: Math.round(this.feed.clockOffset / 1000), phase: s.phase, race: s.race, races: s.races, dataAgeS: s.dataAgeS, lastError: s.lastError, requests: s.requests,
       // timing at mark: the course's marks to pick from, the one the board shows now and the one it would by itself

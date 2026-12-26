@@ -86,6 +86,8 @@ Spawn one actor per boat and per element. `course` lists the order of marks, lin
 | `stale` | No position for over 10 s: the boat stands at its last place. After 15 s it comes with `visible: false` |
 | `done` | The boat has finished or is out of the race (DNF, OCS…): its tracker may go silent without a warning |
 
+Live frames also carry `late` (ms the feed is behind real time) and `onAir` (ms, the delay of the graphics on air, TRACKING GFX → Data delay; 0 = none). To show the same moment as the graphics, play `onAir - late` ms behind the newest frame; that needs to be at least about a second.
+
 Buoys are on RIBs and move (laid, shifted for a course change, towed home): always use the element positions from each frame.
 
 ### `event`
@@ -104,7 +106,10 @@ Kinds: `start`, `rounding` (data: index, label), `finish`, `tack`, `gybe`, `pena
 {"type":"pause"}
 {"type":"play"}
 {"type":"scene"}
+{"type":"shown","t":1797181000000,"replay":false}
 ```
+
+`shown`, once a second in a live race: the moment on the renderer's screen (`replay`: an earlier one on purpose). TRACKING GFX shows beside its Data delay whether the picture and the graphics are at the same moment.
 
 ## Unreal Engine sketch
 

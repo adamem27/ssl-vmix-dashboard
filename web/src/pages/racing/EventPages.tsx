@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Button, cx, Empty, ErrorBox, Field, Loading, Modal, useConfirm, useToast } from '../../components/ui';
 import { Colour, Icon, Menu, MenuItem, PageHead, Pill, PillTone, Popover, Search, Tabs } from '../../components/kit';
@@ -8,7 +8,7 @@ import { SignalTable } from './Signals';
 import { ProfileDialog } from './TrackerProfile';
 import { TrackerList } from './Trackers';
 import { eventDates, NotCurrent, PlanDay } from './Events';
-import { dayKey, dayName, eventDays, fmtAge, fmtTime, allRaces, Mark, Overview, Participant, RaceItem, underWay, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { dayKey, dayName, eventDays, fmtAge, fmtTime, allRaces, Mark, Overview, Participant, RaceItem, Relay, underWay, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
 
 function Page({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return <div className="space-y-4"><PageHead title={title} sub={sub} actions={actions} />{children}</div>;
@@ -430,7 +430,8 @@ export function ImportOutputsPage() {
   const switchPub = async () => {
     try { const r = await api.put<{ on: boolean }>('/api/racing/public-site', { on: !pub }); setPub(r.on); toast.ok(r.on ? 'Open to the public.' : 'Closed to the public.'); } catch (e) { toast.error(e); }
   };
-  const frame = `<iframe src="${origin}/live" title="Race tracking" style="width:100%;height:600px;border:0" allow="fullscreen" loading="lazy"></iframe>`;
+  const site = ov?.relay?.on && ov.relay.copy ? ov.relay.url : origin; // the public watches the copy in the cloud, not the studio
+  const frame = `<iframe src="${site}/live" title="Race tracking" style="width:100%;height:600px;border:0" allow="fullscreen" loading="lazy"></iframe>`;
   const links: [string, string, string][] = [
     ['2D player', `${origin}/player.html`, 'Full-screen map with replay, for a monitor or a vMix Browser input. Add ?race=ID.'],
     ['Georacing-style API', `${origin}/gr?event=own&data=races`, 'The same shape as apiv3.georacing.com: other tools and TRACKING GFX read it (data=races, actors, live&race=ID, ranks, splittimes).'],
@@ -463,7 +464,7 @@ export function ImportOutputsPage() {
             <div className="font-semibold text-ink-50">Race module for your website</div>
             <p className="text-sm text-ink-400">Map, ranking, replay and the list of races in one frame. It opens the live race, or the latest one; add ?race=ID for a fixed race.</p>
           </div>
-          <a className="text-sm font-semibold text-accent-300 hover:underline" href="/live" target="_blank" rel="noreferrer">Preview</a>
+          <a className="text-sm font-semibold text-accent-300 hover:underline" href={`${site}/live`} target="_blank" rel="noreferrer">Preview</a>
           <Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(frame); toast.ok('Copied.'); }}>Copy code</Button>
         </div>
         <code className="block break-all rounded bg-ink-900 px-3 py-2 text-xs text-accent-200">{frame}</code>
@@ -472,6 +473,8 @@ export function ImportOutputsPage() {
           <Button variant={pub ? 'ghost' : 'primary'} disabled={pub === null} onClick={() => void switchPub()}>{pub ? 'Close to the public' : 'Open to the public'}</Button>
         </div>
       </section>
+      <CloudTrackers relay={ov?.relay} />
+      <Network />
       <section className="card divide-y divide-ink-800">
         {links.map(([l, url, d]) => (
           <div key={l} className="flex flex-wrap items-center gap-3 px-4 py-3">
@@ -484,5 +487,61 @@ export function ImportOutputsPage() {
       </section>
       <p className="text-xs text-ink-500">TRACKING GFX (On air → Tracking GFX) can read these races directly: choose the source “This dashboard's tracking”.</p>
     </Page>
+  );
+}
+
+/** Trackers received by a dashboard on a server in the cloud: this one connects out to it, nothing to open in the router. */
+function CloudTrackers({ relay }: { relay?: Relay }) {
+  const toast = useToast(), qc = useQueryClient();
+  const [url, setUrl] = useState<string | null>(null), [pw, setPw] = useState(''), [busy, setBusy] = useState(false);
+  if (!relay) return null;
+  const put = async (body: object) => {
+    setBusy(true);
+    try { await api.put('/api/racing/relay', body); setPw(''); setUrl(null); await qc.invalidateQueries({ queryKey: ['racing', 'overview'] }); } catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  const age = relay.lastAt ? (Date.now() - relay.lastAt) / 1000 : null;
+  const say = !relay.on ? { tone: 'bg-ink-600', text: 'Off' } : relay.state === 'connected' ? { tone: 'bg-emerald-400', text: `Connected · ${age == null ? 'no message yet' : `last message ${fmtAge(age)} ago`}` }
+    : { tone: relay.state === 'error' ? 'bg-red-400' : 'bg-amber-400', text: relay.error ? `Not connected: ${relay.error}. Trying again.` : 'Connecting…' };
+  return (
+    <section className="card space-y-3 px-4 py-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 className="mr-auto font-semibold text-ink-50">Cloud: trackers and public player</h2>
+        <span className="flex items-center gap-2 text-sm text-ink-300"><span className={cx('h-2 w-2 rounded-full', say.tone)} />{say.text}</span>
+      </div>
+      <p className="max-w-2xl text-sm text-ink-400">For a studio without a public address: the trackers send to a second dashboard on a small server, this one takes the positions from it, and the public watches the 2D player there. After a break in the internet it gets what it missed.</p>
+      {relay.on && relay.state === 'connected' && (
+        <p className={cx('text-sm', relay.copy?.error ? 'text-amber-300' : 'text-ink-300')}>
+          {!relay.copy ? 'The public player there does not get the races of this dashboard: start that server with STUDIO_COPY=1.'
+            : relay.copy.error ? `The races for the public player are not sent: ${relay.copy.error}. Trying again.` : 'The public player there follows the races set up here: boats, courses, starts and penalties go there within a second or two.'}
+        </p>
+      )}
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void put({ url: url ?? relay.url, password: pw }); }}>
+        <label className="min-w-64 flex-1 text-xs text-ink-400">Address of the dashboard in the cloud
+          <input className="input mt-1 w-full" value={url ?? relay.url} onChange={(e) => setUrl(e.target.value)} placeholder="https://trackers.example.com" spellCheck={false} />
+        </label>
+        <label className="w-52 text-xs text-ink-400">Its password
+          <input className="input mt-1 w-full" type="password" autoComplete="off" value={pw} onChange={(e) => setPw(e.target.value)} placeholder={relay.hasPassword ? 'saved' : ''} />
+        </label>
+        <Button type="submit" variant="primary" disabled={busy || !(url ?? relay.url).trim()}>{relay.on ? 'Save' : 'Connect'}</Button>
+        {relay.on && <Button type="button" disabled={busy} onClick={() => void put({ on: false })}>Disconnect</Button>}
+      </form>
+    </section>
+  );
+}
+
+/** What to type on the other computers of the studio. */
+function Network() {
+  const toast = useToast();
+  const { data: n } = useQuery({ queryKey: ['racing-network'], queryFn: () => api.get<{ open: boolean; addresses: string[] }>('/api/racing/network'), refetchInterval: 30_000 });
+  if (!n) return null;
+  return (
+    <section className="card space-y-2 px-4 py-4">
+      <h2 className="font-semibold text-ink-50">This dashboard on other computers</h2>
+      <p className="text-sm text-ink-400">{!n.open ? 'It answers only on this computer. Start it from the Mac or Windows package (or with HOST=0.0.0.0) to open it to the network.'
+        : n.addresses.length ? 'Type this address in SSL 3D (Setup → Dashboard), in Companion and in the browser of the graphics operator. All of them must be on the same network.' : 'This computer is not on any network.'}</p>
+      <div className="flex flex-wrap gap-2">
+        {n.addresses.map((a) => <button key={a} type="button" className="rounded bg-ink-900 px-2 py-1 font-mono text-sm text-accent-200 hover:bg-ink-800" title="Copy" onClick={() => { void navigator.clipboard?.writeText(a); toast.ok('Copied.'); }}>{a}</button>)}
+      </div>
+    </section>
   );
 }

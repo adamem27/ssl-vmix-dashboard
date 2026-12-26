@@ -16,6 +16,8 @@ interface GrRace { id: string; name: string; availableTime: string; startTime: s
 interface ClockState { first: number; last: number; virtual: number; shown: number; offset: number; speed: number; playing: boolean }
 export interface TrackingView {
   config: TrackingConfig; hasToken: boolean;
+  /** the 3D stations on the live feed: how far behind real time each one's picture is */
+  stations: { from: string; raceId: number; behindMs: number; replay: boolean; needMs: number }[];
   source: 'live' | 'synthetic' | 'archive' | 'recording'; replay: { kind: string; name: string } | null; clock: ClockState | null;
   now: number; clockOffsetS: number; phase: 'none' | 'before' | 'prestart' | 'racing' | 'finishing' | 'finished';
   race: GrRace | null; races: GrRace[]; dataAgeS: number | null; lastError: string; requests: number;
@@ -350,6 +352,33 @@ function RaceRow({ selected, onClick, title, sub, badge }: { selected: boolean; 
   );
 }
 
+/** Whether the 3D picture shows the same moment as the graphics; if not, what to do about it. */
+function Stations({ v, save }: { v: TrackingView; save: Save }) {
+  const air = v.config.delayS, s1 = (ms: number) => (ms / 1000).toFixed(1);
+  if (v.source !== 'live' || !v.stations.length) return null;
+  const need = Math.ceil((Math.max(...v.stations.map((s) => s.needMs)) + 500) / 500) / 2, short = v.stations.some((s) => s.needMs > air * 1000 + 100);
+  return (
+    <div className="space-y-2 rounded-md border border-ink-800 bg-ink-950/50 px-3 py-2 text-sm">
+      {v.stations.map((s, i) => {
+        const same = Math.abs(s.behindMs - air * 1000) < 500;
+        return (
+          <div key={i} className="flex items-center gap-2">
+            <span className={cx('h-2 w-2 shrink-0 rounded-full', s.replay ? 'bg-sky-400' : same ? 'bg-emerald-400' : 'bg-amber-400')} />
+            <span className="text-ink-200">3D{v.stations.length > 1 && ` (${s.from})`}: {s.replay ? 'playing a replay, the graphics stay live' : same ? `same moment as the graphics, ${s1(s.behindMs)} s behind` : `${s1(s.behindMs)} s behind, the graphics ${air.toFixed(1)} s`}</span>
+          </div>
+        );
+      })}
+      {short && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 text-xs text-amber-300">The 3D needs at least {need} s with these trackers.</span>
+          <Button size="sm" variant="primary" onClick={() => save({ delayS: need })}>Set {need} s</Button>
+        </div>
+      )}
+      {!short && v.stations.some((s) => !s.replay && Math.abs(s.behindMs - air * 1000) >= 500) && <p className="text-xs text-ink-500">It takes up to half a minute to follow a change. If it stays apart, switch on “Same delay as the graphics” in the 3D app’s Setup.</p>}
+    </div>
+  );
+}
+
 /** Where the graphics go in vMix and how late: overlays as buttons, the delay as a stepper with presets. */
 function OutputCard({ v, save }: { v: TrackingView; save: Save }) {
   const c = v.config;
@@ -372,9 +401,10 @@ function OutputCard({ v, save }: { v: TrackingView; save: Save }) {
           </select>
         </div>
       </div>
-      <Stepper label="Data delay" unit="s" value={c.delayS} min={0} max={15} step={0.5} presets={[0, 2, 4]}
-        hint="Holds the tracking back to match the boat cameras. GeoRacing itself is already ~6 s behind real time: usually 0."
+      <Stepper label="Data delay" unit="s" value={c.delayS} min={0} max={30} step={0.5} presets={[0, 2, 4, 7]}
+        hint="Holds the graphics and the 3D picture back to one moment of the race. Delay the cameras in vMix by as much. With GeoRacing, itself ~6 s behind, usually 0."
         onChange={(n) => save({ delayS: n })} />
+      <Stations v={v} save={save} />
       <Stepper label="Board refresh" unit="s" value={c.boardRefreshS} min={1} max={10} step={0.5} presets={[1, 2, 3]}
         hint="How often places and distances on the boards may change." onChange={(n) => save({ boardRefreshS: n })} />
     </section>

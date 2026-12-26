@@ -19,6 +19,7 @@ import { signals, trackerMessages } from './signals.js';
 import { autoResults, resendResults, setAutoResults } from './raceday.js';
 import { tile } from './tiles.js';
 import type { Racing } from './service.js';
+import { networkView } from './network.js';
 
 const id = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw badRequest('Bad id.'); return n; };
 const ms = (v: unknown) => (v == null || v === '' ? null : typeof v === 'number' ? v : Number.isFinite(Date.parse(String(v))) ? Date.parse(String(v)) : null);
@@ -29,7 +30,11 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   const decided = (raceId: number) => resendResults(db, live, raceId); // the committee changed a boat's result
 
   // ---------- overview, trackers, marks ----------
-  app.get('/api/racing/overview', async (req: any) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, autoResults: autoResults(db), simulating: racing.sim.running() }));
+  app.get('/api/racing/overview', async (req: any) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, relay: racing.relay.status(), copy: racing.isCopy, autoResults: autoResults(db), simulating: racing.sim.running() }));
+  // the addresses other computers open this dashboard with, and the trackers received in the cloud
+  app.get('/api/racing/network', async () => networkView(app.server.address()));
+  app.get('/api/racing/relay', async () => racing.relay.status());
+  app.put('/api/racing/relay', async (req: any) => racing.relay.set(req.body ?? {}));
   app.get('/api/racing/classes', async () => CLASSES);
   app.get('/api/racing/templates', async () => TEMPLATES);
   app.get('/api/racing/events', async () => events.eventList(db));

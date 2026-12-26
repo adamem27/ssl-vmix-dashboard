@@ -14,6 +14,7 @@ import { raceState, raceTitle, type LiveRace, type LiveRaces } from './live.js';
 import { angSigned, indexAt, kinematics, MS_TO_KN, rad, stateAt, type KPt } from './analytics/kinematics.js';
 import { windAt } from './analytics/wind.js';
 import type { RaceAnalysis } from './analytics/race.js';
+import { leaveStation, reportStation } from './stations.js';
 
 export const FEED_SCHEMA = 'ssl-tracking-feed/1';
 
@@ -163,19 +164,23 @@ function span(f: FeedRace) {
   return { from, to };
 }
 
-/** WebSocket /feed/v1 on the dashboard's HTTP server; `allowed` applies the dashboard's login to the upgrade. */
-export function attachFeed(server: http.Server, live: LiveRaces, allowed: (req: http.IncomingMessage) => boolean) {
+/** What a renderer needs beyond the feed's own delay, so a late message never stops the picture. */
+const RENDER_MS = 1000;
+
+/** WebSocket /feed/v1 on the dashboard's HTTP server; `allowed` applies the dashboard's login to the upgrade; `onAir` is
+ * the delay of the graphics on air (TRACKING GFX → Data delay, ms), told to the renderers with every live frame. */
+export function attachFeed(server: http.Server, live: LiveRaces, allowed: (req: http.IncomingMessage) => boolean, onAir: () => number = () => 0) {
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url ?? '/', 'http://x');
     if (url.pathname !== '/feed/v1') return; // other upgrade handlers run on their own
     if (!allowed(req)) { socket.write('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n'); socket.destroy(); return; }
-    wss.handleUpgrade(req, socket, head, (ws) => { try { session(ws, url, live); } catch (e) { console.error('[feed3d]', e); ws.close(1011); } });
+    wss.handleUpgrade(req, socket, head, (ws) => { try { session(ws, url, live, onAir, String(req.socket.remoteAddress ?? '').replace(/^::ffff:/, '')); } catch (e) { console.error('[feed3d]', e); ws.close(1011); } });
   });
   return wss;
 }
 
-function session(ws: WebSocket, url: URL, live: LiveRaces) {
+function session(ws: WebSocket, url: URL, live: LiveRaces, onAir: () => number, from: string) {
   const raceId = Number(url.searchParams.get('race'));
   const f = feedRace(live, raceId);
   if (!f) { ws.send(JSON.stringify({ type: 'error', message: 'race not found or no data' })); ws.close(); return; }
@@ -215,11 +220,14 @@ function session(ws: WebSocket, url: URL, live: LiveRaces) {
       else if (m.type === 'speed' && Number.isFinite(m.value)) speed = Math.max(0.1, Math.min(64, m.value));
       else if (m.type === 'pause') paused = true;
       else if (m.type === 'play') paused = false;
+      else if (m.type === 'shown' && Number.isFinite(m.t) && !replay) reportStation(ws, { from, raceId, behindMs: Math.round(Date.now() - m.t), replay: !!m.replay, needMs: Math.round(wanted()) + RENDER_MS });
       else if (m.type === 'scene') send({ ...f.scene(), mode: replay ? 'replay' : 'live', hz });
     } catch { /* ignore */ }
   });
+  let air = onAir(), airAt = Date.now();
   const timer = setInterval(() => {
     const now = Date.now();
+    if (now - airAt > 500) { airAt = now; air = onAir(); }
     if (replay && !paused) vt = Math.min(sp.to, vt + (now - lastReal) * speed);
     if (!replay) { const step = Math.max(-0.1, Math.min(0.1, (wanted() - delay) / 2000)) * (now - lastReal); delay += step; } // eased: the boats sail a tenth faster or slower meanwhile
     lastReal = now;
@@ -229,9 +237,9 @@ function session(ws: WebSocket, url: URL, live: LiveRaces) {
     if (now - sceneAt > 1000) { sceneAt = now; const s = JSON.stringify(f.scene()); if (s !== sceneNow) { sceneNow = s; send({ ...f.scene(), mode: replay ? 'replay' : 'live', hz }); } }
     events(lastT, t);
     lastT = t;
-    send(f.frame(t, seq++));
+    send(replay ? f.frame(t, seq++) : { ...f.frame(t, seq++), late: Math.round(delay), onAir: air });
   }, 1000 / hz);
-  ws.on('close', () => clearInterval(timer));
+  ws.on('close', () => { clearInterval(timer); leaveStation(ws); });
 }
 
 /** A time parameter: ms since epoch or an ISO date. */

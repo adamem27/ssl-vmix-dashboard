@@ -271,6 +271,22 @@ describe('data delay', () => {
     expect(now.now - late.now).toBe(3000);
     expect(Date.parse(now.live!.time) - Date.parse(late.live!.time)).toBe(3000);
   });
+
+  it('own tracking: the order shown is the one of the very moment on the clock', async () => {
+    const T0 = Date.parse('2026-12-07T15:05:00Z');
+    let now = T0 + 60_000;
+    // the trackers send every 5 s: the order is always of a moment 5.3 s ago, and says so
+    const frame = () => [{ time: new Date(now).toISOString(), shown: new Date(now - 5300).toISOString(), positions: [{ id: '1', type: 1, r: 1, d: (now - 5300 - T0) / 1000, lt: 1, lg: 1 }] }];
+    const race = [{ id: '7', name: 'R', available_time: new Date(T0 - 600_000).toISOString(), start_time: new Date(T0).toISOString(), end_time: new Date(T0 + 3600_000).toISOString() }];
+    const feed = new TrackingFeed({ kind: 'live', local: true, now: () => now, get: async (q) => ({ status: 200, ms: 0, text: JSON.stringify(q.data === 'races' ? race : q.data === 'live' ? frame() : []) }) });
+    for (let i = 0; i < 40; i++) { now += 1000; await feed.tick(); }
+    for (const [delay, off] of [[7000, 0.3], [12_000, 0.3], [30_000, 0.3], [2000, -3.3]]) { // too short a delay: the newest there is
+      feed.delayMs = delay;
+      const s = feed.snapshot();
+      expect(s.now).toBe(now - delay);
+      expect((s.now - Date.parse(s.live!.shown!)) / 1000).toBeCloseTo(off < 0 ? -off : off, 1);
+    }
+  });
 });
 
 describe('the texts on the graphics', () => {
