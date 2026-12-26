@@ -47,26 +47,10 @@ export function listTrackers(db, eventId) {
     const markOf = new Map(db.prepare('SELECT id, name, tracker1_id, tracker2_id FROM trk_marks WHERE event_id = ?').all(eventId).flatMap((m) => [[m.tracker1_id, m.name], [m.tracker2_id, m.name]]).filter(([k]) => k != null));
     const t = now();
     return rows.map((r) => ({
-        id: r.id, key: r.key, label: r.label, kind: r.kind, notes: r.notes, battery: r.last_battery,
+        id: r.id, key: r.key, label: r.label, kind: r.kind, notes: r.notes, state: r.state, battery: r.last_battery,
         lastFixAt: r.last_fix_at, ageS: r.last_fix_at ? Math.round((t - r.last_fix_at) / 1000) : null, lat: r.last_lat, lon: r.last_lon,
         team: teamOf.get(r.id) ?? null, mark: markOf.get(r.id) ?? null,
     }));
-}
-export function updateTracker(db, id, patch) {
-    const r = db.prepare('SELECT id FROM trk_trackers WHERE id = ?').get(id);
-    if (!r)
-        throw notFound('Tracker');
-    db.prepare('UPDATE trk_trackers SET label = COALESCE(?, label), notes = COALESCE(?, notes), kind = COALESCE(?, kind), updated_at = ? WHERE id = ?')
-        .run(patch.label ?? null, patch.notes ?? null, patch.kind ?? null, nowIso(), id);
-}
-export function addTracker(db, key, label = '') {
-    const k = key.trim();
-    if (!/^[\w:.\-]{3,64}$/.test(k))
-        throw badRequest('Tracker id: 3 to 64 letters or digits (the IMEI of a Queclink).');
-    const id = ensureTracker(db, k, { label });
-    if (label)
-        updateTracker(db, id, { label });
-    return id;
 }
 /** Races of an event that have not started yet: they follow the event's setup. */
 export const racesAhead = (db, eventId) => db.prepare(`SELECT id, fleet_id FROM trk_races WHERE event_id = ? AND status IN ('scheduled', 'postponed') AND actual_start IS NULL AND COALESCE(scheduled_start, 9e15) > ? AND notes <> '${REHEARSAL}'`).all(eventId, now());

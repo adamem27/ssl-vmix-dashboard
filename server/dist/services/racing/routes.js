@@ -10,6 +10,7 @@ import * as m from './manage.js';
 import * as courses from './raceCourses.js';
 import * as events from './events.js';
 import * as setup from './setup.js';
+import * as trackers from './trackerInfo.js';
 import { signals, trackerMessages } from './signals.js';
 import { autoResults, setAutoResults } from './raceday.js';
 import { tile } from './tiles.js';
@@ -33,8 +34,11 @@ export function registerRacingRoutes(app, db, racing) {
         return [...o.stages.flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ ...r, name: `${s.name} · ${r.name}` })))), ...o.otherRaces].map((r) => ({ id: r.id, name: r.name, startAt: r.startAt ? new Date(r.startAt).toISOString() : null, state: r.state }));
     });
     app.get('/api/racing/trackers', async (req) => m.listTrackers(db, m.overview(db, live, req.query?.event || undefined).event.id));
-    app.post('/api/racing/trackers', async (req) => ({ id: m.addTracker(db, String(req.body?.key ?? ''), String(req.body?.label ?? '')) }));
-    app.patch('/api/racing/trackers/:id', async (req) => { m.updateTracker(db, id(req.params.id), req.body ?? {}); changed(); return { ok: true }; });
+    app.post('/api/racing/trackers', async (req) => ({ id: trackers.addTracker(db, req.body ?? {}) }));
+    app.get('/api/racing/tracker-details', async () => trackers.trackerDetails(db));
+    app.post('/api/racing/trackers/import', async (req) => { const r = trackers.importTrackers(db, req.body?.rows); changed(); return r; });
+    app.delete('/api/racing/trackers/:id', async (req) => { trackers.deleteTracker(db, id(req.params.id)); changed(); return { ok: true }; });
+    app.patch('/api/racing/trackers/:id', async (req) => { trackers.updateTracker(db, id(req.params.id), req.body ?? {}); changed(); return { ok: true }; });
     app.put('/api/racing/teams/:teamId/trackers/:slot', async (req) => {
         const ev = m.overview(db, live).event.id;
         m.setTeamTracker(db, req.query?.event ?? req.body?.eventId ?? ev, String(req.params.teamId), Number(req.params.slot), req.body?.trackerId == null || req.body.trackerId === '' ? null : id(req.body.trackerId));

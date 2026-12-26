@@ -73,11 +73,13 @@ export function parseMessage(raw) {
             batteryPercent = b;
     }
     // GTINF of the GL300 family: state, ICCID, CSQ, BER, …, time of the last fix, battery %.
-    let csq = null;
+    let csq = null, iccid = null;
     if (type === 'GTINF' && /^(C3|2C|1A)/.test(protocolVersion)) {
         const c = num(f[5]), b = num(f[17]);
         if (c !== null && Number.isInteger(c) && c >= 0 && c <= 31)
             csq = c;
+        if (/^\d{17,21}[\dF]?$/i.test(f[4] ?? ''))
+            iccid = f[4].toUpperCase();
         if (parseTime(f[16] ?? '') && b !== null && Number.isInteger(b) && b >= 0 && b <= 100)
             batteryPercent = b;
     }
@@ -97,6 +99,7 @@ export function parseMessage(raw) {
         fixes,
         batteryPercent,
         csq,
+        iccid,
         sendTime,
         count,
         reply,
