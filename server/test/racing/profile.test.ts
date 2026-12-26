@@ -67,6 +67,6 @@ describe('profile of a tracker', () => {
     for (let k = 1; k <= 10; k++) insertFixes(s.db, id, Array.from({ length: 8 }, (_, i) => ({ t: t0 + (k * 8 - 7 + i) * 1000, lat: 1, lon: 1, sogKn: null, cog: null, battery: null })), t0 + k * 8000 + 300);
     expect(s.t().measured).toEqual({ collectS: 1, sendS: 8 }); expect(short(s.t().measured!)).toBe('1x8');
     expect([differs({ collectS: 1, sendS: 8 }, { collectS: 1, sendS: 9 }), differs({ collectS: 1, sendS: 1 }, { collectS: 1, sendS: 8 })]).toEqual([false, true]);
-    expect([[1, 1], [1, 8], [30, 30], [60, 60]].map(([c, x]) => batteryHours({ collectS: c, sendS: x }, 'GL320'))).toEqual(['under 13 h', '13 to 19 h', 'about 35 h', 'about 60 h']);
+    expect([[1, 1], [1, 8], [30, 30], [60, 60], [61, 61], [300, 300]].map(([c, x]) => batteryHours({ collectS: c, sendS: x }, 'GL320'))).toEqual(['under 13 h', '13 to 19 h', 'about 35 h', '35 to 60 h', '60 to 70 h', 'over 70 h']);
   });
 });
