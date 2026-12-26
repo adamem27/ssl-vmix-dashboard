@@ -3,6 +3,7 @@ import { setup } from '../helpers.js';
 import { createTeam } from '../../src/services/teams.js';
 import * as fleets from '../../src/services/fleets.js';
 import { getResults } from '../../src/services/results.js';
+import { updateEvent } from '../../src/services/racing/events.js';
 import * as m from '../../src/services/racing/manage.js';
 import { LiveRaces } from '../../src/services/racing/live.js';
 import { georacingCompat } from '../../src/services/racing/compat.js';
@@ -96,6 +97,10 @@ describe('racing in the dashboard', () => {
     expect(pts[w.teams[2]]).toBe('3');
     expect(pts[w.teams[3]]).toBe('2');
     expect(m.getRace(w.db, raceId).results_sent_at).toBeTruthy();
+    // the same race in an event scored as the 52 Super Series: places, DSQ = starters + 1
+    updateEvent(w.db, w.eventId, { scoring: 'tp52' });
+    m.sendResults(w.db, w.live, raceId);
+    expect(w.teams.map((t) => getResults(w.db, w.fleetId).rows.find((r) => r.teamId === t)!.races[0])).toEqual(['1', '5', '2', '3']);
 
     // Georacing-shaped API for TRACKING GFX and other tools
     const [, races] = georacingCompat(w.db, w.live, { event: 'own', data: 'races' }) as [number, any[]];

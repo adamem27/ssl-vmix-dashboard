@@ -59,7 +59,7 @@ class FeedRace {
     const elements = [...l.markNames].map(([id, name]) => ({ id: `e${id}`, name, tracked: (l.markKeys.get(id) ?? []).length > 0 }));
     return {
       type: 'scene', schema: FEED_SCHEMA,
-      race: { id: l.race.id, name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, raceNo: l.race.race_no, event: l.race.event_name, startAt: l.cfg.startAt ? new Date(l.cfg.startAt).toISOString() : null, upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144, boatClass: boatClass(l.race) },
+      race: { id: l.race.id, name: raceTitle(l.race), group: l.race.group, stage: l.race.stage, raceNo: l.race.race_no, event: l.race.event_name, timezone: l.race.event_timezone, startAt: l.cfg.startAt ? new Date(l.cfg.startAt).toISOString() : null, upwindAngle: l.race.upwind_angle ?? 42, downwindAngle: l.race.downwind_angle ?? 144, boatClass: boatClass(l.race) },
       origin: this.origin, frame: 'local tangent plane: x = metres east, y = metres north of origin; headings in degrees true, clockwise from north',
       units: { distance: 'm', speed: 'm/s (and kn)', angle: 'deg', time: 'ms since epoch (UTC)' },
       boats: l.actors.map((a) => ({ id: `b${a.sail}`, teamId: a.id, name: a.name, sail: a.sail, flag: a.flag, color: a.color, trackers: a.keys.length })),

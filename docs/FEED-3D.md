@@ -50,7 +50,7 @@ A race has `state` (`upcoming`, `live`, `replay`, `cancelled`, the same as on th
 
 ```json
 {"type":"scene","schema":"ssl-tracking-feed/1","mode":"replay","hz":10,
- "race":{"id":62,"name":"Final day · Grand Final","event":"SSL Gold Cup Rio 2026","startAt":"2026-12-13T16:50:00.000Z","upwindAngle":42,"downwindAngle":144,
+ "race":{"id":62,"name":"Final day · Grand Final","event":"SSL Gold Cup Rio 2026","timezone":"America/Sao_Paulo","startAt":"2026-12-13T16:50:00.000Z","upwindAngle":42,"downwindAngle":144,
          "boatClass":{"id":"ssl47","name":"SSL47","sport":"sailing","lengthM":13.35}},
  "origin":{"lat":-22.910142,"lon":-43.15224},
  "boats":[{"id":"bCAN","name":"Canada","sail":"CAN","flag":"CAN","color":"#fabed4","trackers":1}],

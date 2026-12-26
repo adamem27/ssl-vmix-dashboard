@@ -62,7 +62,7 @@ describe('boat class, format and scoring of an event', () => {
     const mark = m.saveMark(w.db, w.id, { name: 'M1', role: 'mark', lat: 41.3, lon: 2.2 }) as number; m.setCourse(w.db, race, [{ kind: 'mark', mark_a_id: mark, label: 'M1' }]);
     const loaded = w.live.get(race)!.loaded;
     expect(loaded.actors.map((a) => [a.sail, a.flag])).toEqual(expect.arrayContaining([['ALK', 'ITA'], ['SLE', 'SLE']]));
-    expect((feedHttp(w.live, race, 'scene', new URLSearchParams()) as any).race.boatClass).toMatchObject({ id: 'tp52', lengthM: 15.85 });
+    expect((feedHttp(w.live, race, 'scene', new URLSearchParams()) as any).race).toMatchObject({ timezone: 'Europe/Warsaw', boatClass: { id: 'tp52', lengthM: 15.85 } });
     const next = ev.createEvent(w.db, { name: 'Next Week', classId: 'tp52', format: 'fleet', scoring: 'tp52' });
     st.copySetup(w.db, w.id, next, { participants: true, groups: true });
     expect(w.view(next).teams.find((x) => x.code === 'ALK')!.country).toBe('ITA');
