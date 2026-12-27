@@ -1,3 +1,4 @@
+import { requestBase } from './requestBase.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -147,7 +148,7 @@ export function registerDrawRoutes(app: FastifyInstance, ctx: AssetCtx, draw: Dr
   // ---------- Companion ----------
   app.post('/api/draw/labels', async () => draw.pushLabels(true));
   app.get('/api/draw/companion.companionconfig', async (req: any, reply) => {
-    const base = String(req.query?.base ?? '') || `${req.protocol}://${req.headers.host}`;
+    const base = requestBase(req);
     reply.header('Content-Disposition', `attachment; filename="ssl-page${draw.config.companionPage}-draw.companionconfig"`);
     reply.type('application/json');
     return JSON.stringify(draw.companionPage(base), null, 2);

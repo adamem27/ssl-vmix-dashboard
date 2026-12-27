@@ -43,7 +43,8 @@ const NUM_RE = /^-?\d+(\.\d+)?$/;
 function parseTime(s: string): Date | null {
   if (!TIME_RE.test(s)) return null;
   const d = new Date(Date.UTC(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6, 8), +s.slice(8, 10), +s.slice(10, 12), +s.slice(12, 14)));
-  return isNaN(d.getTime()) ? null : d;
+  // month 13 or 25:00 would roll over into another day
+  return !isNaN(d.getTime()) && d.toISOString().replace(/\D/g, '').startsWith(s) ? d : null;
 }
 
 function num(s: string | undefined): number | null {
@@ -65,7 +66,9 @@ export function splitFrames(buffer: string): { frames: string[]; rest: string } 
 }
 
 export function parseMessage(raw: string): TrackMessage | null {
-  const m = /^\+(RESP|BUFF|ACK):(GT[A-Z]{3}),(.*?)\$?$/.exec(raw.trim());
+  // a message cut off by a lost connection (or noise) in front of a whole one: only the last beginning counts
+  const begin = Math.max(...['+RESP:', '+BUFF:', '+ACK:'].map((h) => raw.lastIndexOf(h)), 0);
+  const m = /^\+(RESP|BUFF|ACK):(GT[A-Z]{3}),(.*?)\$?$/.exec(raw.slice(begin).trim());
   if (!m) return null;
   const kind = m[1] as TrackMessage['kind'];
   const type = m[2];

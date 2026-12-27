@@ -18,12 +18,13 @@ import { forgetProfile, setProfile } from './profile.js';
 import { signals, trackerMessages } from './signals.js';
 import { autoResults, resendResults, setAutoResults } from './raceday.js';
 import { failoverS, setFailoverS } from './failover.js';
+import { timeOr } from './check.js';
 import { tile } from './tiles.js';
 import type { Racing } from './service.js';
 import { networkView } from './network.js';
 
 const id = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n <= 0) throw badRequest('Bad id.'); return n; };
-const ms = (v: unknown) => (v == null || v === '' ? null : typeof v === 'number' ? v : Number.isFinite(Date.parse(String(v))) ? Date.parse(String(v)) : null);
+const ms = timeOr;
 
 export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racing) {
   const live = racing.live;
@@ -59,7 +60,7 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   app.patch('/api/racing/trackers/:id', async (req: any) => { trackers.updateTracker(db, id(req.params.id), req.body ?? {}); changed(); return { ok: true }; });
   app.put('/api/racing/teams/:teamId/trackers/:slot', async (req: any) => {
     const ev = m.overview(db, live).event.id;
-    m.setTeamTracker(db, req.query?.event ?? req.body?.eventId ?? ev, String(req.params.teamId), Number(req.params.slot), req.body?.trackerId == null || req.body.trackerId === '' ? null : id(req.body.trackerId));
+    m.setTeamTracker(db, String(req.query?.event ?? req.body?.eventId ?? ev), String(req.params.teamId), Number(req.params.slot), req.body?.trackerId == null || req.body.trackerId === '' ? null : id(req.body.trackerId));
     return { ok: true };
   });
 

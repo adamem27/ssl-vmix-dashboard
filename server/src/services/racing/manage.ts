@@ -8,6 +8,7 @@ import { saveResults, getResults, sortResults, MAX_RACES } from '../results.js';
 import { BOAT_STATUS } from '../tracking/calc.js';
 import { copyCourseList } from './raceCourses.js';
 import { packLayers } from './layers.js';
+import { idOr, num, numOr, text, timeOr } from './check.js';
 import { buildCourse, type BuildInput } from './courses.js';
 import { eventCourse } from './setup.js';
 import { raceState, raceStartMs, raceTitle, teamColour, type LiveRaces, type PointRow, type RaceRow } from './live.js';
@@ -31,19 +32,21 @@ export function ensureTracker(db: DB, key: string, opts: { label?: string; kind?
 export interface FixIn { t: number; lat: number; lon: number; sogKn?: number | null; cog?: number | null; battery?: number | null }
 
 /** Stores fixes of one tracker (repeats are ignored) and its latest state. Returns the number of new fixes. */
+const OLDEST_FIX = Date.UTC(2010, 0, 1);
 export function insertFixes(db: DB, trackerId: number, fixes: FixIn[], receivedAt = now()): number {
+  // a tracker whose clock is days ahead or was never set: its positions have no place in a race
+  fixes = fixes.filter((f) => f.t > OLDEST_FIX && f.t < receivedAt + 86400_000 && Math.abs(f.lat) <= 90 && Math.abs(f.lon) <= 180);
   if (!fixes.length) return 0;
   const ins = db.prepare('INSERT OR IGNORE INTO trk_positions (tracker_id, t, lat, lon, sog_kn, cog, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
   let n = 0;
   db.transaction(() => {
     for (const f of fixes) {
-      if (!Number.isFinite(f.t) || !Number.isFinite(f.lat) || !Number.isFinite(f.lon)) continue;
       n += ins.run(trackerId, Math.round(f.t), f.lat, f.lon, f.sogKn ?? null, f.cog ?? null, receivedAt).changes;
     }
     const last = fixes.reduce((a, f) => (f.t > a.t ? f : a));
     const bat = [...fixes].reverse().find((f) => f.battery != null)?.battery ?? null;
     db.prepare(`UPDATE trk_trackers SET last_lat = ?, last_lon = ?, last_fix_at = ?, last_battery = COALESCE(?, last_battery), updated_at = ?
-      WHERE id = ? AND (last_fix_at IS NULL OR last_fix_at <= ?)`).run(last.lat, last.lon, last.t, bat, nowIso(), trackerId, last.t);
+      WHERE id = ? AND (last_fix_at IS NULL OR last_fix_at <= ? OR last_fix_at > ?)`).run(last.lat, last.lon, last.t, bat, nowIso(), trackerId, last.t, receivedAt + 300_000); // one from the future would hide all that follow
   })();
   return n;
 }
@@ -67,7 +70,10 @@ export const racesAhead = (db: DB, eventId: string) =>
 
 /** A team's own tracker for the event (slot 1–3), or none. */
 export function setTeamTracker(db: DB, eventId: string, teamId: string, slot: number, trackerId: number | null) {
-  if (slot < 1 || slot > 3) throw badRequest('Slot 1 to 3.');
+  if (![1, 2, 3].includes(slot)) throw badRequest('Slot 1 to 3.');
+  if (!db.prepare('SELECT 1 FROM events WHERE id = ?').get(eventId)) throw notFound('Event');
+  if (!db.prepare('SELECT 1 FROM teams WHERE id = ?').get(teamId)) throw notFound('Team');
+  if (trackerId != null && !db.prepare('SELECT 1 FROM trk_trackers WHERE id = ?').get(trackerId)) throw notFound('Tracker');
   db.transaction(() => {
     if (trackerId != null) db.prepare('DELETE FROM trk_team_trackers WHERE event_id = ? AND tracker_id = ?').run(eventId, trackerId); // one team per tracker
     db.prepare('DELETE FROM trk_team_trackers WHERE event_id = ? AND team_id = ? AND slot = ?').run(eventId, teamId, slot);
@@ -83,7 +89,7 @@ export function setTeamTracker(db: DB, eventId: string, teamId: string, slot: nu
 /** Swaps a team's main tracker with one of its backups. */
 export function makeMainTracker(db: DB, eventId: string, teamId: string, slot: number) {
   const cur = teamTrackers(db, eventId, teamId), next = cur[slot - 1];
-  if (slot < 2 || slot > 3 || next == null) throw badRequest('Choose one of the backups.');
+  if (![2, 3].includes(slot) || next == null) throw badRequest('Choose one of the backups.');
   db.transaction(() => { setTeamTracker(db, eventId, teamId, 1, next); setTeamTracker(db, eventId, teamId, slot, cur[0]); })();
 }
 
@@ -120,11 +126,24 @@ function keepUntilNow(db: DB, raceId: number, who: { team?: string; mark?: numbe
     .run(raceId, who.team ?? null, who.mark ?? null, now(), had.tracker1_id, had.tracker2_id, had.tracker3_id ?? null, had.lat ?? null, had.lon ?? null);
 }
 
+function markInput<T extends Parameters<typeof saveMark>[2]>(m: T): T {
+  const o = { ...m };
+  if (m.name != null) o.name = text(m.name, 'Name', 80);
+  if (m.role !== undefined) o.role = text(m.role, 'Type', 40) || 'mark';
+  for (const k of ['tracker1_id', 'tracker2_id'] as const) if (m[k] !== undefined) o[k] = idOr(m[k], 'Tracker');
+  if (m.lat !== undefined) o.lat = numOr(m.lat, 'Latitude', -90, 90);
+  if (m.lon !== undefined) o.lon = numOr(m.lon, 'Longitude', -180, 180);
+  return o;
+}
+const wholePlace = (m: { lat?: number | null; lon?: number | null }) => { if ((m.lat == null) !== (m.lon == null)) throw badRequest('Give the latitude and the longitude, for example 43.695, 7.271.'); };
+
 export function saveMark(db: DB, eventId: string, m: { /** in a race under way: a buoy laid somewhere else or given another tracker just now (the usual case) */ from?: ChangeFrom; id?: number; name?: string; role?: string; tracker1_id?: number | null; tracker2_id?: number | null; lat?: number | null; lon?: number | null }) {
+  m = markInput(m);
   if (m.id) {
     const cur = db.prepare('SELECT * FROM trk_marks WHERE id = ? AND event_id = ?').get(m.id, eventId) as any;
     if (!cur) throw notFound('Mark');
     const n = { ...cur, ...Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) };
+    wholePlace(n);
     if (['tracker1_id', 'tracker2_id', 'lat', 'lon'].some((k) => n[k] !== cur[k])) {
       keepMarkForPastRaces(db, cur);
       for (const r of db.prepare('SELECT * FROM trk_races WHERE id IN (SELECT race_id FROM trk_course_points WHERE mark_a_id = ? OR mark_b_id = ?)').all(m.id, m.id) as RaceRow[])
@@ -136,6 +155,7 @@ export function saveMark(db: DB, eventId: string, m: { /** in a race under way: 
   }
   const name = (m.name ?? '').trim();
   if (!name) throw badRequest('Name the mark.');
+  wholePlace(m);
   const sort = (db.prepare('SELECT COALESCE(MAX(sort), 0) + 1 AS n FROM trk_marks WHERE event_id = ?').get(eventId) as { n: number }).n;
   return Number(db.prepare('INSERT INTO trk_marks (event_id, name, role, tracker1_id, tracker2_id, lat, lon, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
     .run(eventId, name, m.role ?? 'mark', m.tracker1_id ?? null, m.tracker2_id ?? null, m.lat ?? null, m.lon ?? null, sort, nowIso(), nowIso()).lastInsertRowid);
@@ -191,10 +211,10 @@ export function createRace(db: DB, input: NewRace): number {
   if (fleetId && !group) throw notFound('Group');
   const eventId = group?.event_id ?? input.eventId ?? activeEvent(db).id; // a group's race belongs to the group's event, whichever is current
   const raceNo = input.raceNo ?? (fleetId ? ((db.prepare('SELECT COALESCE(MAX(race_no), 0) + 1 AS n FROM trk_races WHERE fleet_id = ?').get(fleetId) as { n: number }).n) : 1);
-  if (raceNo < 1 || raceNo > MAX_RACES) throw badRequest(`Race number 1 to ${MAX_RACES}.`);
+  if (!Number.isInteger(raceNo) || raceNo < 1 || raceNo > MAX_RACES) throw badRequest(`Race number 1 to ${MAX_RACES}.`);
   return db.transaction(() => {
     const id = Number(db.prepare(`INSERT INTO trk_races (event_id, fleet_id, race_no, name, scheduled_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(eventId, fleetId, raceNo, input.name ?? '', input.scheduledStart ?? null, nowIso(), nowIso()).lastInsertRowid);
+      .run(eventId, fleetId, raceNo, text(input.name, 'Name', 200), input.scheduledStart ?? null, nowIso(), nowIso()).lastInsertRowid);
     addGroupBoats(db, id);
     // the course: from the race asked for, else the event's usual one, else the latest race of the event that has one
     const usual = input.copyCourseFrom ? null : eventCourse(db, eventId);
@@ -238,13 +258,18 @@ const STATUSES = ['scheduled', 'started', 'general_recall', 'postponed', 'abando
 
 export function updateRace(db: DB, raceId: number, patch: Partial<Record<(typeof RACE_FIELDS)[number], unknown>>) {
   getRace(db, raceId);
+  if (!patch || typeof patch !== 'object') throw badRequest('Nothing to change.');
   const sets: string[] = [], vals: unknown[] = [];
   for (const k of RACE_FIELDS) {
     if (!(k in patch)) continue;
     let v = patch[k];
     if (k === 'status' && !STATUSES.includes(String(v))) throw badRequest('Unknown status.');
-    if (['scheduled_start', 'actual_start', 'available_from', 'ends_at'].includes(k)) v = v == null || v === '' ? null : typeof v === 'number' ? v : Date.parse(String(v));
-    if (['race_no', 'circle_m', 'upwind_angle', 'downwind_angle'].includes(k)) { v = Number(v); if (!Number.isFinite(v as number)) throw badRequest(`${k}: a number.`); }
+    if (['scheduled_start', 'actual_start', 'available_from', 'ends_at'].includes(k)) v = timeOr(v);
+    if (k === 'race_no') v = num(v, 'Race number', 1, MAX_RACES, true);
+    if (k === 'circle_m') v = num(v, 'Circle round the marks, m', 1, 1000);
+    if (k === 'upwind_angle') v = num(v, 'Upwind angle', 0, 90);
+    if (k === 'downwind_angle') v = num(v, 'Downwind angle', 90, 180);
+    if (k === 'name' || k === 'notes') v = text(v, k === 'name' ? 'Name' : 'Notes', 2000);
     if (k === 'fleet_id') v = v || null;
     sets.push(`${k} = ?`); vals.push(v);
   }
@@ -302,9 +327,11 @@ export function setCourse(db: DB, raceId: number, points: Partial<PointRow>[]) {
     db.prepare('DELETE FROM trk_course_points WHERE race_id = ?').run(raceId);
     const ins = db.prepare('INSERT INTO trk_course_points (race_id, seq, kind, mark_a_id, mark_b_id, label, short_name, rounding, circle_m, direction, show_layline, split_visible) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
     points.forEach((p, i) => {
+      if (!p || typeof p !== 'object') throw badRequest('Unknown course point.');
       if (!['start_line', 'mark', 'gate', 'finish_line', 'extra_mark'].includes(String(p.kind))) throw badRequest('Unknown course point.');
       if (!p.mark_a_id) throw badRequest(`Point ${i + 1}: choose a mark.`);
       if ((p.kind === 'start_line' || p.kind === 'finish_line' || p.kind === 'gate') && !p.mark_b_id) throw badRequest(`${p.label || p.kind}: a line or gate needs two marks.`);
+      if (p.mark_a_id === p.mark_b_id) throw badRequest(`${p.label || p.kind}: choose two different marks.`);
       ins.run(raceId, i + 1, p.kind, p.mark_a_id, p.mark_b_id ?? null, p.label ?? '', p.short_name ?? '', p.rounding ?? null, p.circle_m ?? null, p.direction ?? (p.kind === 'gate' || p.kind === 'finish_line' ? 'any' : null), p.show_layline === 0 ? 0 : 1, p.split_visible === 0 ? 0 : 1);
     });
   })();
@@ -319,17 +346,21 @@ export function courseFromTemplate(db: DB, raceId: number, input: BuildInput) {
 // ---------- wind and messages ----------
 
 export function addWind(db: DB, raceId: number, w: { at?: number; direction: number; speedKn?: number | null; gustKn?: number | null; note?: string }) {
+  if (typeof w.direction !== 'number' || !Number.isFinite(w.direction)) throw badRequest('Wind direction: degrees.');
+  const speed = numOr(w.speedKn, 'Wind, kn', 0, 150), gust = numOr(w.gustKn, 'Gusts, kn', 0, 150);
   const dir = ((Math.round(Number(w.direction)) % 360) + 360) % 360;
-  if (!Number.isFinite(dir)) throw badRequest('Wind direction: degrees.');
-  db.prepare('INSERT INTO trk_wind (race_id, at, direction, speed_kn, gust_kn, note) VALUES (?, ?, ?, ?, ?, ?)').run(raceId, w.at ?? now(), dir, w.speedKn ?? null, w.gustKn ?? null, w.note ?? '');
+  db.prepare('INSERT INTO trk_wind (race_id, at, direction, speed_kn, gust_kn, note) VALUES (?, ?, ?, ?, ?, ?)').run(raceId, timeOr(w.at) ?? now(), dir, speed, gust, text(w.note, 'Note'));
 }
 export function addMessage(db: DB, raceId: number, m: { body: string; level?: string; pinned?: boolean; at?: number }) {
-  const body = m.body.trim().slice(0, 300);
+  getRace(db, raceId);
+  const body = text(m.body, 'Message', 5000).trim().slice(0, 300);
   if (!body) throw badRequest('Write a message.');
-  return Number(db.prepare('INSERT INTO trk_messages (race_id, visible_from, body, level, pinned) VALUES (?, ?, ?, ?, ?)').run(raceId, m.at ?? now(), body, m.level ?? 'info', m.pinned ? 1 : 0).lastInsertRowid);
+  return Number(db.prepare('INSERT INTO trk_messages (race_id, visible_from, body, level, pinned) VALUES (?, ?, ?, ?, ?)').run(raceId, timeOr(m.at) ?? now(), body, text(m.level, 'Level', 20) || 'info', m.pinned ? 1 : 0).lastInsertRowid);
 }
 export function deleteMessage(db: DB, id: number) { db.prepare('DELETE FROM trk_messages WHERE id = ?').run(id); }
 export function setPassing(db: DB, raceId: number, teamId: string, waypointNo: number, at: number | null) {
+  getRace(db, raceId);
+  num(waypointNo, 'Mark', 1, 200, true);
   if (at == null) db.prepare('DELETE FROM trk_passing_overrides WHERE race_id = ? AND team_id = ? AND waypoint_no = ?').run(raceId, teamId, waypointNo);
   else db.prepare('INSERT INTO trk_passing_overrides (race_id, team_id, waypoint_no, at) VALUES (?, ?, ?, ?) ON CONFLICT (race_id, team_id, waypoint_no) DO UPDATE SET at = excluded.at').run(raceId, teamId, waypointNo, at);
 }

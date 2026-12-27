@@ -1,3 +1,4 @@
+import { requestBase } from './requestBase.js';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AssetCtx } from './assets.js';
@@ -46,7 +47,7 @@ export function registerLowerThirdRoutes(app: FastifyInstance, ctx: AssetCtx, lt
     const pages = lt.layout();
     const n = Number(String(req.params.n).replace(/\D+/g, '')) || 1;
     if (n < 1 || n > pages.length) throw badRequest(`There are ${pages.length} Companion pages.`);
-    const base = q(req, 'base') || `${req.protocol}://${req.headers.host}`;
+    const base = requestBase(req);
     const cfg = getLtConfig(db);
     reply.header('Content-Disposition', `attachment; filename="lowerthirds-page${cfg.companionPage + n - 1}.companionconfig"`);
     reply.type('application/json');

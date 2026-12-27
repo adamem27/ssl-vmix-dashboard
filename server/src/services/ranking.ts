@@ -82,7 +82,7 @@ export function parseNationRanking(html: string): RankingRow[] {
 }
 
 export async function fetchNationRanking(url = RANKING_URL): Promise<RankingRow[]> {
-  const res = await fetch(url, { headers: { 'User-Agent': 'ssl-vmix-dashboard', Accept: 'text/html' }, signal: AbortSignal.timeout(30_000) });
+  const res = await fetch(url, { headers: { 'User-Agent': 'ssl-vmix-dashboard', Accept: 'text/html' }, signal: AbortSignal.timeout(30_000) }).catch((e: Error) => { throw badRequest(`The ranking page could not be reached (${e.name === 'TimeoutError' ? 'no answer in 30 seconds' : 'is this computer online?'}). The rankings stay as they are.`); });
   if (!res.ok) throw badRequest(`The ranking page answered ${res.status} ${res.statusText}.`);
   const rows = parseNationRanking(await res.text());
   if (rows.length < 10) throw badRequest('The ranking table was not found on the page (its layout may have changed). Enter rankings by hand meanwhile.');
