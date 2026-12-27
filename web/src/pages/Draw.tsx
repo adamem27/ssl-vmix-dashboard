@@ -4,6 +4,7 @@ import { api } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, Loading, useConfirm, useToast } from '../components/ui';
 import { Section as Fold } from '../components/fold';
 import { IconName } from '../components/kit';
+import { copyText } from '../copy';
 
 interface DrawTeam { id: string; code: string; name: string; flag: string | null }
 interface DrawPick { teamId: string; group: string; place: number }
@@ -318,8 +319,10 @@ function DrawMatchboard({ d }: { d: DrawView }) {
   const q = useQuery({ queryKey: ['draw-mb'], queryFn: () => api.get<{ lastWriteAt: string | null; error: string | null; vmixPath: string; exists: boolean }>('/api/draw/matchboard'), refetchInterval: 3000 });
   const make = useMutation({ mutationFn: () => api.post('/api/draw/matchboard'), onSuccess: () => { void q.refetch(); toast.ok('Matchboard made.'); }, onError: toast.error });
   const add = useMutation({
-    mutationFn: () => api.post<{ added: boolean }>('/api/draw/matchboard-input'),
-    onSuccess: (r) => toast.ok(r.added ? `Added the Image input ${d.matchboardInput} in vMix.` : `${d.matchboardInput} already there: it shows the new picture.`),
+    mutationFn: () => api.post<{ added: boolean; reloaded?: boolean }>('/api/draw/matchboard-input'),
+    onSuccess: (r) => (r.added ? toast.ok(`Added the Image input ${d.matchboardInput} in vMix.`)
+      : r.reloaded ? toast.ok(`${d.matchboardInput} is already in vMix. Check that it shows the new picture.`)
+        : toast.error(new Error(`${d.matchboardInput} is in vMix, but vMix would not read its picture again. If it shows the old one, delete that input and press this again.`))),
     onError: toast.error,
   });
   const v = q.data?.lastWriteAt ?? d.state.seq;
@@ -373,7 +376,7 @@ function VmixInput({ input }: { input: string }) {
       </p>
       <div className="flex gap-2">
         <input value={url} onChange={(e) => setUrl(e.target.value)} className="min-w-0 flex-1 rounded-md border border-ink-700 bg-ink-850 px-2 py-1.5 font-mono text-xs text-ink-100" />
-        <Button size="sm" onClick={() => { void navigator.clipboard?.writeText(url); toast.ok('Copied.'); }}>Copy</Button>
+        <Button size="sm" onClick={() => void copyText(url).then(() => toast.ok('Copied.'), toast.error)}>Copy</Button>
         <a className="inline-flex items-center rounded-md px-2.5 py-1 text-xs text-ink-300 hover:bg-ink-800" href="/draw/output" target="_blank" rel="noreferrer">Open</a>
       </div>
       <Button className="mt-2" size="sm" variant="primary" busy={add.isPending} onClick={() => add.mutate()}>Add / update {input} in vMix</Button>

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DB, getSetting, newId, nowIso } from '../db/db.js';
-import { inspectImage, kindLabel } from './images.js';
+import { inspectImage, isCutOff, kindLabel } from './images.js';
 import { allowedKinds, isSponsorSlot, OwnerType, slotsFor } from './slots.js';
 import { AS_IS_LOGO_TEAMS, normalizeLogo } from './logo.js';
 import { FLAG_SLOTS, ringRatioFor, shapeFlag } from './flagShape.js';
@@ -59,7 +59,7 @@ function ownerExists(db: DB, owner: OwnerType, id: string) {
 }
 
 function assertSlot(owner: OwnerType, slot: string) {
-  if (!slotsFor(owner).some((s) => s.key === slot)) throw badRequest(`Nieznany slot: ${slot}`);
+  if (!slotsFor(owner).some((s) => s.key === slot)) throw badRequest(`Unknown slot: ${slot}`);
 }
 
 export function listAssets(ctx: AssetCtx, owner: OwnerType, ownerId: string): Record<string, AssetDto> {
@@ -159,6 +159,7 @@ export function saveUpload(ctx: AssetCtx, owner: OwnerType, ownerId: string, slo
   assertSlot(owner, slot);
   if (!ownerExists(ctx.db, owner, ownerId)) throw notFound(OWNER_LABEL[owner]);
   if (!buf.length) throw badRequest('The file is empty.');
+  if (isCutOff(buf)) throw badRequest(`“${filename}” is damaged: the file stops in the middle. Export it again and upload that file.`);
   // Sponsor logos (PNG or JPG) are evened out onto one standard transparent PNG canvas.
   if (isSponsorSlot(owner, slot)) {
     // a team whose logos go on as they are (RSA): only evened out in size, its background kept

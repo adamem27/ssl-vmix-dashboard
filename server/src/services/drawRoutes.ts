@@ -1,3 +1,4 @@
+import { requestBase } from './requestBase.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -118,7 +119,11 @@ export function registerDrawRoutes(app: FastifyInstance, ctx: AssetCtx, draw: Dr
     const file = imagePath(ctx.db, ctx.assetsDir, DRAW_MATCHBOARD_REL);
     const before = parseVmixXml(await vmix(''));
     const have = before.find((x) => x.title === DRAW_MATCHBOARD_INPUT);
-    if (have) { await vmix(`?Function=SetImage&Input=${encodeURIComponent(have.key)}&Value=${encodeURIComponent(file)}`); return { added: false, input: DRAW_MATCHBOARD_INPUT, image: file }; }
+    if (have) {
+      // an Image input has no title field, and a vMix that refuses SetImage on it is no fault of the picture: the file on disk is the new one
+      const reloaded = await vmix(`?Function=SetImage&Input=${encodeURIComponent(have.key)}&Value=${encodeURIComponent(file)}`).then(() => true, () => false);
+      return { added: false, reloaded, input: DRAW_MATCHBOARD_INPUT, image: file };
+    }
     await vmix(`?Function=AddInput&Value=${encodeURIComponent(`Image|${file}`)}`);
     const fresh = parseVmixXml(await vmix('')).find((x) => !before.some((b) => b.key === x.key));
     if (!fresh) throw badRequest(`vMix did not add the picture (${file}). Check the vMix assets folder in Settings → Files and paths.`);
@@ -147,7 +152,7 @@ export function registerDrawRoutes(app: FastifyInstance, ctx: AssetCtx, draw: Dr
   // ---------- Companion ----------
   app.post('/api/draw/labels', async () => draw.pushLabels(true));
   app.get('/api/draw/companion.companionconfig', async (req: any, reply) => {
-    const base = String(req.query?.base ?? '') || `${req.protocol}://${req.headers.host}`;
+    const base = requestBase(req);
     reply.header('Content-Disposition', `attachment; filename="ssl-page${draw.config.companionPage}-draw.companionconfig"`);
     reply.type('application/json');
     return JSON.stringify(draw.companionPage(base), null, 2);

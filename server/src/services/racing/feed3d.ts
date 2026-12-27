@@ -141,14 +141,14 @@ class FeedRace {
   }
 }
 
-const races = new Map<number, FeedRace>();
+const known = new WeakMap<LiveRaces, Map<number, FeedRace>>(); // per database: a race number means something else in another one
 function feedRace(live: LiveRaces, raceId: number): FeedRace | null {
+  let races = known.get(live);
+  if (!races) known.set(live, (races = new Map()));
+  const r = live.get(raceId);
+  if (!r) { races.delete(raceId); return null; } // never there, or deleted meanwhile
   let f = races.get(raceId);
-  if (!f) {
-    const r = live.get(raceId);
-    if (!r) return null;
-    races.set(raceId, (f = new FeedRace(r, live)));
-  }
+  if (!f) races.set(raceId, (f = new FeedRace(r, live)));
   f.refresh();
   return f.origin ? f : null;
 }
@@ -243,7 +243,10 @@ function session(ws: WebSocket, url: URL, live: LiveRaces, onAir: () => number, 
 }
 
 /** A time parameter: ms since epoch or an ISO date. */
-const parseT = (v: string | null) => (v == null || v === '' ? null : /^\d+$/.test(v) ? Number(v) : Date.parse(v));
+const parseT = (v: string | null) => {
+  const n = v == null || v === '' ? NaN : /^\d+$/.test(v) ? Number(v) : Date.parse(v);
+  return Number.isFinite(n) ? n : null; // not a time: as if it was not given
+};
 
 /** HTTP: scene and a batch of frames + events, for offline rendering or testing a renderer without a socket. */
 export function feedHttp(live: LiveRaces, raceId: number, what: 'scene' | 'frames', q: URLSearchParams) {

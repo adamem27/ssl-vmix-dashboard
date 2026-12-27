@@ -4,7 +4,7 @@
 import type { DB } from '../../db/db.js';
 import type { KindRow } from './formats.js';
 import { nationColours } from '../nationColours.js';
-import { Failover, STALE_MS } from './failover.js';
+import { Failover, failoverS, STALE_MS } from './failover.js';
 import { SpikeFilter } from './filter.js';
 import { RaceEngine, type Fix, type RaceConfig, type RankRow, type Waypoint } from './engine.js';
 import { BoatsWind } from './boatsWind.js';
@@ -53,6 +53,8 @@ interface Loaded {
   markPast: Map<number, { until: number; keys: string[]; at: LatLon | null }[]>;
   fixedMarks: Map<number, LatLon | null>;
   markNames: Map<number, string>;
+  /** silence after which the next tracker takes over, set by the race office; null = by itself */
+  silent: number | null;
   markPos: (id: number | null) => (t?: number) => LatLon | null;
   hash: string;
 }
@@ -120,12 +122,13 @@ function loadRace(db: DB, raceId: number, hist: PositionHistory): Loaded | null 
     penaltyNote: p.penalty_note ?? null,
   }));
 
+  const silentS = failoverS(db), silent = silentS && silentS * 1000, markSilent = silent ?? STALE_MS;
   const pos = (id: number | null) => (t?: number): LatLon | null => {
     if (id == null) return null;
     const old = t === undefined ? undefined : markPast.get(id)?.find((p) => t < p.until);
-    if (old) return hist.pick(old.keys, t, STALE_MS) ?? old.at;
+    if (old) return hist.pick(old.keys, t, markSilent) ?? old.at;
     // where the mark was at time t (marks move); first tracker unless stale and a backup is fresher; else the fixed position
-    return hist.pick(markKeys.get(id) ?? [], t, STALE_MS) ?? fixedMarks.get(id) ?? null;
+    return hist.pick(markKeys.get(id) ?? [], t, markSilent) ?? fixedMarks.get(id) ?? null;
   };
   const waypoints: Waypoint[] = wpRows.map((w) => ({
     seq: w.seq,
@@ -144,8 +147,8 @@ function loadRace(db: DB, raceId: number, hist: PositionHistory): Loaded | null 
     overrides.get(o.team_id)!.set(o.waypoint_no - 1, o.at);
   }
   const cfg: RaceConfig = { startAt: raceStartMs(race), held: race.status === 'postponed' || race.status === 'general_recall', circleM: race.circle_m ?? 45, waypoints, overrides };
-  const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, race.class_id, race.class_name, race.class_length, race.event_timezone, raceStartMs(race), race.status === 'postponed' || race.status === 'general_recall', allRows, [...markKeys], [...fixedMarks], [...markPast], actors.map((a) => [a.id, a.keys, a.past, a.color, a.flag, a.status, a.penaltyS, a.penaltyNote]), ovRows]);
-  return { race, cfg, wpRows, extraRows, markPos: pos, actors, markKeys, markPast, fixedMarks, markNames, hash };
+  const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, race.class_id, race.class_name, race.class_length, race.event_timezone, raceStartMs(race), race.status === 'postponed' || race.status === 'general_recall', allRows, [...markKeys], [...fixedMarks], [...markPast], actors.map((a) => [a.id, a.keys, a.past, a.color, a.flag, a.status, a.penaltyS, a.penaltyNote]), ovRows, silent]);
+  return { race, cfg, wpRows, extraRows, markPos: pos, actors, markKeys, markPast, fixedMarks, markNames, silent, hash };
 }
 
 /** Committee decisions on top of the live ranking: DNS/DNF/DSQ/DNC/RET leave the ranking, penalties are added to finished times. */
@@ -349,7 +352,7 @@ export class LiveRace {
   }
 
   /** How long a tracker may be silent before the boat's next one takes over: two sendings missed, 9 to 20 s. Until then the boat stands still on the map and falls back in the order. */
-  private silentMs(): number { const lag = this.lagMs(); return lag ? Math.min(STALE_MS, Math.max(9000, lag * 2 + 1000)) : STALE_MS; }
+  private silentMs(): number { if (this.loaded.silent) return this.loaded.silent; const lag = this.lagMs(); return lag ? Math.min(STALE_MS, Math.max(9000, lag * 2 + 1000)) : STALE_MS; }
 
   /** The moment everybody sees (map, order, graphics): so far back that every boat has been heard since, so all boats are compared at the same instant. Never goes back. */
   private shown = 0;
@@ -392,8 +395,7 @@ export class LiveRace {
       const pts: number[][] = [];
       let from = since + 1;
       for (const per of [...(this.loaded.markPast.get(id) ?? []), { until: Infinity, keys, at: null }]) {
-        const key = per.keys.find((k) => this.markHist.has(k));
-        if (key) for (const p of this.markHist.range(key, from, per.until - 1)) if (!pts.length || p.t - pts[pts.length - 1][0] >= 5000) pts.push([p.t, +p.lat.toFixed(6), +p.lon.toFixed(6)]);
+        for (const p of this.markHist.rangeOf(per.keys, from, per.until - 1, this.loaded.silent ?? STALE_MS)) if (!pts.length || p.t - pts[pts.length - 1][0] >= 5000) pts.push([p.t, +p.lat.toFixed(6), +p.lon.toFixed(6)]);
         from = Math.max(from, per.until);
       }
       if (pts.length) marks[id] = pts; // the client skips points it already has
@@ -524,7 +526,8 @@ export class LiveRace {
       // buoys and the committee boat with trackers: when each was last heard (a silent one is drawn at its last place)
       markSignals: [...l.markKeys].filter(([, keys]) => keys.length).map(([mid, keys]) => {
         const t = Math.max(0, ...keys.map((k) => this.latest.get(k)?.t ?? 0));
-        return { id: mid, name: l.markNames.get(mid) ?? String(mid), ageS: t ? Math.max(0, Math.round((now - t) / 1000)) : null };
+        const used = this.markHist.newestOf(keys, l.silent ?? STALE_MS), tracker = used ? keys.indexOf(used) + 1 : null;
+        return { id: mid, name: l.markNames.get(mid) ?? String(mid), ageS: t ? Math.max(0, Math.round((now - t) / 1000)) : null, tracker, onBackup: (tracker ?? 1) > 1 };
       }),
       extraMarks: l.extraRows.map((w) => ({ label: w.label, markAId: w.mark_a_id, markBId: w.mark_b_id, a: l.markPos(w.mark_a_id)(tMarks), b: l.markPos(w.mark_b_id)(tMarks) })),
       actors,

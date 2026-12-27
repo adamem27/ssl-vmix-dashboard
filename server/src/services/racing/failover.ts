@@ -1,9 +1,21 @@
 // Tracker failover: a boat can carry up to three trackers in priority order (1 = primary).
 // A fix from a lower-priority tracker is only used while every higher-priority tracker has been silent for STALE_MS
-// (less when the trackers send often: LiveRace.silentMs),
+// (less when the trackers send often: LiveRace.silentMs; or the time set by the race office),
 // so two devices on one boat never interleave their (slightly different) positions.
 
+import { getSetting, setSetting, type DB } from '../../db/db.js';
+import { badRequest } from '../errors.js';
+
 export const STALE_MS = 20_000;
+
+const SETTING = 'racing.failoverS';
+/** Seconds of silence after which the next tracker takes over, as set by the race office; null = by itself. */
+export function failoverS(db: DB): number | null { const n = Number(getSetting(db, SETTING) || NaN); return Number.isInteger(n) && n >= 5 && n <= 300 ? n : null; }
+export function setFailoverS(db: DB, v: unknown) {
+  const n = v == null || v === '' || v === 'auto' ? null : Number(v);
+  if (n !== null && !(Number.isInteger(n) && n >= 5 && n <= 300)) throw badRequest('Give 5 to 300 seconds, or auto.');
+  setSetting(db, SETTING, n === null ? '' : String(n));
+}
 
 export class Failover {
   private seen = new Map<string, number>(); // key -> newest fix time

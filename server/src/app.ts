@@ -391,7 +391,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   }));
   app.put('/api/settings/event', async (req) => {
     const b = z.object({ name: str(200).min(1), timezone: str(64), year: z.number().int().min(2000).max(2100) }).parse(req.body);
-    try { new Intl.DateTimeFormat('en', { timeZone: b.timezone }); } catch { throw badRequest(`Nieznana strefa czasowa: ${b.timezone}`); }
+    try { new Intl.DateTimeFormat('en', { timeZone: b.timezone }); } catch { throw badRequest(`Unknown time zone: ${b.timezone}`); }
     db.prepare('UPDATE events SET name = ?, timezone = ?, year = ?, updated_at = ? WHERE id = ?').run(b.name.trim(), b.timezone, b.year, nowIso(), ev().id);
     return ev();
   });

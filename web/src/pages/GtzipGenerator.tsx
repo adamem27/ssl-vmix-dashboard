@@ -15,6 +15,7 @@ import { Frame, Player } from './gtzip/Player';
 import { applyStandardAnimation, detectScenario, Scenario, SCENARIOS, StandardOpts } from '../../../server/src/services/gtzip/standardAnim';
 import { drawTitle, Img } from '../../../server/src/services/gtzip/draw';
 import { RepeatGroup, repeatGroups } from '../../../server/src/services/gtzip/params';
+import { copyText } from '../copy';
 
 interface TemplateMeta { id: string; name: string; originalFilename: string; uploadedAt: string; size: number; width: number; height: number; elements: number; fields: number; storyboards: number; scene?: string | null; variant?: string | null }
 interface OutputInfo { name: string; file: string; size: number; createdAt: string; vmixPath: string | null; templateId: string | null }
@@ -147,7 +148,7 @@ function Outputs({ state, onOpenTemplate }: { state: GtzipState; onOpenTemplate:
             <div className="text-[11px] text-ink-500">{fmtDateTime(o.createdAt)} · {fmtBytes(o.size)}</div>
             <div className="mt-1 hidden flex-wrap gap-1 group-hover:flex">
               <a className="rounded-md px-2.5 py-1 text-xs text-ink-300 hover:bg-ink-800" href={`/api/gtzip/outputs/${encodeURIComponent(o.name)}`}>Download</a>
-              {o.vmixPath && <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard?.writeText(o.vmixPath!); toast.ok('vMix path copied.'); }}>Copy path</Button>}
+              {o.vmixPath && <Button size="sm" variant="ghost" onClick={() => void copyText(o.vmixPath!).then(() => toast.ok('vMix path copied.'), toast.error)}>Copy path</Button>}
               <Button size="sm" variant="ghost" onClick={() => asTemplate(o)} title="Edit this file further (it stays as it is)">Use as template</Button>
             </div>
           </li>
@@ -1303,7 +1304,7 @@ function Fields({ doc }: { doc: GtNode }) {
     <div className="card space-y-2 p-3">
       <div className="flex items-center justify-between">
         <span className="text-xs text-ink-400">{list.length} fields vMix will show for this title (name = column for Data Source “Auto”).</span>
-        <Button size="sm" variant="ghost" onClick={() => { navigator.clipboard?.writeText(csv); toast.ok('Copied as a header row.'); }}>Copy</Button>
+        <Button size="sm" variant="ghost" onClick={() => void copyText(csv).then(() => toast.ok('Copied as a header row.'), toast.error)}>Copy</Button>
       </div>
       <ul className="max-h-[28rem] overflow-auto text-xs">
         {list.map((f) => <li key={f.name} className="flex justify-between border-b border-ink-800/60 py-1"><span>{f.name}</span><span className="text-ink-500">{f.kind === 'Text' ? 'text' : 'image'}</span></li>)}

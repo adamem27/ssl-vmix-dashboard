@@ -26,6 +26,22 @@ export function inspectImage(buf: Buffer): ImageInfo | null {
   return null;
 }
 
+/** A picture that stops in the middle (a copy or an upload cut short): the header is there, so its size reads fine, but vMix shows nothing or half of it. */
+export function isCutOff(buf: Buffer): boolean {
+  const info = inspectImage(buf);
+  if (!info) return false;
+  if (!info.width || !info.height) return true;
+  if (info.kind === 'jpeg') return false; // shown as far as it goes by every program
+  let data = false;
+  for (let i = 8; i + 12 <= buf.length; ) {
+    const type = buf.toString('latin1', i + 4, i + 8);
+    if (type === 'IEND') return !data;
+    if (type === 'IDAT') data = true;
+    i += 12 + buf.readUInt32BE(i);
+  }
+  return true;
+}
+
 export function kindLabel(kinds: ImageKind[]) {
   return kinds.map((k) => k.toUpperCase()).join(' or ');
 }

@@ -84,7 +84,7 @@ export function getDrawConfig(db: AssetCtx['db']): DrawConfig {
   try { return drawConfigSchema.parse({ ...DEFAULT_CFG, ...JSON.parse(getSetting(db, CFG) || '{}') }); } catch { return DEFAULT_CFG; }
 }
 export function getDrawState(db: AssetCtx['db']): DrawState {
-  try { return { ...EMPTY, ...JSON.parse(getSetting(db, STATE) || '{}') }; } catch { return EMPTY; }
+  try { const s = { ...EMPTY, ...JSON.parse(getSetting(db, STATE) || '{}') }; return Array.isArray(s.picks) ? s : EMPTY; } catch { return EMPTY; }
 }
 function saveState(db: AssetCtx['db'], s: Omit<DrawState, 'seq'>) {
   const next = { ...s, seq: getDrawState(db).seq + 1 };
@@ -194,7 +194,7 @@ export class Draw {
     const st = this.state;
     const inPool = new Set(next.pool);
     if (st.picks.some((p) => !inPool.has(p.teamId)) || (st.current && !inPool.has(st.current.teamId))) {
-      saveState(this.ctx.db, { ...st, picks: renumber(st.picks.filter((p) => inPool.has(p.teamId)), drawBoard(this.ctx.db, inPool)), current: st.current && inPool.has(st.current.teamId) ? st.current : null });
+      saveState(this.ctx.db, { ...st, picks: renumber(st.picks.filter((p) => inPool.has(p.teamId)), drawBoard(this.ctx.db, inPool)), ...(st.current && inPool.has(st.current.teamId) ? {} : { current: null, focus: null, flag: false, landed: false }) });
     } else saveState(this.ctx.db, st); // the output shows the new pool / caption
     void this.pushLabels();
     this.onPicks?.();

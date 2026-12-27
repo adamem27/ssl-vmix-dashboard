@@ -1,6 +1,6 @@
 import { DB, newId, nowIso } from '../db/db.js';
 import type { ParsedDeclaration, ParsedMember } from '../importers/types.js';
-import { codeKey, nameKey } from './normalize.js';
+import { codeKey, looseKey, nameKey } from './normalize.js';
 
 export interface ImportSummary {
   declarationsInSource: number;
@@ -64,6 +64,10 @@ export function matchSailor(db: DB, teamId: string, m: Pick<ParsedMember, 'sourc
   if (!hits.length) {
     const parts = key.split(' ');
     if (parts.length >= 2) hits = tryKey([parts[parts.length - 1], ...parts.slice(0, -1)].join(' '));
+  }
+  if (!hits.length) {
+    const want = looseKey(m.sourceName), back = want.split(' ').slice(-1).concat(want.split(' ').slice(0, -1)).join(' ');
+    hits = (db.prepare('SELECT id, first_name AS f, last_name AS l FROM sailors WHERE team_id = ?').all(teamId) as { id: string; f: string; l: string }[]).filter((s) => { const k = looseKey(`${s.f} ${s.l}`); return !!want && (k === want || k === back); });
   }
   if (hits.length === 1) return { status: 'matched', sailorId: hits[0].id };
   return { status: hits.length > 1 ? 'ambiguous' : 'unmatched', sailorId: null };

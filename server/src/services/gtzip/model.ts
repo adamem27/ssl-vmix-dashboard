@@ -29,6 +29,8 @@ export function parseXml(src: string): { decl: string; root: GtNode } {
   if (m) { decl = m[1]; i = m[0].length; }
   const stack: GtNode[] = [];
   let root: GtNode | null = null;
+  // a file cut off in the middle has no end of what was open: an error, never a loop back to the start
+  const after = (what: string, from: number) => { const at = src.indexOf(what, from); if (at < 0) throw new Error('The XML ends too early (the file is damaged).'); return at + what.length; };
   while (i < src.length) {
     const lt = src.indexOf('<', i);
     if (lt < 0) break;
@@ -36,14 +38,14 @@ export function parseXml(src: string): { decl: string; root: GtNode } {
       const t = src.slice(i, lt);
       if (t.trim()) stack[stack.length - 1].text = (stack[stack.length - 1].text ?? '') + unescape(t);
     }
-    if (src.startsWith('<!--', lt)) { i = src.indexOf('-->', lt) + 3; continue; }
-    if (src.startsWith('<?', lt)) { i = src.indexOf('?>', lt) + 2; continue; }
+    if (src.startsWith('<!--', lt)) { i = after('-->', lt); continue; }
+    if (src.startsWith('<?', lt)) { i = after('?>', lt); continue; }
     if (src.startsWith('<![CDATA[', lt)) {
-      const end = src.indexOf(']]>', lt);
+      const end = after(']]>', lt) - 3;
       if (stack.length) stack[stack.length - 1].text = (stack[stack.length - 1].text ?? '') + src.slice(lt + 9, end);
       i = end + 3; continue;
     }
-    if (src[lt + 1] === '/') { stack.pop(); i = src.indexOf('>', lt) + 1; continue; }
+    if (src[lt + 1] === '/') { stack.pop(); i = after('>', lt); continue; }
     const re = /^<([^\s/>]+)/y;
     re.lastIndex = 0;
     const tm = re.exec(src.slice(lt, lt + 200));
@@ -65,6 +67,7 @@ export function parseXml(src: string): { decl: string; root: GtNode } {
     i = p;
   }
   if (!root) throw new Error('Empty XML document');
+  if (stack.length) throw new Error('The XML ends too early (the file is damaged).');
   return { decl, root };
 }
 
@@ -301,9 +304,7 @@ export function duplicate(root0: GtNode, paths: Path[], o: DuplicateOpts): { roo
   const root = clone(root0);
   const count = Math.max(1, Math.min(50, Math.floor(o.count || 1)));
   // keep only top-most selections, in document order
-  const keys = paths.map(pathKey);
-  const sel = paths.filter((p) => !keys.some((k) => k !== pathKey(p) && pathKey(p).startsWith(k + '/')))
-    .sort((a, b) => cmpPath(a, b));
+  const sel = topMost(paths);
   const sources = sel.map((p) => nodeAt(root, p)!).filter(Boolean);
   const names = sources.flatMap((s) => namedIn(s).map((x) => x.attrs.Name));
   const stride = new Map<string, number>();
@@ -501,10 +502,10 @@ export function insertElements(root0: GtNode, nodes: GtNode[], layer: Path | nul
   return { root, added: pathsOf(root, copies) };
 }
 
-/** Top-most of the given paths (a path inside another selected one is dropped), in drawing order. */
+/** Top-most of the given paths (a path given twice or inside another selected one is dropped), in drawing order. */
 function topMost(paths: Path[]): Path[] {
   const keys = paths.map(pathKey);
-  return paths.filter((p) => !keys.some((k) => k !== pathKey(p) && pathKey(p).startsWith(k + '/'))).sort(cmpPath);
+  return paths.filter((p, i) => keys.indexOf(keys[i]) === i && !keys.some((k) => k !== pathKey(p) && pathKey(p).startsWith(k + '/'))).sort(cmpPath);
 }
 
 /**

@@ -6,6 +6,7 @@ import { Button, cx, Field, Modal, useToast } from '../../components/ui';
 import { Overview, realTrackers, useAct } from './data';
 import { batteryHours, differs, inWords, MAX_BATCH, PRESETS, Rate, short } from './profiles';
 import type { TrackerDetail } from './trackerList';
+import { copyText } from '../../copy';
 
 export const useTrackerDetails = () => useQuery({ queryKey: ['racing', 'tracker-details'], queryFn: () => api.get<TrackerDetail[]>('/api/racing/tracker-details'), refetchInterval: 15_000 });
 const wanted = (t: TrackerDetail): Rate | null => (t.collectS && t.sendS ? { collectS: t.collectS, sendS: t.sendS } : null);
@@ -79,7 +80,7 @@ function Status({ t, w }: { t: TrackerDetail; w: Rate | null }) {
     <div className="space-y-2 text-sm">
       <p className={t.profileState === 'failed' || t.profileState === 'changed' ? 'text-amber-300' : 'text-ink-200'}>{say} <span className="text-ink-400">{t.measured ? `Measured now: ${short(t.measured)}.` : 'Nothing to measure in the last 15 minutes.'}</span></p>
       {w && t.profileState !== 'set' && t.command && <div className="flex items-center gap-2"><code className="min-w-0 flex-1 truncate rounded bg-ink-950 px-2 py-1.5 text-xs text-ink-300" title={t.command}>{t.command}</code>
-        <Button className="!h-8 shrink-0 !py-0" onClick={() => void navigator.clipboard?.writeText(t.command!).then(() => toast.ok(t.phone ? `Copied. Send it to ${t.phone}.` : 'Copied. Send it to the number of its SIM card.'), () => toast.error('The browser did not allow copying.'))}>Copy for SMS</Button></div>}
+        <Button className="!h-8 shrink-0 !py-0" onClick={() => void copyText(t.command!).then(() => toast.ok(t.phone ? `Copied. Send it to ${t.phone}.` : 'Copied. Send it to the number of its SIM card.'), toast.error)}>Copy for SMS</Button></div>}
     </div>
   );
 }
