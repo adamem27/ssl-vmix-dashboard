@@ -163,7 +163,7 @@ export function registerPublicSite(app: FastifyInstance, ctx: AssetCtx, live: Li
     if (!pic) {
       const f = previewFile(ctx, req.params.id);
       if (!f) throw notFound('Picture');
-      const img = await loadImage(await fs.promises.readFile(f.path));
+      const img = await fs.promises.readFile(f.path).then(loadImage).catch(() => { throw notFound('Picture'); }); // damaged on the disk
       const k = Math.min(1, w / img.width);
       const c = createCanvas(Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k)));
       const g = c.getContext('2d');
