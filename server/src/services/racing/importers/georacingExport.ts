@@ -28,6 +28,7 @@ export function parseGpx(text: string): Map<string, Fix[]> {
     const pts: Fix[] = [];
     const re = /<trkpt lat="([-\d.]+)" lon="([-\d.]+)">(?:\s*<ele>([^<]*)<\/ele>)?\s*<time>([^<]*)<\/time>/g;
     for (let p; (p = re.exec(m[2])); ) pts.push({ lat: Number(p[1]), lon: Number(p[2]), alt: p[3] ? Number(p[3]) : null, t: Date.parse(p[4]) });
+    for (let i = pts.length - 1; i >= 0; i--) if (![pts[i].t, pts[i].lat, pts[i].lon].every(Number.isFinite)) pts.splice(i, 1);
     out.set(decodeXml(m[1]), pts);
   }
   return out;
@@ -43,6 +44,7 @@ export function parseXls(text: string): Fix[] {
   const out: Fix[] = [];
   for (const row of text.split('<tr>').slice(2)) {
     const c = row.split('<td>').slice(1).map((x) => x.replace(/<\/td>[\s\S]*$/, '').trim());
+    if (c.length <= Math.max(iT, iLt, iLg) || !c[iLt] || !c[iLg]) continue; // cut off, or no position
     const t = Date.parse(c[iT].replace(' ', 'T') + 'Z');
     const lat = Number(c[iLt]), lon = Number(c[iLg]);
     if (!Number.isFinite(t) || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
