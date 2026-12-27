@@ -752,7 +752,7 @@ export class Show {
     return { id: t.id, code: t.code, name: t.name };
   }
 
-  boat(n: number) { const b = this.boats()[n - 1]; if (!b) throw badRequest(`The group has no team ${n}. Pick the race (group) on the Show control tab.`); return b; }
+  boat(n: number) { const b = this.boats()[n - 1]; if (!b) throw badRequest(Number.isInteger(n) ? `The group has no team ${n}. Pick the race (group) on the Show control tab.` : 'A team key needs its number: boat:1 to boat:4.'); return b; }
 
   /** Sailors of the selected boat with a name, by shirt number. */
   sailors(): LtSailor[] {
@@ -954,9 +954,16 @@ export class Show {
     return texts.find((f) => re.test(f)) ?? texts[0];
   }
 
+  /** What is on air before a press, with vMix's own key of each input: its number changes when inputs are moved or removed. */
   private pushUndo(overlays: Record<string, string>) {
-    const undo = [...this.state.undo, overlays].slice(-20);
+    const keys = Object.fromEntries(Object.entries(overlays).filter(([, v]) => v).map(([n, v]) => [`key${n}`, this.lastInputs.find((i) => i.number === v)?.key ?? '']));
+    const undo = [...this.state.undo, { ...overlays, ...keys }].slice(-20);
     this.patchState({ undo });
+  }
+  /** The input UNDO puts back on a channel; none when it is no longer in vMix (never another one that took its number). */
+  private undoInput(prev: Record<string, string>, n: number, inputs: VmixInput[]) {
+    const key = prev[`key${n}`];
+    return key ? inputs.find((i) => i.key === key) : inputs.find((i) => i.number === prev[n]);
   }
 
   private async overlayIn(n: number, input: VmixInput, overlays: Record<string, string>) {
@@ -1877,6 +1884,23 @@ export class Show {
     return { in: 'tickertop', text };
   }
 
+  /** A lower third key: what was on air before it comes back with UNDO, unless only the words changed on the title there. */
+  private async lowerThird(show: () => ReturnType<LowerThirds['showTeam']>, team = '') {
+    if (team) this.teamRef(team); // an unknown team or an empty place is refused before vMix is asked
+    const { overlays } = await this.snapshot();
+    try {
+      const r = await show();
+      if (r.cameIn) this.pushUndo(overlays);
+      return r;
+    } catch (e) {
+      // the board may be out already when vMix fails: then that comes back with UNDO
+      this.invalidate();
+      const now = await this.snapshot().catch(() => null);
+      if (now && JSON.stringify(now.overlays) !== JSON.stringify(overlays)) this.pushUndo(overlays);
+      throw e;
+    }
+  }
+
   /** Lower thirds of a sailor on the selected boat, by key index (1–16, sorted by shirt number) or by shirt number. */
   async sailor(index: number | null, shirt?: string) {
     const list = this.sailors();
@@ -1894,6 +1918,7 @@ export class Show {
   /** A place of a team's line-up (its page's keys): the sailor on it now, with the photo mode of the tab. */
   async sailorOf(code: string, slot: string) {
     const t = this.teamRef(code);
+    this.lt.findSailor(t.code, slot); // an empty place is refused before anything goes off the air
     const snap = await this.snapshot();
     await this.clearForSailor(snap);
     return this.lt.showSailor(t.code, slot, { forceNoPhoto: this.state.photo === 'off' });
@@ -1913,7 +1938,6 @@ export class Show {
   private async clearForSailor(snap: { inputs: VmixInput[]; overlays: Record<string, string> }) {
     const on = snap.overlays[1];
     if (!on) return;
-    this.pushUndo(snap.overlays);
     const input = snap.inputs.find((i) => i.number === on);
     if (getLtConfig(this.ctx.db).overlay === 1 && this.isLtTitle(input)) return;
     await this.overlayOut(1, snap.overlays);
@@ -1923,15 +1947,25 @@ export class Show {
     const st = this.state;
     const prev = st.undo.at(-1);
     if (!prev) throw badRequest('Nothing to undo.');
+    // a lower third on its way out (its photo flies first) stays: the OUT is what is taken back
+    this.lt.keepOnAir();
     const snap = await this.snapshot();
     const keep = this.mixChannels();
+    const want = (n: number) => (prev[n] ? this.undoInput(prev, n, snap.inputs) : undefined);
+    const back = new Set(Array.from({ length: 8 }, (_, i) => want(i + 1)?.number).filter(Boolean));
     for (let n = 1; n <= 8; n++) {
       if (keep.includes(n)) continue; // the clean break Mix's channels: never back onto the program
-      const want = prev[n] ?? '';
-      if (want === (snap.overlays[n] ?? '')) continue;
-      if (!want) await this.vmix(`?Function=OverlayInput${n}Out`);
-      else await this.vmix(`?Function=OverlayInput${n}In&Input=${want}`);
+      const input = want(n), now = snap.overlays[n] ?? '';
+      if (input?.number === now || (!input && !now)) { if (input) await this.lt.photoBack(input); continue; }
+      // an input that goes to another channel leaves this one at once, so it comes in there with its animation
+      if (!input && back.has(now)) await this.vmix(`?Function=OverlayInput${n}Off`);
+      else if (!input) await this.overlayOut(n, snap.overlays);
+      else { await this.overlayIn(n, input, snap.overlays); await this.lt.photoBack(input); }
     }
+    // the break scene back on air switches its boards again; off air nothing does
+    const overlays = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [i + 1, want(i + 1)?.number ?? '']));
+    if (!this.breakOnAir({ inputs: snap.inputs, overlays })) this.stopRotation();
+    else if (this.config.breakAuto && !this.rotation) this.startRotation();
     this.patchState({ undo: st.undo.slice(0, -1) });
     return { restored: prev };
   }
@@ -2013,7 +2047,8 @@ export class Show {
     if (now - st.armedPanic > 3000) { this.patchState({ armedPanic: now }); void this.pushLabels(); return { armed: true }; }
     this.stopRotation();
     this.patchState({ armedPanic: 0 });
-    for (let n = 1; n <= 4; n++) await this.vmix(`?Function=OverlayInput${n}Off`);
+    const keep = this.mixChannels();
+    for (let n = 1; n <= 8; n++) if (!keep.includes(n)) await this.vmix(`?Function=OverlayInput${n}Off`);
     return { panic: true };
   }
 
@@ -2253,8 +2288,18 @@ export class Show {
   startRotation() {
     this.stopRotation();
     this.patchState({ rotating: true });
-    this.rotation = setInterval(() => { if (!this.config.breakAuto) { this.stopRotation(); return; } this.nextSlide().catch((e) => this.log(`Break rotation: ${e?.message ?? e}`)); }, this.config.rotateSeconds * 1000);
+    this.rotation = setInterval(() => { void this.rotationTurn(); }, this.config.rotateSeconds * 1000);
     this.rotation.unref?.();
+  }
+  /** Every switch time: the next board, or the end of the switching when the scene left the air some other way (OUT in vMix). */
+  private async rotationTurn() {
+    if (!this.config.breakAuto) { this.stopRotation(); return; }
+    if (this.switching) return;
+    try {
+      this.invalidate();
+      if (!this.breakOnAir(await this.snapshot())) { this.stopRotation(); return; }
+      await this.nextSlide();
+    } catch (e: any) { this.log(`Break rotation: ${e?.message ?? e}`); }
   }
   stopRotation() {
     if (this.rotation) clearInterval(this.rotation);
@@ -2310,16 +2355,16 @@ export class Show {
       case 'comm': return this.commentator(arg);
       case 'refreshpng': return this.refreshPictures();
       case 'person': return this.person(arg);
-      case 'anthem': return this.lt.showTeam(this.teamRef(arg).code);
+      case 'anthem': return this.lowerThird(() => this.lt.showTeam(this.teamRef(arg).code), arg);
       case 'lineup': return this.lineup(arg);
-      case 'sailorof': { const [code, slot = ''] = arg.split('/'); return this.sailorOf(code, slot); }
+      case 'sailorof': { const [code, slot = ''] = arg.split('/'); return this.lowerThird(() => this.sailorOf(code, slot), code); }
       case 'boat': { const n = Number(arg); this.boat(n); this.patchState({ boat: n }); return { boat: n }; }
-      case 'sailor': return this.sailor(Number(arg));
-      case 'shirt': return this.sailor(null, arg);
+      case 'sailor': return this.lowerThird(() => this.sailor(Number(arg)));
+      case 'shirt': return this.lowerThird(() => this.sailor(null, arg));
       case 'photo': { const m = ({ auto: 'on', on: 'off', off: 'auto' } as const)[this.state.photo]; this.patchState({ photo: m }); return { photo: m }; }
       case 'next': return this.lt.nextLine();
-      case 'teamlt': return this.lt.showTeam(arg ? this.teamRef(arg).code : this.boat(this.state.boat).code);
-      case 'champions': return this.lt.showTeam(arg ? this.teamRef(arg).code : this.config.championsTeam, this.config.championsText.trim() || 'DEFENDING CHAMPIONS');
+      case 'teamlt': return this.lowerThird(() => this.lt.showTeam(arg ? this.teamRef(arg).code : this.boat(this.state.boat).code), arg);
+      case 'champions': return this.lowerThird(() => this.lt.showTeam(arg ? this.teamRef(arg).code : this.config.championsTeam, this.config.championsText.trim() || 'DEFENDING CHAMPIONS'), arg);
       case 'out': case 'ltout': case 'boardout': return this.layerOut();
       case 'bug': return this.bug(arg);
       case 'ticker': return this.ticker(arg);

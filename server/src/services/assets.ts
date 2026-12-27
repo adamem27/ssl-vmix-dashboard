@@ -59,7 +59,7 @@ function ownerExists(db: DB, owner: OwnerType, id: string) {
 }
 
 function assertSlot(owner: OwnerType, slot: string) {
-  if (!slotsFor(owner).some((s) => s.key === slot)) throw badRequest(`Nieznany slot: ${slot}`);
+  if (!slotsFor(owner).some((s) => s.key === slot)) throw badRequest(`Unknown slot: ${slot}`);
 }
 
 export function listAssets(ctx: AssetCtx, owner: OwnerType, ownerId: string): Record<string, AssetDto> {
