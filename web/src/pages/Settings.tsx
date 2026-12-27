@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, EventInfo, ImportSummary, RunOutcome, SettingsInfo, SyncRun, SyncStatus } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, fmtDateTime, Loading, Modal, useConfirm, useToast } from '../components/ui';
 import { PageHead, SideItem, SidePage } from '../components/kit';
+import { ModuleSwitches } from '../components/Modules';
 import { ALL_TIMEZONES, COMMON_TIMEZONES, tzLabel } from '../timezones';
 import { copyText } from '../copy';
 
@@ -18,6 +19,7 @@ function Section({ title, children, desc }: { id: string; title: string; desc?: 
 }
 
 const PARTS: SideItem[] = [
+  { key: 'modules', label: 'Modules', icon: 'layers', sub: 'tracking and 3D, on or off' },
   { key: 'event', label: 'Event', icon: 'calendar', sub: 'name, time zone, year' }, { key: 'paths', label: 'vMix & files', icon: 'live', sub: 'address, folders' }, { key: 'sync', label: 'Declaration sync', icon: 'exchange', sub: 'crews from the web page' },
   { key: 'commentator-online', label: 'Commentator online', icon: 'mic', sub: 'read-only web page' }, { key: 'commentator-tracking', label: 'Commentator tracking', icon: 'map', sub: 'live map in a tab' },
   { key: 'presets', label: 'Matchboard', icon: 'groups', sub: 'ready-made data' }, { key: 'demo', label: 'Demo data', icon: 'flask', sub: 'for trying things out' }, { key: 'backup', label: 'Backup', icon: 'save', sub: 'copy and restore' },
@@ -31,7 +33,7 @@ export function SettingsPage() {
     <div className="space-y-4">
       <PageHead title="Settings" />
       <SidePage items={PARTS} label="Settings">
-        {(k) => k === 'event' ? <EventSection event={q.data!.event} /> : k === 'paths' ? <PathsSection info={q.data!} /> : k === 'sync' ? <SyncSection /> : k === 'commentator-online' ? <StaticPageSection />
+        {(k) => k === 'modules' ? <Section id="modules" title="Modules" desc="Switch off what you do not need today. The choice is kept."><ModuleSwitches /></Section> : k === 'event' ? <EventSection event={q.data!.event} /> : k === 'paths' ? <PathsSection info={q.data!} /> : k === 'sync' ? <SyncSection /> : k === 'commentator-online' ? <StaticPageSection />
           : k === 'commentator-tracking' ? <TrackingSection /> : k === 'presets' ? <PresetSection /> : k === 'demo' ? <DemoSection hasDemo={q.data!.hasDemo} /> : <BackupSection info={q.data!} />}
       </SidePage>
     </div>

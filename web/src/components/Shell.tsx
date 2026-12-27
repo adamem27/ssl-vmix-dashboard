@@ -4,6 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import { api, Meta } from '../api';
 import { setTheme, Theme, useTheme } from '../theme';
 import { beforeGun, fmtAge, Overview, useOverview } from '../pages/racing/data';
+import { desktop, useModule3d } from '../desktop';
+import { useTrackingOn } from '../modules';
+import { ThreeDControls } from '../pages/ThreeD';
+import { Eye, Logo } from './Brand';
 import { CommentatorLinkButton } from './CommentatorLink';
 import { Icon, IconName, Popover } from './kit';
 import { StagePicker } from './StagePicker';
@@ -26,6 +30,7 @@ const NAV: { label: string; items: Item[] }[] = [
     { to: '/vmix/show', label: 'Show control', icon: 'live' },
     { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'general' },
     { to: '/vmix/tracking-map', label: 'Tracking map', icon: 'map' },
+    ...(desktop ? [{ to: '/3d', label: '3D', icon: 'cube' as const }] : []),
     { to: '/commentator', label: 'Commentator', icon: 'mic' },
     { to: '/draw', label: 'Draw', icon: 'draw', end: true },
   ] },
@@ -43,6 +48,8 @@ const NAV: { label: string; items: Item[] }[] = [
     { to: '/vmix/json', label: 'Data for vMix', icon: 'json' },
   ] },
 ];
+/** With the tracking module off only its list of events stays: every graphic works on the current event. */
+const NAV_PLAIN = NAV.map((g) => g.label === 'Tracking' ? { ...g, label: 'Event', items: g.items.filter((i) => i.to === '/racing/events') } : { ...g, items: g.items.filter((i) => !i.to.startsWith('/vmix/tracking')) });
 const SETTINGS: Item = { to: '/vmix/settings', label: 'Settings', icon: 'settings' };
 
 const store = {
@@ -53,12 +60,12 @@ const store = {
 /** Menu on the left, a slim bar on top, the page under it. */
 export function Shell() {
   const [smallState, setSmallState] = useState(() => store.get('nav-collapsed') === '1');
-  const [wide, setWide] = useState(false); // the menu opened by hand on the commentator screen
+  const [wide, setWide] = useState(false); // the menu opened by hand on such a page
   const [drawer, setDrawer] = useState(false); // phone: the menu slides over the page
   const [find, setFind] = useState(false);
   const { pathname } = useLocation();
-  // the commentator screen needs the width: the menu starts as icons there and the choice elsewhere is kept
-  const roomy = pathname.startsWith('/commentator');
+  // the commentator screen and the 3D panel need the width: the menu starts as icons there and the choice elsewhere is kept
+  const roomy = pathname.startsWith('/commentator') || pathname === '/3d';
   const small = roomy ? !wide : smallState;
   const setSmall = (v: boolean) => {
     if (roomy) return setWide(!v);
@@ -87,7 +94,7 @@ export function Padded() {
 
 function useShortcuts(find: () => void) {
   const nav = useNavigate();
-  const racing = useLocation().pathname.startsWith('/racing');
+  const on = useTrackingOn(), racing = useLocation().pathname.startsWith('/racing') && on;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); find(); return; }
@@ -109,11 +116,12 @@ const liveNow = (ov: Overview | undefined) => {
 };
 
 function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall: (v: boolean) => void; drawer: boolean; onFind: () => void }) {
+  const trackingOn = useTrackingOn();
   const meta = useQuery({ queryKey: ['meta'], queryFn: () => api.get<Meta>('/api/meta'), staleTime: 60_000 });
   const ov = useOverview();
   const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return JSON.parse(store.get('nav-shut') || '{}'); } catch { return {}; } });
   const fold = (k: string) => setShut((o) => { const n = { ...o, [k]: !o[k] }; store.set('nav-shut', JSON.stringify(n)); return n; });
-  const live = liveNow(ov.data);
+  const live = liveNow(ov.data), three = useModule3d();
   const rc = ov.data?.receiver, age = rc?.lastAt ? (Date.now() - rc.lastAt) / 1000 : null;
   const cloud = ov.data?.relay;
   const signal = !rc ? null : cloud?.on && cloud.state !== 'connected' ? { tone: 'bg-red-400', text: `Trackers through the cloud: ${cloud.error || 'connecting'}` } : rc.error ? { tone: 'bg-red-400', text: `Receiver: ${rc.error}` } : !rc.port ? { tone: 'bg-ink-600', text: 'Tracker receiver is off' }
@@ -124,6 +132,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
         isActive ? 'bg-accent-500/15 font-medium text-accent-300 shadow-[inset_3px_0_0_rgb(var(--accent-500))]' : 'text-ink-300 hover:bg-ink-800 hover:text-ink-50')}>
         <Icon name={it.icon} size={17} />
         {!small && <span className="min-w-0 flex-1 truncate">{it.label}</span>}
+        {it.to === '/3d' && !small && <span className="text-xs text-ink-500">{three.output ? 'Output on' : three.state === 'off' ? 'Off' : three.state === 'on' ? 'On' : '…'}</span>}
         {it.to === '/racing/signals' && signal && !small && <span className={cx('h-2 w-2 rounded-full', signal.tone)} title={signal.text} />}
       </NavLink>
       {it.to === '/racing' && !small && live.slice(0, 3).map((r) => (
@@ -133,20 +142,20 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
   );
   return (
     <aside className={cx('z-50 flex h-screen shrink-0 flex-col border-r border-ink-800 bg-ink-900', small ? 'w-14' : 'w-60', drawer ? 'fixed inset-y-0 left-0 shadow-2xl' : 'sticky top-0 hidden md:flex')} aria-label="Menu">
-      <div className={cx('flex h-12 shrink-0 items-center gap-2.5', small ? 'justify-center' : 'pl-3.5 pr-2')}>
-        <button onClick={() => small && setSmall(false)} tabIndex={small ? 0 : -1} title={small ? 'Open the menu' : undefined} className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-md bg-accent-500 text-[10px] font-black text-white', !small && 'cursor-default')}>SSL</button>
-        {!small && <>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink-50" title={meta.data && `${meta.data.event.name} · ${meta.data.event.timezone}`}>{meta.data?.event.name ?? 'SSL'}</span>
+      <div className={cx('flex h-12 shrink-0 items-center gap-2.5', small ? 'justify-center' : 'pl-4 pr-2')}>
+        {small ? <button onClick={() => setSmall(false)} title="Open the menu" aria-label="Open the menu" className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink-800"><Eye className="h-7 w-7" /></button> : <>
+          <span className="flex-1"><Logo className="h-[23px] w-auto" /></span>
           {!drawer && <button onClick={() => setSmall(true)} title="Fold the menu to icons" aria-label="Fold the menu" className="grid h-7 w-7 place-items-center rounded-md text-ink-500 hover:bg-ink-800 hover:text-ink-50"><Icon name="panel" /></button>}
         </>}
       </div>
+      {!small && <div className="shrink-0 truncate px-4 pb-2.5 text-[13px] font-medium text-ink-300" title={meta.data && `${meta.data.event.name} · ${meta.data.event.timezone}`}>{meta.data?.event.name}</div>}
       <div className={cx('shrink-0 pb-2', small ? 'px-2' : 'px-2.5')}>
         <button onClick={onFind} title="Find a page, race or team (⌘K)" className={cx('flex h-8 w-full items-center gap-2 rounded-md border border-ink-700 text-sm text-ink-500 hover:border-ink-600 hover:text-ink-300', small ? 'justify-center' : 'px-2')}>
           <Icon name="search" />{!small && <><span className="flex-1 text-left">Find…</span><kbd className="text-xs">⌘K</kbd></>}
         </button>
       </div>
       <nav className={cx('min-h-0 flex-1 overflow-y-auto pb-3', small ? 'px-2' : 'px-2.5')} aria-label="Pages">
-        {NAV.map((g, i) => (
+        {(trackingOn ? NAV : NAV_PLAIN).map((g, i) => (
           <section key={g.label} className={cx(small ? i > 0 && 'mt-2 border-t border-ink-800 pt-2' : 'mt-2')}>
             {!small && <h2><button onClick={() => fold(g.label)} aria-expanded={!shut[g.label]} className="group flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-500 hover:text-ink-200">{g.label}<Icon name="chevron" size={12} className={cx('transition-transform', shut[g.label] ? '' : 'rotate-90 opacity-0 group-hover:opacity-100')} /></button></h2>}
             {(small || !shut[g.label]) && <ul className="space-y-px">{g.items.map(link)}</ul>}
@@ -197,16 +206,17 @@ function VmixPc() {
 }
 
 function TopBar({ onMenu }: { onMenu: () => void }) {
+  const three = useLocation().pathname === '/3d';
   return (
     <header className="sticky top-0 z-30 flex min-h-12 flex-wrap items-center gap-x-3 gap-y-1 border-b border-ink-800 bg-ink-900 px-3 py-1 lg:px-6">
       <button onClick={onMenu} aria-label="Open the menu" className="grid h-8 w-8 place-items-center rounded-md text-ink-300 hover:bg-ink-800 md:hidden"><Icon name="menu" size={18} /></button>
       <Crumbs />
       <Status />
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-2">{three ? <ThreeDControls /> : <>
         <div className="hidden lg:block"><StagePicker /></div>
         <div className="lg:hidden"><Popover width={300} button={({ toggle }) => <button onClick={toggle} className="rounded-md border border-ink-700 px-2 py-1 text-xs font-medium text-ink-300">Day & stage</button>}>{() => <div className="p-2"><StagePicker /></div>}</Popover></div>
         <CommentatorLinkButton />
-      </div>
+      </>}</div>
     </header>
   );
 }
@@ -215,7 +225,7 @@ interface Tally { vmix: boolean; onAir: { id: string; label: string; overlay: nu
 /** The state of the show on every page: what is on air, vMix, the trackers, the 3D. Each one leads to its page. */
 function Status() {
   const q = useQuery({ queryKey: ['tally'], queryFn: () => api.get<Tally>('/api/show/tally'), refetchInterval: 2000 });
-  const ov = useOverview(), t = q.data, air = t?.onAir ?? [], rc = ov.data?.receiver, age = rc?.lastAt ? (Date.now() - rc.lastAt) / 1000 : null;
+  const on = useTrackingOn(), ov = useOverview(), t = q.data, air = t?.onAir ?? [], rc = ov.data?.receiver, age = rc?.lastAt ? (Date.now() - rc.lastAt) / 1000 : null;
   const chip = (to: string, led: string, name: string, title: string) => <Link key={name} to={to} title={title} className="flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-ink-300 hover:bg-ink-800 hover:text-ink-50"><span className={cx('led', led)} /><span className="hidden xl:inline">{name}</span></Link>;
   if (!t) return null;
   return (
@@ -229,8 +239,8 @@ function Status() {
         </div>}
       </Popover>
       {chip('/vmix/settings#paths', t.vmix ? 'ok' : 'bad', 'vMix', t.vmix ? 'vMix answers' : 'vMix does not answer: its address is in Settings')}
-      {rc?.port ? chip('/racing/signals', rc.error ? 'bad' : age != null && age < 30 ? 'ok' : '', 'Trackers', rc.error ? `Receiver: ${rc.error}` : age == null ? 'No tracker has sent anything yet' : `Last message ${fmtAge(age)} ago`) : null}
-      {t.stations.length > 0 && chip('/vmix/tracking', t.stations.some((s) => s.replay) ? 'warn' : 'ok', '3D', t.stations.map((s) => (s.replay ? 'The 3D is playing a replay' : `The 3D is ${(s.behindMs / 1000).toFixed(1)} s behind`)).join('\n'))}
+      {on && rc?.port ? chip('/racing/signals', rc.error ? 'bad' : age != null && age < 30 ? 'ok' : '', 'Trackers', rc.error ? `Receiver: ${rc.error}` : age == null ? 'No tracker has sent anything yet' : `Last message ${fmtAge(age)} ago`) : null}
+      {t.stations.length > 0 && chip(desktop ? '/3d' : '/vmix/tracking', t.stations.some((s) => s.replay) ? 'warn' : 'ok', '3D', t.stations.map((s) => (s.replay ? 'The 3D is playing a replay' : `The 3D is ${(s.behindMs / 1000).toFixed(1)} s behind`)).join('\n'))}
     </div>
   );
 }
@@ -288,14 +298,15 @@ function RaceSwitch({ id }: { id: number }) {
 
 /** ⌘K: type a few letters of a page, a race or a team and press Enter. */
 function Finder({ onClose }: { onClose: () => void }) {
+  const on = useTrackingOn();
   const ov = useOverview();
   const nav = useNavigate();
   const [q, setQ] = useState('');
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const hits = useMemo(() => {
-    const pages = [...NAV.flatMap((g) => g.items.map((i) => ({ to: i.to, label: i.label, sub: g.label, icon: i.icon }))), { to: SETTINGS.to, label: SETTINGS.label, sub: '', icon: SETTINGS.icon }];
-    const races = [...(ov.data?.stages ?? []).flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ to: `/racing/race/${r.id}`, label: `${g.name} · Race ${r.raceNo}`, sub: `${s.name} · ${g.teams.map((t) => t.code).join(' ')}`, icon: 'races' as IconName })))),
+    const pages = [...(on ? NAV : NAV_PLAIN).flatMap((g) => g.items.map((i) => ({ to: i.to, label: i.label, sub: g.label, icon: i.icon }))), { to: SETTINGS.to, label: SETTINGS.label, sub: '', icon: SETTINGS.icon }];
+    const races = !on ? [] : [...(ov.data?.stages ?? []).flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ to: `/racing/race/${r.id}`, label: `${g.name} · Race ${r.raceNo}`, sub: `${s.name} · ${g.teams.map((t) => t.code).join(' ')}`, icon: 'races' as IconName })))),
       ...(ov.data?.otherRaces ?? []).map((r) => ({ to: `/racing/race/${r.id}`, label: r.name, sub: 'Not in a group', icon: 'races' as IconName }))];
     const teams = (ov.data?.teams ?? []).map((t) => ({ to: `/vmix/teams/${t.id}`, label: `${t.code} · ${t.name}`, sub: 'Team', icon: 'teams' as IconName }));
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -304,7 +315,7 @@ function Finder({ onClose }: { onClose: () => void }) {
     const rank = (label: string) => { const i = label.toLowerCase().indexOf(words[0]); return i === 0 ? 0 : i > 0 ? 1 : 2; };
     return [...pages, ...teams, ...races].filter((h) => { const t = `${h.label} ${h.sub}`.toLowerCase(); return words.every((w) => t.includes(w)); })
       .sort((a, b) => rank(a.label) - rank(b.label)).slice(0, 40);
-  }, [q, ov.data]);
+  }, [q, ov.data, on]);
   useEffect(() => setAt(0), [q]);
   useEffect(() => { list.current?.children[at]?.scrollIntoView({ block: 'nearest' }); }, [at]);
   const go = (to: string) => { onClose(); nav(to); };

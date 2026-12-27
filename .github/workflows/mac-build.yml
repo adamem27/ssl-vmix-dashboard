@@ -52,5 +52,7 @@ jobs:
           (cd out && zip -qry "../ssl-dashboard-mac-${{ matrix.arch }}.zip" .)
           gh release view mac-latest > /dev/null 2>&1 || gh release create mac-latest --title 'Mac package (latest)' --notes 'Built automatically from main. Download ssl-dashboard-mac-arm64.zip (Apple silicon) or -x64.zip (Intel), unzip, right-click "SSL Dashboard.command" → Open.' --latest=false || true
           gh release upload mac-latest "ssl-dashboard-mac-${{ matrix.arch }}.zip" --clobber
+          cp out/app/server/dist/version.json "ssl-dashboard-mac-${{ matrix.arch }}.json" # the Vanto program compares versions with it
+          gh release upload mac-latest "ssl-dashboard-mac-${{ matrix.arch }}.json" --clobber
           cp out/app/build.txt "ssl-dashboard-mac-${{ matrix.arch }}.txt" # after the package, so it never names a build that is not there yet
           gh release upload mac-latest "ssl-dashboard-mac-${{ matrix.arch }}.txt" --clobber

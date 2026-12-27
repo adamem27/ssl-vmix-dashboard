@@ -98,12 +98,19 @@ export class Racing {
     this.pruneTimer.unref();
   }
 
-  stop() {
-    this.ingest?.stop();
+  /** The tracking module is switched off: the port is free, nothing is received and nothing runs by itself. start() goes on. */
+  pause() {
+    this.ingest?.stop(); this.ingest = null;
+    Object.assign(this.stats, { port: null, error: '', upstream: null });
     this.relay.stop();
     this.sim.stop();
     if (this.dayTimer) clearInterval(this.dayTimer);
     if (this.pruneTimer) clearInterval(this.pruneTimer);
+    this.dayTimer = this.pruneTimer = null;
+  }
+
+  stop() {
+    this.pause();
     this.live.stop();
   }
 
