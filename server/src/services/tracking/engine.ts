@@ -245,25 +245,33 @@ export class TrackingEngine {
     return p;
   }
 
+  private run = 0;
   start() {
     if (this.timer) return;
+    const run = ++this.run; // a tick that is still waiting for its data when stop() comes must not start the next one
     const loop = async () => {
       // ON: read and write to vMix. OFF: read only while the TRACKING GFX tab is open (its preview), write nothing
       // a tracking title on air (brought in from Show control or the Stream Deck) is kept current even with the switch OFF
       const enabled = this.config.enabled || (await this.show.trackingOnAir?.().catch(() => false)) === true;
       if (enabled || Date.now() - this.viewedAt < 10_000) await this.tick({ push: enabled }).catch((e) => { this.lastPush.error = String(e?.message ?? e); });
       // next run on the next whole second (+30 ms), so clocks on air change in step with the wall clock
+      if (run !== this.run) return;
       const wait = 1030 - (Date.now() % 1000);
       this.timer = setTimeout(loop, wait);
     };
     this.timer = setTimeout(loop, 1030 - (Date.now() % 1000));
     const clockLoop = async () => {
       if (this.clockOn && this.last) await this.pushClock().catch(() => { /* vMix away: the tick reports it */ });
+      if (run !== this.run) return;
       this.clockTimer = setTimeout(clockLoop, this.clockWait());
     };
     this.clockTimer = setTimeout(clockLoop, this.clockWait());
   }
+  /** The tracking module is switched off. */
+  pause() { this.stop(); }
+
   stop() {
+    this.run++;
     if (this.timer) clearTimeout(this.timer);
     if (this.clockTimer) clearTimeout(this.clockTimer);
     this.timer = this.clockTimer = null;

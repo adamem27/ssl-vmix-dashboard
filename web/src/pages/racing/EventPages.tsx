@@ -558,7 +558,7 @@ function Network() {
     <section className="card space-y-2 px-4 py-4">
       <h2 className="font-semibold text-ink-50">This dashboard on other computers</h2>
       <p className="text-sm text-ink-400">{!n.open ? 'It answers only on this computer. Start it from the Mac or Windows package (or with HOST=0.0.0.0) to open it to the network.'
-        : n.addresses.length ? 'Type this address in SSL 3D (Setup → Dashboard), in Companion and in the browser of the graphics operator. All of them must be on the same network.' : 'This computer is not on any network.'}</p>
+        : n.addresses.length ? 'Type this address in Vanto on another computer (Database → Online dashboard), in Companion and in the browser of the graphics operator. All of them must be on the same network.' : 'This computer is not on any network.'}</p>
       <div className="flex flex-wrap gap-2">
         {n.addresses.map((a) => <button key={a} type="button" className="rounded bg-ink-900 px-2 py-1 font-mono text-sm text-accent-200 hover:bg-ink-800" title="Copy" onClick={() => void copyText(a).then(() => toast.ok('Copied.'), toast.error)}>{a}</button>)}
       </div>

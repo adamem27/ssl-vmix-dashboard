@@ -1,4 +1,6 @@
-# SSL vMix – dashboard danych i grafik
+# Vanto – dashboard danych, trackingu i grafik
+
+Dashboard działa sam (przeglądarka) i jako część programu **Vanto** na Maca i Windows, który ma w środku także 3D. Wspólny opis modułów: niżej, **Moduły**.
 
 Lokalna aplikacja dla operatora transmisji regat: drużyny i ich 11 slotów graficznych (PNG), baza zawodników, floty po cztery łódki oraz dzienne deklaracje załóg z synchronizacją ze strony organizatora. Dane trzymane są w SQLite i w lokalnym katalogu plików. Przygotowuje grunt pod późniejsze zasilanie grafik vMix (JSON / Google Sheets).
 
@@ -234,11 +236,18 @@ Na start generator dodaje 7 elementów z wymiarami i zaokrągleniami artboardów
 
 Kolumna **For** w tabeli elementów decyduje, w jakich barwach powstaje element: Teams (tylko drużyny), Neutral (tylko neutralne) albo Both (jedno i drugie). Elementy z „neutr” w nazwie lub nazwie pliku zostały przy aktualizacji jednorazowo oznaczone jako neutralne, pozostałe jako drużynowe. Neutralne elementy mają wypełnienie jak w finals-broadcast_ssl26_v2.ai (#1a1a1a, krycie 80%) i żółto-pomarańczową obwolutę w pełnym kolorze; wersja działa jak u drużyn (V1 pełna, V2 narasta, V3 narasta i zanika). Pliki trafiają do `PNG generator/NEUTRAL/NEUTRAL_<element>.png` i są w `/json/graphics` jako wiersz `NEUTRAL`. Kolumna **Gradient from** ustawia, z której strony zaczyna się gradient: lewa, prawa, góra albo dół (obwoluta obraca się razem z nim).
 
+## Moduły
+
+Settings → Modules włącza i wyłącza dwie części. Wybór zostaje po restarcie.
+
+- **Tracking** (domyślnie włączony): trackery, wyścigi na żywo, Tracking GFX i mapa. Wyłączony zwalnia port trackerów (5004), nie zapisuje pozycji i nie pisze do vMixa, a menu pokazuje tylko listę eventów i zwykłe grafiki. Nagrane wyścigi zostają. Przełącznik działa dla całego dashboardu, na wszystkich komputerach.
+- **3D** (tylko w programie Vanto, domyślnie wyłączony): kamery, powtórki i wyjście 3D. Wyłączony nie uruchamia żadnej sceny, więc nie używa karty graficznej. Można go też przełączyć na stronie On air → 3D.
+
 ## Wygląd panelu
 
-Dashboard i SSL 3D wyglądają i działają tak samo. **Czerwony = na antenie, zielony = gotowe albo PREVIEW, niebieski = włączone lub wybrane, bursztynowy = zwróć uwagę.**
+Dashboard i panel 3D wyglądają i działają tak samo. **Czerwony = na antenie, zielony = gotowe albo PREVIEW, niebieski = włączone lub wybrane, bursztynowy = zwróć uwagę.**
 
-- Pasek na górze każdej strony pokazuje, co jest na antenie, oraz czy działają vMix, trackery i SSL 3D.
+- Pasek na górze każdej strony pokazuje, co jest na antenie, oraz czy działają vMix, trackery i 3D.
 - Opcje stoją w sekcjach z nazwą i krótkim stanem obok. Kliknięcie w nagłówek zwija sekcję, a przeglądarka to pamięta.
 - Długie strony (Settings, General graphics) mają działy w liście po lewej.
 
@@ -315,7 +324,7 @@ Własny system trackingu jest częścią dashboardu: te same eventy, etapy, grup
 
 ## Studio i chmura
 
-Dwa dashboardy, ta sama aplikacja. **Studio** steruje vMixem i zasila SSL 3D po sieci lokalnej. **Chmura** ma stały adres: odbiera trackery i pokazuje publiczny player 2D (`/live`). Oba liczą wyścig z tych samych pozycji.
+Dwa dashboardy, ta sama aplikacja. **Studio** steruje vMixem i zasila 3D po sieci lokalnej. **Chmura** ma stały adres: odbiera trackery i pokazuje publiczny player 2D (`/live`). Oba liczą wyścig z tych samych pozycji.
 
 **Serwer w chmurze** (VPS z Dockerem, domena wskazująca na jego adres, otwarte porty 80, 443 i 5004 TCP/UDP):
 

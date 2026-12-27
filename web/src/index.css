@@ -54,6 +54,8 @@ html.theme-light {
      or chosen, amber = look here. The keys keep these classes so the two apps cannot drift apart. */
   .tally { @apply bg-red-600 text-white; box-shadow: 0 0 0 1px rgb(var(--red-500)), 0 0 18px -4px rgb(var(--red-500) / .7); }
   .theme-light .tally { @apply bg-red-500; }
+  .brand { color: #E3EE4C; }
+  html.theme-light .brand { color: #1A2160; }
   .led { @apply inline-block h-2 w-2 shrink-0 rounded-full bg-ink-600; }
   .led.ok { @apply bg-emerald-400; box-shadow: 0 0 8px rgb(var(--emerald-400) / .65); }
   .led.warn { @apply bg-amber-400; box-shadow: 0 0 8px rgb(var(--amber-400) / .65); }

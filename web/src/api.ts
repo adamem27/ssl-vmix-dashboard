@@ -115,7 +115,7 @@ export const api = {
 
 export interface SlotDef { key: string; label: string }
 export interface EventInfo { id: string; name: string; timezone: string; year: number }
-export interface Meta { event: EventInfo; teamSlots: SlotDef[]; sailorSlots: SlotDef[]; hasDemo: boolean }
+export interface Meta { event: EventInfo; teamSlots: SlotDef[]; sailorSlots: SlotDef[]; hasDemo: boolean; modules: { tracking: boolean } }
 
 export interface Asset {
   id: string; slot: string; storageKind: 'upload' | 'path'; originalFilename: string; mime: string | null;

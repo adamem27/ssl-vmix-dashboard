@@ -56,6 +56,8 @@ jobs:
           gh release view windows-latest *> $null
           if ($LASTEXITCODE -ne 0) { gh release create windows-latest --title 'Windows package (latest)' --notes 'Built automatically from main. Download ssl-dashboard-windows.zip, unzip, run "SSL Dashboard.bat".' --latest }
           gh release upload windows-latest ssl-dashboard-windows.zip --clobber
+          Copy-Item out/app/server/dist/version.json ssl-dashboard-windows.json # after the package; the Vanto program compares versions with it
+          gh release upload windows-latest ssl-dashboard-windows.json --clobber
           $v = (Get-Content out/app/server/dist/version.json -Raw | ConvertFrom-Json).version
           gh release edit windows-latest --notes "Version $v, built automatically from main. Download ssl-dashboard-windows.zip, unzip, run `"SSL Dashboard.bat`". The app shows its version at the top right; click it to see what changed."
       - name: Test the launcher (download from the release, start, stop)

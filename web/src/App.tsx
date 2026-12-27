@@ -23,6 +23,8 @@ import { TrackingMapPage } from './pages/TrackingMap';
 import { ImportOutputsPage, MarksPage, RaceBoardPage, SignalsPage, TeamsTrackersPage } from './pages/racing/EventPages';
 import { EventsPage } from './pages/racing/Events';
 import { SetupPage } from './pages/racing/Setup';
+import { ThreeDPage } from './pages/ThreeD';
+import { NeedsTracking } from './components/Modules';
 import { RacePage } from './pages/racing/RacePage';
 
 export function useMeta() {
@@ -60,8 +62,10 @@ function MainApp() {
           <Route path="general" element={<GeneralPage />} />
           <Route path="results" element={<ResultsPage />} />
           <Route path="show" element={<ShowControlPage />} />
-          <Route path="tracking" element={<TrackingPage />} />
-          <Route path="tracking-map" element={<TrackingMapPage />} />
+          <Route element={<NeedsTracking />}>
+            <Route path="tracking" element={<TrackingPage />} />
+            <Route path="tracking-map" element={<TrackingMapPage />} />
+          </Route>
           <Route path="lowerthirds" element={<Navigate to="/vmix/show" replace />} />
           <Route path="json" element={<JsonPage />} />
           <Route path="generator" element={<GeneratorPage />} />
@@ -69,19 +73,22 @@ function MainApp() {
           <Route path="editor" element={<GraphicsEditorPage />} />
         </Route>
         <Route path="/racing" element={<Padded />}>
-          <Route index element={<RaceBoardPage />} />
           <Route path="events" element={<EventsPage />} />
-          <Route path="event/:eventId" element={<RaceBoardPage key="other" />} />
           <Route path="setup" element={<SetupPage />} />
           <Route path="setup/:eventId" element={<SetupPage />} />
           <Route path="setup/:eventId/:step" element={<SetupPage />} />
-          <Route path="signals" element={<SignalsPage />} />
-          <Route path="teams" element={<TeamsTrackersPage />} />
-          <Route path="marks" element={<MarksPage />} />
-          <Route path="import" element={<ImportOutputsPage />} />
-          <Route path="race/:raceId" element={<RacePage />} />
-          <Route path="race/:raceId/:tab" element={<RacePage />} />
+          <Route element={<NeedsTracking />}>
+            <Route index element={<RaceBoardPage />} />
+            <Route path="event/:eventId" element={<RaceBoardPage key="other" />} />
+            <Route path="signals" element={<SignalsPage />} />
+            <Route path="teams" element={<TeamsTrackersPage />} />
+            <Route path="marks" element={<MarksPage />} />
+            <Route path="import" element={<ImportOutputsPage />} />
+            <Route path="race/:raceId" element={<RacePage />} />
+            <Route path="race/:raceId/:tab" element={<RacePage />} />
+          </Route>
         </Route>
+        <Route path="/3d" element={<ThreeDPage />} />
         <Route path="/commentator" element={<CommentatorPage />} />
         <Route path="/draw" element={<DrawPage />} />
         <Route path="*" element={<div className="p-10 text-center text-ink-400">Page not found.</div>} />
