@@ -38,6 +38,7 @@ export interface Overview {
   receiver: { messages: number; fixes: number; lastAt: number; port: number | null; error: string; upstream?: string | null };
   /** a finished race writes its points into Teams & results → Results by itself */
   autoResults: boolean;
+  /** seconds of silence before the next tracker takes over; null = by itself */ failoverS: number | null;
   simulating: number[];
 }
 
@@ -67,7 +68,7 @@ export interface Live {
   course: { index: number; label: string; shortName: string; kind: string; a: unknown; b: unknown; markBId: number | null }[];
   actors: Actor[];
   /** buoys and the committee boat that carry a tracker */
-  markSignals?: { id: number; name: string; ageS: number | null }[];
+  markSignals?: { id: number; name: string; ageS: number | null; tracker?: number | null; onBackup?: boolean }[];
   wind: { t: number; dir: number; kn: number | null; gust: number | null; note: string }[];
   messages: { id: number; t: number; body: string; level: string; pinned: boolean }[];
 }

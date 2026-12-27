@@ -17,6 +17,7 @@ import * as trackers from './trackerInfo.js';
 import { forgetProfile, setProfile } from './profile.js';
 import { signals, trackerMessages } from './signals.js';
 import { autoResults, resendResults, setAutoResults } from './raceday.js';
+import { failoverS, setFailoverS } from './failover.js';
 import { tile } from './tiles.js';
 import type { Racing } from './service.js';
 import { networkView } from './network.js';
@@ -30,7 +31,7 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   const decided = (raceId: number) => resendResults(db, live, raceId); // the committee changed a boat's result
 
   // ---------- overview, trackers, marks ----------
-  app.get('/api/racing/overview', async (req: any) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, relay: racing.relay.status(), copy: racing.isCopy, autoResults: autoResults(db), simulating: racing.sim.running() }));
+  app.get('/api/racing/overview', async (req: any) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, relay: racing.relay.status(), copy: racing.isCopy, autoResults: autoResults(db), failoverS: failoverS(db), simulating: racing.sim.running() }));
   // the addresses other computers open this dashboard with, and the trackers received in the cloud
   app.get('/api/racing/network', async () => networkView(app.server.address()));
   app.get('/api/racing/relay', async () => racing.relay.status());
@@ -96,6 +97,8 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
 
   // ---------- race day ----------
   app.put('/api/racing/auto-results', async (req: any) => { setAutoResults(db, !!req.body?.on); return { on: autoResults(db) }; });
+  // after how long a silent tracker gives way to the next one: seconds, or auto
+  app.put('/api/racing/failover', async (req: any) => { setFailoverS(db, req.body?.seconds); changed(); return { seconds: failoverS(db) }; });
   app.post('/api/racing/rehearsal', async (req: any) => ({ id: racing.sim.start({ fleetId: req.body?.fleetId || null, startInS: Number(req.body?.startInS) || 60, laps: Number(req.body?.laps) || 1 }) }));
 
   // ---------- races ----------

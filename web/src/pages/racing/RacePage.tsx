@@ -236,6 +236,7 @@ function Alerts({ r, live }: { r: RaceDetail; live?: Live }) {
   const onWater = live.actors.filter((a) => !a.committeeStatus && a.status !== 'finished' && a.ageS != null), allSilent = onWater.length > 1 && onWater.every((a) => a.ageS! > silent);
   if (allSilent) out.push({ key: 'allLost', tone: 'error', text: `No signal from any boat for ${fmtAge(Math.min(...onWater.map((a) => a.ageS!)))}: check the internet of this computer and the mobile network. The trackers store their positions and send them later`, fix: { label: 'Trackers', go: go('trackers') } });
   for (const m of live.markSignals ?? []) if (m.ageS != null && m.ageS > 120 && !allSilent) out.push({ key: `mark${m.id}`, tone: 'warn', text: `${m.name}: no signal for ${fmtAge(m.ageS)}, shown at its last place`, fix: { label: 'Buoys', go: () => nav('/racing/marks') } });
+    else if (m.onBackup) out.push({ key: `markBackup${m.id}`, tone: 'warn', text: `${m.name} runs on its second tracker`, fix: { label: 'Buoys', go: () => nav('/racing/marks') } });
   for (const a of live.actors) {
     if (a.committeeStatus || a.status === 'finished') continue;
     if (a.status === 'ocs') out.push({ key: `ocs${a.id}`, tone: 'error', text: `${a.sail} over the line at the start and has not come back`, fix: { label: 'Score OCS', go: () => act(() => api.put(`/api/racing/races/${r.id}/boats/${a.id}`, { committee_status: 'OCS' }), `${a.sail}: OCS.`) }, also: { label: 'It started fine', go: () => act(() => api.post(`/api/racing/races/${r.id}/boats/${a.id}/started-fine`), `${a.sail} started with the others.`) } });

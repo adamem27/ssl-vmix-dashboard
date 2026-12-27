@@ -276,6 +276,22 @@ export function TrackerDot({ t }: { t: Tracker | undefined }) {
   );
 }
 
+/** The tracker heard now of a buoy: the first one, or the second while the first is silent. */
+const markTracker = (a: Tracker | undefined, b: Tracker | undefined) => (b && trackerFresh(b) && !(a && trackerFresh(a)) ? b : a ?? b);
+
+/** After how long a silent tracker gives way to the backup, on boats and buoys. */
+export function FailoverPick({ ov }: { ov: Overview }) {
+  const act = useAct(), s = ov.failoverS;
+  return (
+    <label className="flex h-8 items-center gap-2 text-sm text-ink-300" title="On boats and buoys. By itself: 9 to 20 s on boats, depending on how often the trackers send, 20 s on buoys. The main tracker comes back as soon as it is heard.">Backup takes over
+      <select className="input !h-8 !w-auto !py-0 text-sm" value={s ?? 'auto'} onChange={(e) => void act(() => api.put('/api/racing/failover', { seconds: e.target.value === 'auto' ? null : Number(e.target.value) }))}>
+        <option value="auto">by itself (up to 20 s)</option>
+        {[...new Set([5, 10, 15, 20, 30, 60, 120, 300, ...(s ? [s] : [])])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>after {n} s</option>)}
+      </select>
+    </label>
+  );
+}
+
 export function TeamsTrackersPage() {
   const [ov, fallback] = useOv();
   return ov ? <Page title="Trackers" sub="Which tracker is on which boat. A new race of a group takes them from here."><TrackersPanel ov={ov} /></Page> : <>{fallback}</>;
@@ -306,6 +322,7 @@ export function TrackersPanel({ ov }: { ov: Overview }) {
       {dialog}{profile && <ProfileDialog ov={ov} onClose={() => setProfile(false)} />}
       <Tabs label="Trackers" value={view} onChange={setView} items={[{ key: 'teams', label: 'By team', count: racing.length }, { key: 'trackers', label: 'All trackers', count: realTrackers(ov.trackers).length }]}
         right={view === 'teams' && <>
+          <FailoverPick ov={ov} />
           {missing > 0 && <button aria-pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)} className={cx('h-8 rounded-md border px-2.5 text-sm', onlyMissing ? 'border-accent-500 bg-accent-500/15 text-accent-300' : 'border-ink-700 text-ink-300 hover:bg-ink-800')}>{missing} without a tracker</button>}
           <Search value={q} onChange={setQ} placeholder="Team" />
           <Menu items={[
@@ -377,7 +394,7 @@ export function MarksPanel({ ov }: { ov: Overview }) {
       <div className="flex flex-wrap items-center gap-2"><form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (!name.trim()) return; void act(() => api.post(`/api/racing/marks?event=${ov.event.id}`, { name: name.trim(), role: 'mark' }), 'Added.').then(() => setName('')); }}>
         <input className="input !h-8 !w-56 !py-0" placeholder="New: M1, Pin, Committee boat" aria-label="Name of the new element" value={name} onChange={(e) => setName(e.target.value)} />
         <Button className="!h-8 !py-0" type="submit"><Icon name="plus" size={15} />Add</Button>
-      </form>{marks.length > 0 && marks.length < 5 && <Button variant="ghost" className="!h-8 !py-0" onClick={() => void standard()}>Add the rest of the standard set</Button>}</div>
+      </form>{marks.length > 0 && marks.length < 5 && <Button variant="ghost" className="!h-8 !py-0" onClick={() => void standard()}>Add the rest of the standard set</Button>}<span className="ml-auto"><FailoverPick ov={ov} /></span></div>
       {!marks.length ? <Empty title="No buoys yet" action={<Button variant="primary" onClick={() => void standard()}>Add the standard set</Button>}>Committee boat, pin, M1 and the two gate buoys: all a windward-leeward course needs. Others can be added by name.</Empty> : (
         <div className="card overflow-x-auto"><table className="tbl min-w-[860px] table-fixed">
           <colgroup><col className="w-[20%]" /><col className="w-40" /><col /><col /><col className="w-52" /><col className="w-32" /><col className="w-12" /></colgroup>
@@ -391,7 +408,7 @@ export function MarksPanel({ ov }: { ov: Overview }) {
                 <td><TrackerSelect value={m.tracker2_id} trackers={realTrackers(ov.trackers, m.tracker2_id)} onChange={(v) => save(m, { tracker2_id: v })} /></td>
                 <td><InlineText value={m.lat != null && m.lon != null ? `${m.lat}, ${m.lon}` : ''} placeholder="Add lat, lon"
                   onSave={(v) => { const [a, b] = v.split(/[,\s]+/).map(Number); return save(m, v ? { lat: a, lon: b } : { lat: null, lon: null }); }} /></td>
-                <td><TrackerDot t={byId.get(m.tracker1_id ?? -1)} /></td>
+                <td><TrackerDot t={markTracker(byId.get(m.tracker1_id ?? -1), byId.get(m.tracker2_id ?? -1))} /></td>
                 <td className="!px-2.5"><Menu label={`More for ${m.name}`} items={[{ label: 'Delete', danger: true, onClick: async () => { if (await ask(`Delete ${m.name}?`, 'Courses that use it lose this point.', 'Delete')) void act(() => api.del(`/api/racing/marks/${m.id}`)); } }]} /></td>
               </tr>
             ))}

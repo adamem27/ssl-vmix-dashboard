@@ -35,8 +35,9 @@ export interface PublicFinish { teamId: string; rank: number | null; timeS: numb
 
 export function publicSnapshot(s: Snapshot, look: (id: string) => { flag: string | null; colors: string[] }) {
   const noRank = s.race.hidden.includes('ranking'); // the operator is not showing the order for now
+  const { markSignals: _m, ...rest } = s; // the trackers of the buoys are nobody else's business
   return {
-    ...s,
+    ...rest,
     actors: s.actors.map(({ trackers: _t, tracker: _n, onBackup: _o, battery: _b, trackerInfo: _i, ...a }) => ({ ...a, ...(noRank ? { rank: null, gapS: null } : {}), ...look(a.id) })),
   };
 }
