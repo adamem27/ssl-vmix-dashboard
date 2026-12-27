@@ -16,6 +16,7 @@ import { roundStoredFlagsOnStart } from './services/flags.js';
 import { rankingOnStart } from './services/ranking.js';
 import { MatchboardExporter, seedHighlightTemplate } from './services/matchboard/matchboard.js';
 import { createTemplate } from './services/generator/generator.js';
+import { trackingOn } from './services/modules.js';
 import { dropRetiredInputsOnStart } from './services/fieldOverrides.js';
 const db = openDb(config.dbPath);
 const sync = new SyncService(db);
@@ -54,8 +55,10 @@ workbook.start();
 generator.start();
 lowerThirds.start();
 show.start();
-racing.start();
-tracking.start(); // polls GeoRacing only once switched on (TRACKING GFX tab)
+if (trackingOn(db)) {
+    racing.start();
+    tracking.start(); // polls GeoRacing only once switched on (TRACKING GFX tab)
+}
 // a new Matchboard PNG goes straight into the vMix titles showing it (vMix may be off: nothing then)
 matchboard.onWrite = () => { void show.reloadMatchboard().catch(() => { }); };
 matchboard.schedule(2000);

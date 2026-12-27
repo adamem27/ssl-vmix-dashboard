@@ -24,6 +24,7 @@ import { buildXlsx, zipStore } from './services/xlsx.js';
 import * as pngGen from './services/generator/generator.js';
 import { GtzipService } from './services/gtzip/gtzip.js';
 import { registerGtzipRoutes } from './services/gtzip/routes.js';
+import { registerModules, trackingOn } from './services/modules.js';
 import { TrackingEngine } from './services/tracking/engine.js';
 import { registerTrackingRoutes } from './services/tracking/routes.js';
 import { Racing } from './services/racing/service.js';
@@ -90,7 +91,7 @@ export async function buildApp(deps) {
     app.addContentTypeParser('application/zip', { parseAs: 'buffer', bodyLimit: 600 * 1024 * 1024 }, (_req, body, done) => done(null, body));
     app.addHook('onRequest', async (req, reply) => {
         const [pathname, qs = ''] = req.url.split('?');
-        if (pathname === '/api/health' || pathname === '/login')
+        if (pathname === '/api/health' || pathname === '/login' || pathname === '/vanto.svg')
             return;
         // the DRAW output page (vMix Browser input): its page, the app's own script files, its data and fonts, no login
         if (req.method === 'GET' && (isDrawOutputPath(pathname) || /^\/assets\/[\w.-]+\.(js|css|woff2?|ttf|otf|svg|png)$/.test(pathname) || pathname.startsWith('/api/matchboard/fonts/')))
@@ -147,6 +148,7 @@ export async function buildApp(deps) {
         teamSlots: TEAM_SLOTS,
         sailorSlots: SAILOR_SLOTS,
         hasDemo: hasDemo(ctx),
+        modules: { tracking: trackingOn(db) },
     }));
     // ---------- teams ----------
     const teamBody = z.object({ name: str(120).min(1, 'Name is required'), code: str(20).min(1, 'Code is required'), nickname: str(120).optional(), aliases: z.array(str(120)).max(50).optional(), notes: str(2000).optional(), ranking: str(40).optional() });
@@ -602,6 +604,7 @@ export async function buildApp(deps) {
     const racing = deps.racing ?? new Racing(db);
     registerRacingRoutes(app, db, racing);
     app.racing = racing;
+    registerModules(app, db, [racing, tracking]);
     registerPublicSite(app, ctx, racing.live, deps.webDist);
     attachFeed(app.server, racing.live, (req) => !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password), () => Math.round(tracking.config.delayS * 1000));
     attachRelay(app.server, ctx, { password, command: (imei, text) => racing.passCommand(imei, text), copy: racing.isCopy ? () => racing.live.invalidate() : null });

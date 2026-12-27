@@ -1,8 +1,14 @@
 {
-  "version": "1.0.423",
-  "commit": "f2132c5",
-  "date": "2026-12-27T02:23:02+01:00",
+  "version": "1.0.425",
+  "commit": "7d01336",
+  "date": "2026-12-28T00:14:40+01:00",
   "changes": [
+    {
+      "version": "1.0.424",
+      "commit": "00aa633",
+      "date": "2026-12-27T23:03:36Z",
+      "text": "Vanto: new logo and name, tracking can be switched off, a page for the 3D module of the Vanto program"
+    },
     {
       "version": "1.0.422",
       "commit": "f2c0bbe",
@@ -476,12 +482,6 @@
       "commit": "52bcdd0",
       "date": "2026-12-07T21:33:11Z",
       "text": "Tracking GFX: a save changes only what was clicked (#49)"
-    },
-    {
-      "version": "1.0.334",
-      "commit": "7f6f562",
-      "date": "2026-12-07T21:33:03Z",
-      "text": "Graphics editor: pick the overlay each graphic comes in on (Show control, Stream Deck); lower thirds set their own; tracking titles keep TRACKING GFX's"
     }
   ]
 }
