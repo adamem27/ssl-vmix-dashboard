@@ -15,17 +15,19 @@ import * as trackers from './trackerInfo.js';
 import { forgetProfile, setProfile } from './profile.js';
 import { signals, trackerMessages } from './signals.js';
 import { autoResults, resendResults, setAutoResults } from './raceday.js';
+import { failoverS, setFailoverS } from './failover.js';
+import { timeOr } from './check.js';
 import { tile } from './tiles.js';
 import { networkView } from './network.js';
 const id = (v) => { const n = Number(v); if (!Number.isInteger(n) || n <= 0)
     throw badRequest('Bad id.'); return n; };
-const ms = (v) => (v == null || v === '' ? null : typeof v === 'number' ? v : Number.isFinite(Date.parse(String(v))) ? Date.parse(String(v)) : null);
+const ms = timeOr;
 export function registerRacingRoutes(app, db, racing) {
     const live = racing.live;
     const changed = (raceId) => live.invalidate(raceId);
     const decided = (raceId) => resendResults(db, live, raceId); // the committee changed a boat's result
     // ---------- overview, trackers, marks ----------
-    app.get('/api/racing/overview', async (req) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, relay: racing.relay.status(), copy: racing.isCopy, autoResults: autoResults(db), simulating: racing.sim.running() }));
+    app.get('/api/racing/overview', async (req) => ({ ...m.overview(db, live, req.query?.event || undefined), receiver: racing.stats, relay: racing.relay.status(), copy: racing.isCopy, autoResults: autoResults(db), failoverS: failoverS(db), simulating: racing.sim.running() }));
     // the addresses other computers open this dashboard with, and the trackers received in the cloud
     app.get('/api/racing/network', async () => networkView(app.server.address()));
     app.get('/api/racing/relay', async () => racing.relay.status());
@@ -52,7 +54,7 @@ export function registerRacingRoutes(app, db, racing) {
     app.patch('/api/racing/trackers/:id', async (req) => { trackers.updateTracker(db, id(req.params.id), req.body ?? {}); changed(); return { ok: true }; });
     app.put('/api/racing/teams/:teamId/trackers/:slot', async (req) => {
         const ev = m.overview(db, live).event.id;
-        m.setTeamTracker(db, req.query?.event ?? req.body?.eventId ?? ev, String(req.params.teamId), Number(req.params.slot), req.body?.trackerId == null || req.body.trackerId === '' ? null : id(req.body.trackerId));
+        m.setTeamTracker(db, String(req.query?.event ?? req.body?.eventId ?? ev), String(req.params.teamId), Number(req.params.slot), req.body?.trackerId == null || req.body.trackerId === '' ? null : id(req.body.trackerId));
         return { ok: true };
     });
     app.post('/api/racing/teams/:teamId/main-tracker', async (req) => { m.makeMainTracker(db, m.overview(db, live).event.id, String(req.params.teamId), Number(req.body?.slot)); changed(); return { ok: true }; });
@@ -85,6 +87,8 @@ export function registerRacingRoutes(app, db, racing) {
     });
     // ---------- race day ----------
     app.put('/api/racing/auto-results', async (req) => { setAutoResults(db, !!req.body?.on); return { on: autoResults(db) }; });
+    // after how long a silent tracker gives way to the next one: seconds, or auto
+    app.put('/api/racing/failover', async (req) => { setFailoverS(db, req.body?.seconds); changed(); return { seconds: failoverS(db) }; });
     app.post('/api/racing/rehearsal', async (req) => ({ id: racing.sim.start({ fleetId: req.body?.fleetId || null, startInS: Number(req.body?.startInS) || 60, laps: Number(req.body?.laps) || 1 }) }));
     // ---------- races ----------
     app.post('/api/racing/races', async (req) => {

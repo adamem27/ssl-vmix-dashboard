@@ -1,3 +1,4 @@
+import { requestBase } from './requestBase.js';
 import { getResults } from './results.js';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -133,7 +134,7 @@ export function registerShowRoutes(app, ctx, show) {
     // the whole preset: every page of both decks, a page per team, the fallback page (Companion: Import → full config)
     app.get('/api/show/preset.companionconfig', async (req, reply) => {
         const cfg = show.config;
-        const base = String(req.query?.base ?? '') || `${req.protocol}://${req.headers.host}`;
+        const base = requestBase(req);
         const vmix = String(req.query?.vmix ?? '') || cfg.vmixForCompanion || vmixUrl(db);
         const file = await show.companionPreset(base, vmix);
         reply.header('Content-Disposition', 'attachment; filename="ssl-show-preset.companionconfig"');
@@ -142,7 +143,7 @@ export function registerShowRoutes(app, ctx, show) {
     });
     app.get('/api/show/companion/:name', async (req, reply) => {
         const cfg = show.config;
-        const base = String(req.query?.base ?? '') || `${req.protocol}://${req.headers.host}`;
+        const base = requestBase(req);
         const vmix = String(req.query?.vmix ?? '') || cfg.vmixForCompanion || vmixUrl(db);
         const files = companionFiles(cfg, base, vmix, show.graphics());
         const f = files.find((x) => x.name === String(req.params.name).replace(/\.companionconfig$/, ''));

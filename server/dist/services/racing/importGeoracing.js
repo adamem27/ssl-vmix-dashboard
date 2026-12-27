@@ -111,7 +111,7 @@ export function importGeoracing(db, parsed, opts = {}) {
             const existing = db.prepare('SELECT id FROM trk_races WHERE fleet_id = ? AND race_no = ?').get(fleet.id, g.raceNo);
             const raceId = existing?.id ?? Number(db.prepare('INSERT INTO trk_races (event_id, fleet_id, race_no, created_at, updated_at) VALUES (?, ?, ?, ?, ?)').run(eventId, fleet.id, g.raceNo, nowIso(), nowIso()).lastInsertRowid);
             db.prepare(`UPDATE trk_races SET scheduled_start = ?, actual_start = ?, available_from = ?, ends_at = ?, status = 'finished', updated_at = ? WHERE id = ?`)
-                .run(det.startAt, det.startAt, from, to, nowIso(), raceId);
+                .run(det.startAt, det.startAt, Number.isFinite(from) ? from : null, Number.isFinite(to) ? to : null, nowIso(), raceId);
             const markId = new Map();
             for (const [name, fixes] of r.elements) {
                 const tr = ensureTracker(db, `import:${tag}:${name}`, { label: name, kind: 'archive' });

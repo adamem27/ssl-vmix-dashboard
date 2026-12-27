@@ -1,3 +1,4 @@
+import { requestBase } from './requestBase.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { previewFile } from './assets.js';
@@ -138,8 +139,9 @@ export function registerDrawRoutes(app, ctx, draw, fetcher = fetch, matchboard) 
         const before = parseVmixXml(await vmix(''));
         const have = before.find((x) => x.title === DRAW_MATCHBOARD_INPUT);
         if (have) {
-            await vmix(`?Function=SetImage&Input=${encodeURIComponent(have.key)}&Value=${encodeURIComponent(file)}`);
-            return { added: false, input: DRAW_MATCHBOARD_INPUT, image: file };
+            // an Image input has no title field, and a vMix that refuses SetImage on it is no fault of the picture: the file on disk is the new one
+            const reloaded = await vmix(`?Function=SetImage&Input=${encodeURIComponent(have.key)}&Value=${encodeURIComponent(file)}`).then(() => true, () => false);
+            return { added: false, reloaded, input: DRAW_MATCHBOARD_INPUT, image: file };
         }
         await vmix(`?Function=AddInput&Value=${encodeURIComponent(`Image|${file}`)}`);
         const fresh = parseVmixXml(await vmix('')).find((x) => !before.some((b) => b.key === x.key));
@@ -170,7 +172,7 @@ export function registerDrawRoutes(app, ctx, draw, fetcher = fetch, matchboard) 
     // ---------- Companion ----------
     app.post('/api/draw/labels', async () => draw.pushLabels(true));
     app.get('/api/draw/companion.companionconfig', async (req, reply) => {
-        const base = String(req.query?.base ?? '') || `${req.protocol}://${req.headers.host}`;
+        const base = requestBase(req);
         reply.header('Content-Disposition', `attachment; filename="ssl-page${draw.config.companionPage}-draw.companionconfig"`);
         reply.type('application/json');
         return JSON.stringify(draw.companionPage(base), null, 2);

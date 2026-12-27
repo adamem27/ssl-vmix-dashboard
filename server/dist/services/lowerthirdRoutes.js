@@ -1,3 +1,4 @@
+import { requestBase } from './requestBase.js';
 import { badRequest } from './errors.js';
 import { companionPageExport, crewOf, getLtConfig, getLtState, ltConfigSchema, ltTeams, setLtConfig } from './lowerthirds.js';
 import { TEAM_SLOTS } from './slots.js';
@@ -53,7 +54,7 @@ export function registerLowerThirdRoutes(app, ctx, lt) {
         const n = Number(String(req.params.n).replace(/\D+/g, '')) || 1;
         if (n < 1 || n > pages.length)
             throw badRequest(`There are ${pages.length} Companion pages.`);
-        const base = q(req, 'base') || `${req.protocol}://${req.headers.host}`;
+        const base = requestBase(req);
         const cfg = getLtConfig(db);
         reply.header('Content-Disposition', `attachment; filename="lowerthirds-page${cfg.companionPage + n - 1}.companionconfig"`);
         reply.type('application/json');

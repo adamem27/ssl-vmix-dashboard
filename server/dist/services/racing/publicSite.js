@@ -23,8 +23,9 @@ const PUBLIC_IMAGES = new Set(['team:flag_small', 'team:flag_big']);
 const IMG = (id) => (id ? `/api/public/img/${id}` : null);
 export function publicSnapshot(s, look) {
     const noRank = s.race.hidden.includes('ranking'); // the operator is not showing the order for now
+    const { markSignals: _m, ...rest } = s; // the trackers of the buoys are nobody else's business
     return {
-        ...s,
+        ...rest,
         actors: s.actors.map(({ trackers: _t, tracker: _n, onBackup: _o, battery: _b, trackerInfo: _i, ...a }) => ({ ...a, ...(noRank ? { rank: null, gapS: null } : {}), ...look(a.id) })),
     };
 }
@@ -156,7 +157,7 @@ export function registerPublicSite(app, ctx, live, webDist) {
             const f = previewFile(ctx, req.params.id);
             if (!f)
                 throw notFound('Picture');
-            const img = await loadImage(await fs.promises.readFile(f.path));
+            const img = await fs.promises.readFile(f.path).then(loadImage).catch(() => { throw notFound('Picture'); }); // damaged on the disk
             const k = Math.min(1, w / img.width);
             const c = createCanvas(Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k)));
             const g = c.getContext('2d');

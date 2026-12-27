@@ -1,5 +1,5 @@
 import { nationColours } from '../nationColours.js';
-import { Failover, STALE_MS } from './failover.js';
+import { Failover, failoverS, STALE_MS } from './failover.js';
 import { SpikeFilter } from './filter.js';
 import { RaceEngine } from './engine.js';
 import { BoatsWind } from './boatsWind.js';
@@ -73,14 +73,15 @@ function loadRace(db, raceId, hist) {
         penaltyS: Number(p.penalty_s ?? 0),
         penaltyNote: p.penalty_note ?? null,
     }));
+    const silentS = failoverS(db), silent = silentS && silentS * 1000, markSilent = silent ?? STALE_MS;
     const pos = (id) => (t) => {
         if (id == null)
             return null;
         const old = t === undefined ? undefined : markPast.get(id)?.find((p) => t < p.until);
         if (old)
-            return hist.pick(old.keys, t, STALE_MS) ?? old.at;
+            return hist.pick(old.keys, t, markSilent) ?? old.at;
         // where the mark was at time t (marks move); first tracker unless stale and a backup is fresher; else the fixed position
-        return hist.pick(markKeys.get(id) ?? [], t, STALE_MS) ?? fixedMarks.get(id) ?? null;
+        return hist.pick(markKeys.get(id) ?? [], t, markSilent) ?? fixedMarks.get(id) ?? null;
     };
     const waypoints = wpRows.map((w) => ({
         seq: w.seq,
@@ -100,8 +101,8 @@ function loadRace(db, raceId, hist) {
         overrides.get(o.team_id).set(o.waypoint_no - 1, o.at);
     }
     const cfg = { startAt: raceStartMs(race), held: race.status === 'postponed' || race.status === 'general_recall', circleM: race.circle_m ?? 45, waypoints, overrides };
-    const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, race.class_id, race.class_name, race.class_length, race.event_timezone, raceStartMs(race), race.status === 'postponed' || race.status === 'general_recall', allRows, [...markKeys], [...fixedMarks], [...markPast], actors.map((a) => [a.id, a.keys, a.past, a.color, a.flag, a.status, a.penaltyS, a.penaltyNote]), ovRows]);
-    return { race, cfg, wpRows, extraRows, markPos: pos, actors, markKeys, markPast, fixedMarks, markNames, hash };
+    const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, race.class_id, race.class_name, race.class_length, race.event_timezone, raceStartMs(race), race.status === 'postponed' || race.status === 'general_recall', allRows, [...markKeys], [...fixedMarks], [...markPast], actors.map((a) => [a.id, a.keys, a.past, a.color, a.flag, a.status, a.penaltyS, a.penaltyNote]), ovRows, silent]);
+    return { race, cfg, wpRows, extraRows, markPos: pos, actors, markKeys, markPast, fixedMarks, markNames, silent, hash };
 }
 /** Committee decisions on top of the live ranking: DNS/DNF/DSQ/DNC/RET leave the ranking, penalties are added to finished times. */
 export function applyOfficial(actors) {
@@ -344,7 +345,8 @@ export class LiveRace {
         return per.length ? per[Math.floor(per.length * 0.8)] : 0;
     }
     /** How long a tracker may be silent before the boat's next one takes over: two sendings missed, 9 to 20 s. Until then the boat stands still on the map and falls back in the order. */
-    silentMs() { const lag = this.lagMs(); return lag ? Math.min(STALE_MS, Math.max(9000, lag * 2 + 1000)) : STALE_MS; }
+    silentMs() { if (this.loaded.silent)
+        return this.loaded.silent; const lag = this.lagMs(); return lag ? Math.min(STALE_MS, Math.max(9000, lag * 2 + 1000)) : STALE_MS; }
     /** The moment everybody sees (map, order, graphics): so far back that every boat has been heard since, so all boats are compared at the same instant. Never goes back. */
     shown = 0;
     shownAt(now) {
@@ -387,11 +389,9 @@ export class LiveRace {
             const pts = [];
             let from = since + 1;
             for (const per of [...(this.loaded.markPast.get(id) ?? []), { until: Infinity, keys, at: null }]) {
-                const key = per.keys.find((k) => this.markHist.has(k));
-                if (key)
-                    for (const p of this.markHist.range(key, from, per.until - 1))
-                        if (!pts.length || p.t - pts[pts.length - 1][0] >= 5000)
-                            pts.push([p.t, +p.lat.toFixed(6), +p.lon.toFixed(6)]);
+                for (const p of this.markHist.rangeOf(per.keys, from, per.until - 1, this.loaded.silent ?? STALE_MS))
+                    if (!pts.length || p.t - pts[pts.length - 1][0] >= 5000)
+                        pts.push([p.t, +p.lat.toFixed(6), +p.lon.toFixed(6)]);
                 from = Math.max(from, per.until);
             }
             if (pts.length)
@@ -532,7 +532,8 @@ export class LiveRace {
             // buoys and the committee boat with trackers: when each was last heard (a silent one is drawn at its last place)
             markSignals: [...l.markKeys].filter(([, keys]) => keys.length).map(([mid, keys]) => {
                 const t = Math.max(0, ...keys.map((k) => this.latest.get(k)?.t ?? 0));
-                return { id: mid, name: l.markNames.get(mid) ?? String(mid), ageS: t ? Math.max(0, Math.round((now - t) / 1000)) : null };
+                const used = this.markHist.newestOf(keys, l.silent ?? STALE_MS), tracker = used ? keys.indexOf(used) + 1 : null;
+                return { id: mid, name: l.markNames.get(mid) ?? String(mid), ageS: t ? Math.max(0, Math.round((now - t) / 1000)) : null, tracker, onBackup: (tracker ?? 1) > 1 };
             }),
             extraMarks: l.extraRows.map((w) => ({ label: w.label, markAId: w.mark_a_id, markBId: w.mark_b_id, a: l.markPos(w.mark_a_id)(tMarks), b: l.markPos(w.mark_b_id)(tMarks) })),
             actors,

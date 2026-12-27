@@ -1,5 +1,5 @@
 import { newId, nowIso } from '../db/db.js';
-import { codeKey, nameKey } from './normalize.js';
+import { codeKey, looseKey, nameKey } from './normalize.js';
 export const emptySummary = () => ({
     declarationsInSource: 0, declarationsAdded: 0, declarationsUpdated: 0, declarationsUnchanged: 0,
     membersAdded: 0, membersChanged: 0, membersRemoved: 0, membersUnmatched: 0, conflicts: [], warnings: [], unmatchedTeams: [],
@@ -48,6 +48,10 @@ export function matchSailor(db, teamId, m) {
         const parts = key.split(' ');
         if (parts.length >= 2)
             hits = tryKey([parts[parts.length - 1], ...parts.slice(0, -1)].join(' '));
+    }
+    if (!hits.length) {
+        const want = looseKey(m.sourceName), back = want.split(' ').slice(-1).concat(want.split(' ').slice(0, -1)).join(' ');
+        hits = db.prepare('SELECT id, first_name AS f, last_name AS l FROM sailors WHERE team_id = ?').all(teamId).filter((s) => { const k = looseKey(`${s.f} ${s.l}`); return !!want && (k === want || k === back); });
     }
     if (hits.length === 1)
         return { status: 'matched', sailorId: hits[0].id };

@@ -6,7 +6,7 @@ export const rad = (d) => (d * Math.PI) / 180;
 export const deg = (r) => (r * 180) / Math.PI;
 export const norm360 = (a) => ((a % 360) + 360) % 360;
 /** signed smallest difference b - a, in -180..180 */
-export const angSigned = (a, b) => ((b - a + 540) % 360) - 180;
+export const angSigned = (a, b) => norm360(b - a + 180) - 180;
 export const angDiff = (a, b) => Math.abs(angSigned(a, b));
 /** bearing (deg, 0 = north, clockwise) of the vector dx (east), dy (north) */
 export const bearingXY = (dx, dy) => norm360(deg(Math.atan2(dx, dy)));

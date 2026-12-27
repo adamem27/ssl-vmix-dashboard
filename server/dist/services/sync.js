@@ -52,9 +52,10 @@ export class SyncService {
         if (!c.enabled)
             return null;
         const last = getSetting(this.db, 'sync.lastAttemptAt');
-        if (!last)
-            return nowIso();
-        return new Date(new Date(last).getTime() + c.intervalMinutes * 60_000).toISOString();
+        const at = Date.parse(last);
+        if (!Number.isFinite(at) || at > Date.now() + 60_000)
+            return nowIso(); // never tried, or the computer's clock was set back since
+        return new Date(at + c.intervalMinutes * 60_000).toISOString();
     }
     status() {
         const lastRun = this.db.prepare('SELECT * FROM sync_runs ORDER BY started_at DESC LIMIT 1').get();
@@ -92,7 +93,7 @@ export class SyncService {
             return { status: 'already_running' };
         const c = this.config();
         const sourceLabel = upload ? `file: ${upload.filename}` : c.url;
-        const importer = importers[c.importer];
+        const importer = Object.hasOwn(importers, c.importer) ? importers[c.importer] : undefined;
         this.running = true;
         let runId = null;
         try {

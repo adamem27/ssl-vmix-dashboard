@@ -1,6 +1,6 @@
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
-import { badRequest } from './errors.js';
+import { badRequest, HttpError } from './errors.js';
 /**
  * Sponsor logos arrive in every shape and size. Each one is redrawn onto the same transparent canvas so
  * they read as the same size side by side in vMix: trimmed to its visible edges, scaled so the trimmed box
@@ -12,6 +12,16 @@ const LOGO_SIDE = 300;
 const MAX_W = 760;
 const MAX_H = 360;
 export function decode(buf) {
+    try {
+        return unpack(buf);
+    }
+    catch (e) {
+        if (e instanceof HttpError)
+            throw e;
+        throw badRequest(`The picture is damaged (${String(e?.message ?? e).slice(0, 80)}). Export it again and upload that file.`);
+    }
+}
+function unpack(buf) {
     if (buf.length > 8 && buf.readUInt32BE(0) === 0x89504e47) {
         const png = PNG.sync.read(buf);
         return { width: png.width, height: png.height, data: new Uint8Array(png.data.buffer, png.data.byteOffset, png.data.length) };

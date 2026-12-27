@@ -10,11 +10,11 @@ import { config, ROOT_DIR } from '../config.js';
 const target = path.resolve(process.argv[2] ?? path.join(ROOT_DIR, 'backups'));
 const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
 const dir = path.join(target, stamp);
-fs.mkdirSync(dir, { recursive: true });
 if (!fs.existsSync(config.dbPath)) {
     console.error(`Database not found: ${config.dbPath}`);
     process.exit(1);
 }
+fs.mkdirSync(dir, { recursive: true });
 const db = new Database(config.dbPath, { readonly: true });
 await db.backup(path.join(dir, 'ssl-vmix.sqlite'));
 db.close();

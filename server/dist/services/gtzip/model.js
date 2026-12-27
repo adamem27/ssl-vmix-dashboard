@@ -28,6 +28,9 @@ export function parseXml(src) {
     }
     const stack = [];
     let root = null;
+    // a file cut off in the middle has no end of what was open: an error, never a loop back to the start
+    const after = (what, from) => { const at = src.indexOf(what, from); if (at < 0)
+        throw new Error('The XML ends too early (the file is damaged).'); return at + what.length; };
     while (i < src.length) {
         const lt = src.indexOf('<', i);
         if (lt < 0)
@@ -38,15 +41,15 @@ export function parseXml(src) {
                 stack[stack.length - 1].text = (stack[stack.length - 1].text ?? '') + unescape(t);
         }
         if (src.startsWith('<!--', lt)) {
-            i = src.indexOf('-->', lt) + 3;
+            i = after('-->', lt);
             continue;
         }
         if (src.startsWith('<?', lt)) {
-            i = src.indexOf('?>', lt) + 2;
+            i = after('?>', lt);
             continue;
         }
         if (src.startsWith('<![CDATA[', lt)) {
-            const end = src.indexOf(']]>', lt);
+            const end = after(']]>', lt) - 3;
             if (stack.length)
                 stack[stack.length - 1].text = (stack[stack.length - 1].text ?? '') + src.slice(lt + 9, end);
             i = end + 3;
@@ -54,7 +57,7 @@ export function parseXml(src) {
         }
         if (src[lt + 1] === '/') {
             stack.pop();
-            i = src.indexOf('>', lt) + 1;
+            i = after('>', lt);
             continue;
         }
         const re = /^<([^\s/>]+)/y;
@@ -88,6 +91,8 @@ export function parseXml(src) {
     }
     if (!root)
         throw new Error('Empty XML document');
+    if (stack.length)
+        throw new Error('The XML ends too early (the file is damaged).');
     return { decl, root };
 }
 /** Serializes like GT Title Designer: 2-space indent and CRLF when `pretty`, otherwise compact; empty elements as `<a />`. */
@@ -351,9 +356,7 @@ export function duplicate(root0, paths, o) {
     const root = clone(root0);
     const count = Math.max(1, Math.min(50, Math.floor(o.count || 1)));
     // keep only top-most selections, in document order
-    const keys = paths.map(pathKey);
-    const sel = paths.filter((p) => !keys.some((k) => k !== pathKey(p) && pathKey(p).startsWith(k + '/')))
-        .sort((a, b) => cmpPath(a, b));
+    const sel = topMost(paths);
     const sources = sel.map((p) => nodeAt(root, p)).filter(Boolean);
     const names = sources.flatMap((s) => namedIn(s).map((x) => x.attrs.Name));
     const stride = new Map();
@@ -577,10 +580,10 @@ export function insertElements(root0, nodes, layer = null, index) {
     comp.children.splice(at, 0, ...copies);
     return { root, added: pathsOf(root, copies) };
 }
-/** Top-most of the given paths (a path inside another selected one is dropped), in drawing order. */
+/** Top-most of the given paths (a path given twice or inside another selected one is dropped), in drawing order. */
 function topMost(paths) {
     const keys = paths.map(pathKey);
-    return paths.filter((p) => !keys.some((k) => k !== pathKey(p) && pathKey(p).startsWith(k + '/'))).sort(cmpPath);
+    return paths.filter((p, i) => keys.indexOf(keys[i]) === i && !keys.some((k) => k !== pathKey(p) && pathKey(p).startsWith(k + '/'))).sort(cmpPath);
 }
 /**
  * Moves elements into another layer (null: the root), keeping where they are on screen. They go in before the

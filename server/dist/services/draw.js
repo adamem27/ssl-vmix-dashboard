@@ -66,7 +66,8 @@ export function getDrawConfig(db) {
 }
 export function getDrawState(db) {
     try {
-        return { ...EMPTY, ...JSON.parse(getSetting(db, STATE) || '{}') };
+        const s = { ...EMPTY, ...JSON.parse(getSetting(db, STATE) || '{}') };
+        return Array.isArray(s.picks) ? s : EMPTY;
     }
     catch {
         return EMPTY;
@@ -197,7 +198,7 @@ export class Draw {
         const st = this.state;
         const inPool = new Set(next.pool);
         if (st.picks.some((p) => !inPool.has(p.teamId)) || (st.current && !inPool.has(st.current.teamId))) {
-            saveState(this.ctx.db, { ...st, picks: renumber(st.picks.filter((p) => inPool.has(p.teamId)), drawBoard(this.ctx.db, inPool)), current: st.current && inPool.has(st.current.teamId) ? st.current : null });
+            saveState(this.ctx.db, { ...st, picks: renumber(st.picks.filter((p) => inPool.has(p.teamId)), drawBoard(this.ctx.db, inPool)), ...(st.current && inPool.has(st.current.teamId) ? {} : { current: null, focus: null, flag: false, landed: false }) });
         }
         else
             saveState(this.ctx.db, st); // the output shows the new pool / caption

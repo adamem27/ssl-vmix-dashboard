@@ -212,6 +212,7 @@ export class LowerThirds {
         fields = withOverrides(this.ctx, input, fitted); // Graphics editor edits win
         const has = new Set(input.fields);
         const id = input.key || input.number;
+        this.emptied.delete(id);
         this.cancelClear(id); // its photo is still in: emptied below, before it comes in
         const last = sent.get(id) ?? new Map();
         const held = (name) => input.values?.[name] ?? last.get(name) ?? '';
@@ -338,7 +339,7 @@ export class LowerThirds {
         return this.show(cfg.noPhotoInput || cfg.photoInput, f, { kind: 'team', teamId: t.id, slot: null, line: 0 });
     }
     /** The sailor on a place of the line-up (`Pit`, `Trimmer1`…, or the place's label/position, any case). */
-    async showSailor(code, place, opts = {}) {
+    findSailor(code, place) {
         const teamId = code ? this.teamByCode(code).id : this.state.teamId;
         if (!teamId)
             throw badRequest('Pick a country first.');
@@ -356,6 +357,10 @@ export class LowerThirds {
             throw notFound(`Place ${place}`);
         if (!s.firstName && !s.lastName)
             throw badRequest(`Nobody on ${s.label} in this team's line-up.`);
+        return { teamId, s };
+    }
+    async showSailor(code, place, opts = {}) {
+        const { teamId, s } = this.findSailor(code, place);
         const cfg = this.config;
         const input = s.photo && cfg.photoInput && !opts.forceNoPhoto ? cfg.photoInput : cfg.noPhotoInput || cfg.photoInput;
         return this.show(input, ltFields(this.ctx, cfg, teamId, s, 0), { kind: 'sailor', teamId, slot: s.slot, line: 0 });
@@ -377,6 +382,27 @@ export class LowerThirds {
         return this.show(input, ltFields(this.ctx, cfg, st.teamId, s, line), { kind: 'sailor', teamId: st.teamId, slot: s.slot, line });
     }
     clears = new Map();
+    /** the photo each title was emptied of when it left the screen, for UNDO */
+    emptied = new Map();
+    /** UNDO right after OUT: the title still on air (its photo flying) stays there. */
+    keepOnAir() {
+        if (!this.pendingOut)
+            return;
+        clearTimeout(this.pendingOut);
+        this.pendingOut = null;
+        saveState(this.ctx.db, { ...this.state, onAir: true });
+    }
+    /** UNDO brought this title back: with the photo it had, and it is not emptied any more. */
+    async photoBack(input) {
+        const id = input.key || input.number;
+        this.cancelClear(id);
+        const was = this.emptied.get(id);
+        this.emptied.delete(id);
+        if (!was)
+            return;
+        await this.set(id, was.field, was.value);
+        sent.get(id)?.set(was.field, was.value);
+    }
     cancelClear(id) {
         const t = this.clears.get(id);
         if (t) {
@@ -392,11 +418,13 @@ export class LowerThirds {
     clearPhotoOffAir(input, afterMs = 1500) {
         const move = this.photoMove(input);
         const id = input.key || input.number;
-        if (!move || !(input.values?.[move.field] ?? sent.get(id)?.get(move.field)))
+        const value = input.values?.[move?.field ?? ''] ?? sent.get(id)?.get(move?.field ?? '');
+        if (!move || !value)
             return;
         this.cancelClear(id);
         this.clears.set(id, setTimeout(() => {
             this.clears.delete(id);
+            this.emptied.set(id, { field: move.field, value });
             this.set(id, move.field, '').then(() => {
                 const last = sent.get(id) ?? new Map();
                 last.set(move.field, '');
@@ -416,7 +444,9 @@ export class LowerThirds {
         const input = onOverlay ? parseVmixXml(xml).find((i) => i.number === onOverlay) : undefined;
         const move = input ? this.photoMove(input) : null;
         const id = input ? input.key || input.number : '';
-        if (input && move && (input.values?.[move.field] ?? sent.get(id)?.get(move.field))) {
+        const photo = move ? input.values?.[move.field] ?? sent.get(id)?.get(move.field) : '';
+        if (input && move && photo) {
+            this.emptied.set(id, { field: move.field, value: photo });
             await this.set(id, move.field, '');
             sent.get(id)?.set(move.field, '');
             this.pendingOut = setTimeout(() => {

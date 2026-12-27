@@ -2,7 +2,12 @@ const R = 6371008.8;
 const rad = (d) => (d * Math.PI) / 180;
 /** Equirectangular projection around a reference point; meters, x east, y north. */
 export function project(p, ref) {
-    return { x: rad(p.lon - ref.lon) * Math.cos(rad(ref.lat)) * R, y: rad(p.lat - ref.lat) * R };
+    let dLon = p.lon - ref.lon;
+    if (dLon > 180)
+        dLon -= 360;
+    else if (dLon < -180)
+        dLon += 360; // across the date line
+    return { x: rad(dLon) * Math.cos(rad(ref.lat)) * R, y: rad(p.lat - ref.lat) * R };
 }
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Signed side of point p relative to the directed line a->b: >0 left, <0 right. */

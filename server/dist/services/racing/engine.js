@@ -16,6 +16,7 @@ function carried(p, a0, b0, a, b) {
 }
 /** The angle a boat goes round a mark between two positions, radians, signed. */
 const turnRound = (p, q, m) => { const ax = p.x - m.x, ay = p.y - m.y, bx = q.x - m.x, by = q.y - m.y; return Math.atan2(ax * by - ay * bx, ax * bx + ay * by); };
+const IN_LINE = Math.sin(Math.PI / 18); // 10 degrees
 const MIN_SWEEP = Math.PI / 6; // sailing past at the very edge of the circle is still more than this
 const unit = (p, q) => { const x = q.x - p.x, y = q.y - p.y, l = Math.hypot(x, y); return l > 0 ? { x: x / l, y: y / l } : null; };
 /**
@@ -37,6 +38,29 @@ function passesFar(p, q, far, port) {
         return null;
     const k = s1 / (s1 - s2), d = (p.x + (q.x - p.x) * k) * far.x + (p.y + (q.y - p.y) * k) * far.y;
     return d > 0 ? { k, d } : null;
+}
+const heading = (deg) => ({ x: Math.sin(rad(deg)), y: Math.cos(rad(deg)) });
+const MIN_HOLE_S = 4, MAX_HOLE_S = 60;
+/**
+ * When a boat went round a mark that no position shows it rounding, or null. It came towards the mark, comes out sailing for
+ * the next one, and at its speed it had just the time to go by the mark, too much for the straight way between the two
+ * positions. (A boat that only tacked meanwhile does not head for the next mark.) The race office sees such a time as uncertain.
+ */
+function unseen(p, q, from, to, m, into, out, circle) {
+    const s = (q.t - p.t) / 1000;
+    if (s < MIN_HOLE_S || s > MAX_HOLE_S || !into || !out || p.course == null || q.course == null || !p.speedKn || !q.speedKn)
+        return null;
+    const h1 = heading(p.course), h2 = heading(q.course), way = ((p.speedKn + q.speedKn) / 2) * 0.514444 * s, d1 = dist(from, m), d2 = dist(to, m), round = d1 + d2;
+    const towards = unit(from, m), away = unit(m, to);
+    if (h1.x * into.x + h1.y * into.y < 0.5 || h2.x * out.x + h2.y * out.y < 0.7)
+        return null;
+    if (d1 > circle && towards && h1.x * towards.x + h1.y * towards.y < 0.8)
+        return null; // it was not going for the mark
+    if (d2 > circle && away && h2.x * away.x + h2.y * away.y < 0.8)
+        return null; // and does not come from it
+    if (way < round * 0.8 || way > round * 1.6 + 2 * circle || way < dist(from, to) * 1.2)
+        return null;
+    return p.t + (d1 / round) * (q.t - p.t);
 }
 export class RaceEngine {
     cfg;
@@ -162,6 +186,16 @@ export class RaceEngine {
                 if (c !== null && this.rightSide(wp, idx, ref, a, b, p1, p2))
                     tr.passed.push({ index: idx, t: prev.t + c * (fix.t - prev.t) });
             }
+            // nothing heard while it went round (a hole in the network, a tracker that sends rarely): seen from what came before and after
+            if (tr.passed.length === idx && prev && was && (wp.kind === 'mark' || wp.kind === 'gate')) {
+                const m = this.target(idx, ref), before = this.target(idx - 1, ref), after = this.target(idx + 1, ref);
+                const t = m && before && after && unseen(prev, fix, was, p2, m, unit(before, m), unit(m, after), wp.circleM ?? this.cfg.circleM);
+                if (t) {
+                    tr.passed.push({ index: idx, t });
+                    tr.closest = undefined;
+                    tr.near = false;
+                }
+            }
         }
         tr.prev = prev;
         tr.last = fix;
@@ -194,9 +228,11 @@ export class RaceEngine {
         const prev = this.target(idx - 1, ref);
         if (!prev)
             return true;
-        const want = Math.sign(side(a, b, prev)), was = Math.sign(side(a, b, from));
-        if (want === 0)
+        // the point before lies in line with the gate (a wing mark level with it): boats come to it from the end and may round it either way
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, off = side(a, b, prev);
+        if (Math.abs(off) <= dist(a, b) * dist(prev, mid) * IN_LINE)
             return true;
+        const want = Math.sign(off), was = Math.sign(side(a, b, from));
         return was !== 0 ? was === want : Math.sign(side(a, b, to)) === -want; // a fix exactly on the line: judge by where the boat goes next
     }
     target(index, ref) {

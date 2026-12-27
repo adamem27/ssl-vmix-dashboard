@@ -79,7 +79,7 @@ export function parseNationRanking(html) {
     return rows;
 }
 export async function fetchNationRanking(url = RANKING_URL) {
-    const res = await fetch(url, { headers: { 'User-Agent': 'ssl-vmix-dashboard', Accept: 'text/html' }, signal: AbortSignal.timeout(30_000) });
+    const res = await fetch(url, { headers: { 'User-Agent': 'ssl-vmix-dashboard', Accept: 'text/html' }, signal: AbortSignal.timeout(30_000) }).catch((e) => { throw badRequest(`The ranking page could not be reached (${e.name === 'TimeoutError' ? 'no answer in 30 seconds' : 'is this computer online?'}). The rankings stay as they are.`); });
     if (!res.ok)
         throw badRequest(`The ranking page answered ${res.status} ${res.statusText}.`);
     const rows = parseNationRanking(await res.text());

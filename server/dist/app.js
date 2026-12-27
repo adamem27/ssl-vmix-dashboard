@@ -405,7 +405,7 @@ export async function buildApp(deps) {
             new Intl.DateTimeFormat('en', { timeZone: b.timezone });
         }
         catch {
-            throw badRequest(`Nieznana strefa czasowa: ${b.timezone}`);
+            throw badRequest(`Unknown time zone: ${b.timezone}`);
         }
         db.prepare('UPDATE events SET name = ?, timezone = ?, year = ?, updated_at = ? WHERE id = ?').run(b.name.trim(), b.timezone, b.year, nowIso(), ev().id);
         return ev();

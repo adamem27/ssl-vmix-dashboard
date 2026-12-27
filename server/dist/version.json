@@ -1,8 +1,74 @@
 {
-  "version": "1.0.411",
-  "commit": "a49f27b",
-  "date": "2026-12-26T15:23:46+01:00",
+  "version": "1.0.423",
+  "commit": "f2132c5",
+  "date": "2026-12-27T02:23:02+01:00",
   "changes": [
+    {
+      "version": "1.0.422",
+      "commit": "f2c0bbe",
+      "date": "2026-12-27T01:04:48Z",
+      "text": "Copy buttons work on http addresses in the studio, buoy positions with decimal commas and degrees and minutes"
+    },
+    {
+      "version": "1.0.421",
+      "commit": "7d5815d",
+      "date": "2026-12-27T00:49:31Z",
+      "text": "In and out: crew lists after the clock was set back, lower third fields given twice, codes with signs, damaged flags on the public page"
+    },
+    {
+      "version": "1.0.420",
+      "commit": "af4fe15",
+      "date": "2026-12-27T00:47:20Z",
+      "text": "The whole program: started, killed, started again, with vMix and a tracker over the network"
+    },
+    {
+      "version": "1.0.419",
+      "commit": "1af7744",
+      "date": "2026-12-27T00:43:13Z",
+      "text": "Office: names in other scripts and Turkish letters are matched, 30 February is refused, a backup is checked before it replaces the data and the data before it keeps its last writes"
+    },
+    {
+      "version": "1.0.418",
+      "commit": "a33cb05",
+      "date": "2026-12-27T00:40:41Z",
+      "text": "Pictures and the draw: a damaged file is refused in words, a team taken out of the pool takes its flag off the screen"
+    },
+    {
+      "version": "1.0.417",
+      "commit": "1d3a123",
+      "date": "2026-12-27T00:37:33Z",
+      "text": "Titles: a damaged GTZIP is refused instead of stopping the dashboard, a part selected twice is copied once; tests of the titles and TRACKING GFX"
+    },
+    {
+      "version": "1.0.416",
+      "commit": "55ce759",
+      "date": "2026-12-27T00:35:19Z",
+      "text": "Show control: UNDO brings back lower thirds with their photo, the switching of the break scene and what a lower third replaced; an empty place never clears the air"
+    },
+    {
+      "version": "1.0.415",
+      "commit": "cbc9d4e",
+      "date": "2026-12-27T00:27:33Z",
+      "text": "Imports, simulated races, the 3D feed and the numbers under the analysis: 130 tests; a cut-off table and a wrong time no longer stop an import"
+    },
+    {
+      "version": "1.0.414",
+      "commit": "f544ffc",
+      "date": "2026-12-27T00:24:29Z",
+      "text": "Races: a mark rounded while nothing was heard counts, wrong tracker clocks, a gate level with the mark before it, one number per race of a group; 240 race tests"
+    },
+    {
+      "version": "1.0.413",
+      "commit": "734e308",
+      "date": "2026-12-27T00:18:16Z",
+      "text": "Every route answers nonsense with a sentence: what the race office types in is checked before it is stored; one test per route"
+    },
+    {
+      "version": "1.0.412",
+      "commit": "6ee3b7a",
+      "date": "2026-12-27T00:08:37Z",
+      "text": "Tracking: buoys on the map follow the backup tracker, a warning for it, and the time until a backup takes over can be set"
+    },
     {
       "version": "1.0.410",
       "commit": "585ef7d",
@@ -416,72 +482,6 @@
       "commit": "7f6f562",
       "date": "2026-12-07T21:33:03Z",
       "text": "Graphics editor: pick the overlay each graphic comes in on (Show control, Stream Deck); lower thirds set their own; tracking titles keep TRACKING GFX's"
-    },
-    {
-      "version": "1.0.333",
-      "commit": "15da07f",
-      "date": "2026-12-07T21:29:46Z",
-      "text": "Tracking: start counter turns green at the start and counts up (#48)"
-    },
-    {
-      "version": "1.0.332",
-      "commit": "b03c691",
-      "date": "2026-12-07T20:58:04Z",
-      "text": "Tracking: names leaderboard (full country names, NAMES ⇄ METRES rolls them up into codes + distances) (#47)"
-    },
-    {
-      "version": "1.0.331",
-      "commit": "cc92a91",
-      "date": "2026-12-07T20:54:15Z",
-      "text": "Windows launcher: updates without a key (public repo); an expired key falls back to no key (#46)"
-    },
-    {
-      "version": "1.0.330",
-      "commit": "9e1900d",
-      "date": "2026-12-07T20:37:29Z",
-      "text": "Tracking: group's teams while GeoRacing has no boats; rows in team gradients (#42)"
-    },
-    {
-      "version": "1.0.329",
-      "commit": "8ed8813",
-      "date": "2026-12-07T20:36:49Z",
-      "text": "Tracking GFX: simple control panel; start times every 5 s (#45)"
-    },
-    {
-      "version": "1.0.328",
-      "commit": "49a8a3f",
-      "date": "2026-12-07T20:36:19Z",
-      "text": "Tracking: fixes from the live Race 1 Group C check (#44)"
-    },
-    {
-      "version": "1.0.327",
-      "commit": "fe6657f",
-      "date": "2026-12-07T17:50:59Z",
-      "text": "Tracking: data age (NO DATA) from the live frame's last GPS time, not ranks gap_last_data (#43)"
-    },
-    {
-      "version": "1.0.326",
-      "commit": "849b6a5",
-      "date": "2026-12-07T16:16:13Z",
-      "text": "Line-up GER: the first partner logo (upright) 1.3x bigger on the strip"
-    },
-    {
-      "version": "1.0.325",
-      "commit": "56b2f17",
-      "date": "2026-12-07T15:02:55Z",
-      "text": "Tracking: editable sponsor bar on the large boards (#41)"
-    },
-    {
-      "version": "1.0.324",
-      "commit": "1cee505",
-      "date": "2026-12-07T13:54:44Z",
-      "text": "GBR flag: the red diagonals as in the official flag (from the SVG); stored GBR flags replaced once on start"
-    },
-    {
-      "version": "1.0.323",
-      "commit": "edf1009",
-      "date": "2026-12-07T13:39:18Z",
-      "text": "Race officials: a second name under INTERNATIONAL JURY (NAME 9), later names one down"
     }
   ]
 }

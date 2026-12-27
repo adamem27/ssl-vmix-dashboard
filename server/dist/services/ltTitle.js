@@ -22,9 +22,18 @@ export function ltRoles(configured, fields) {
     const images = fields.filter((f) => f.endsWith('.Source'));
     const out = {};
     const used = new Set();
+    // the operator's own names first, for every part, so that a guess never takes a field that was given to another part
+    for (const [role, list] of [['top', texts], ['bottom', texts], ['photo', images], ['flag', images], ['emblem', images], ['bar', images]]) {
+        const own = list.find((f) => !used.has(f) && base(f).toLowerCase() === configured[role].toLowerCase());
+        if (own) {
+            out[role] = own;
+            used.add(own);
+        }
+    }
     const take = (role, list, res) => {
-        const own = list.find((f) => base(f).toLowerCase() === configured[role].toLowerCase());
-        const hit = own ?? res.map((re) => list.find((f) => !used.has(f) && re.test(base(f)))).find(Boolean);
+        if (out[role])
+            return;
+        const hit = res.map((re) => list.find((f) => !used.has(f) && re.test(base(f)))).find(Boolean);
         if (hit) {
             out[role] = hit;
             used.add(hit);
@@ -132,7 +141,8 @@ export function ltTitleInfo(assetsDir, title, teamCodes) {
 export function keyOf(file, codes) {
     let s = file.replace(/\.[a-z0-9]+$/i, '');
     for (const c of codes) {
-        const re = new RegExp(`^${c}(?=[\\s_.-])|(?<=[\\s_.-])${c}$`, 'i');
+        const code = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = new RegExp(`^${code}(?=[\\s_.-])|(?<=[\\s_.-])${code}$`, 'i');
         if (re.test(s)) {
             s = s.replace(re, '');
             break;

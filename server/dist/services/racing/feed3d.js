@@ -150,15 +150,19 @@ class FeedRace {
         return out.sort((x, y) => x.t - y.t);
     }
 }
-const races = new Map();
+const known = new WeakMap(); // per database: a race number means something else in another one
 function feedRace(live, raceId) {
+    let races = known.get(live);
+    if (!races)
+        known.set(live, (races = new Map()));
+    const r = live.get(raceId);
+    if (!r) {
+        races.delete(raceId);
+        return null;
+    } // never there, or deleted meanwhile
     let f = races.get(raceId);
-    if (!f) {
-        const r = live.get(raceId);
-        if (!r)
-            return null;
+    if (!f)
         races.set(raceId, (f = new FeedRace(r, live)));
-    }
     f.refresh();
     return f.origin ? f : null;
 }
@@ -297,7 +301,10 @@ function session(ws, url, live, onAir, from) {
     ws.on('close', () => { clearInterval(timer); leaveStation(ws); });
 }
 /** A time parameter: ms since epoch or an ISO date. */
-const parseT = (v) => (v == null || v === '' ? null : /^\d+$/.test(v) ? Number(v) : Date.parse(v));
+const parseT = (v) => {
+    const n = v == null || v === '' ? NaN : /^\d+$/.test(v) ? Number(v) : Date.parse(v);
+    return Number.isFinite(n) ? n : null; // not a time: as if it was not given
+};
 /** HTTP: scene and a batch of frames + events, for offline rendering or testing a renderer without a socket. */
 export function feedHttp(live, raceId, what, q) {
     const f = feedRace(live, raceId);
