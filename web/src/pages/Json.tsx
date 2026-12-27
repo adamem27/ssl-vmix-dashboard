@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api';
 import { Button, cx, ErrorBox, Loading, useToast } from '../components/ui';
+import { copyText } from '../copy';
 
 type Row = Record<string, unknown>;
 interface Workbook { file: string | null; vmixPath: string | null; updatedAt: string | null; error: string | null; sheets: { name: string; path: string; rows: number }[] }
@@ -15,7 +16,7 @@ export function JsonPage() {
   const current = sheets.find((s) => s.name === sheet) ?? sheets[0];
   const [sel, setSel] = useState<{ r: number; c: number } | null>(null);
   const origin = window.location.origin;
-  const copy = (t: string) => navigator.clipboard?.writeText(t).then(() => toast.info('Copied'), () => {});
+  const copy = (t: string) => copyText(t).then(() => toast.info('Copied'), toast.error);
   const data = { data: current ? all.data?.[current.name] : undefined, error: all.error ?? wb.error, isLoading: all.isLoading || wb.isLoading };
 
   const rows = data.data ?? [];

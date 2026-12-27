@@ -9,6 +9,8 @@ import { ProfileDialog } from './TrackerProfile';
 import { TrackerList } from './Trackers';
 import { eventDates, NotCurrent, PlanDay } from './Events';
 import { dayKey, dayName, eventDays, fmtAge, fmtTime, allRaces, Mark, Overview, Participant, RaceItem, Relay, underWay, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { copyText } from '../../copy';
+import { parsePosition } from './position';
 
 function Page({ title, sub, actions, children }: { title: string; sub?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return <div className="space-y-4"><PageHead title={title} sub={sub} actions={actions} />{children}</div>;
@@ -372,6 +374,7 @@ export function MarksPage() {
 /** The buoys of an event, whichever event is current. */
 export function MarksPanel({ ov }: { ov: Overview }) {
   const act = useAct();
+  const toast = useToast();
   const { ask, dialog } = useConfirm();
   const [name, setName] = useState('');
   const byId = new Map(ov.trackers.map((t) => [t.id, t]));
@@ -407,7 +410,7 @@ export function MarksPanel({ ov }: { ov: Overview }) {
                 <td><TrackerSelect value={m.tracker1_id} trackers={realTrackers(ov.trackers, m.tracker1_id)} onChange={(v) => save(m, { tracker1_id: v })} /></td>
                 <td><TrackerSelect value={m.tracker2_id} trackers={realTrackers(ov.trackers, m.tracker2_id)} onChange={(v) => save(m, { tracker2_id: v })} /></td>
                 <td><InlineText value={m.lat != null && m.lon != null ? `${m.lat}, ${m.lon}` : ''} placeholder="Add lat, lon"
-                  onSave={(v) => { const [a, b] = v.split(/[,\s]+/).map(Number); return save(m, v ? { lat: a, lon: b } : { lat: null, lon: null }); }} /></td>
+                  onSave={(v) => { try { return save(m, v ? parsePosition(v) : { lat: null, lon: null }); } catch (e) { return toast.error(e); } }} /></td>
                 <td><TrackerDot t={markTracker(byId.get(m.tracker1_id ?? -1), byId.get(m.tracker2_id ?? -1))} /></td>
                 <td className="!px-2.5"><Menu label={`More for ${m.name}`} items={[{ label: 'Delete', danger: true, onClick: async () => { if (await ask(`Delete ${m.name}?`, 'Courses that use it lose this point.', 'Delete')) void act(() => api.del(`/api/racing/marks/${m.id}`)); } }]} /></td>
               </tr>
@@ -482,7 +485,7 @@ export function ImportOutputsPage() {
             <p className="text-sm text-ink-400">Map, ranking, replay and the list of races in one frame. It opens the live race, or the latest one; add ?race=ID for a fixed race.</p>
           </div>
           <a className="text-sm font-semibold text-accent-300 hover:underline" href={`${site}/live`} target="_blank" rel="noreferrer">Preview</a>
-          <Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(frame); toast.ok('Copied.'); }}>Copy code</Button>
+          <Button size="sm" variant="ghost" onClick={() => void copyText(frame).then(() => toast.ok('Copied.'), toast.error)}>Copy code</Button>
         </div>
         <code className="block break-all rounded bg-ink-900 px-3 py-2 text-xs text-accent-200">{frame}</code>
         <div className="flex flex-wrap items-center gap-3">
@@ -497,7 +500,7 @@ export function ImportOutputsPage() {
           <div key={l} className="flex flex-wrap items-center gap-3 px-4 py-3">
             <div className="w-44 shrink-0 font-semibold text-ink-100">{l}</div>
             <code className="rounded bg-ink-900 px-2 py-1 text-xs text-accent-200">{url}</code>
-            {url.startsWith('http') || url.startsWith('ws') ? <Button size="sm" variant="ghost" onClick={() => { void navigator.clipboard?.writeText(url); toast.ok('Copied.'); }}>Copy</Button> : null}
+            {url.startsWith('http') || url.startsWith('ws') ? <Button size="sm" variant="ghost" onClick={() => void copyText(url).then(() => toast.ok('Copied.'), toast.error)}>Copy</Button> : null}
             <p className="w-full text-xs text-ink-500">{d}</p>
           </div>
         ))}
@@ -557,7 +560,7 @@ function Network() {
       <p className="text-sm text-ink-400">{!n.open ? 'It answers only on this computer. Start it from the Mac or Windows package (or with HOST=0.0.0.0) to open it to the network.'
         : n.addresses.length ? 'Type this address in SSL 3D (Setup → Dashboard), in Companion and in the browser of the graphics operator. All of them must be on the same network.' : 'This computer is not on any network.'}</p>
       <div className="flex flex-wrap gap-2">
-        {n.addresses.map((a) => <button key={a} type="button" className="rounded bg-ink-900 px-2 py-1 font-mono text-sm text-accent-200 hover:bg-ink-800" title="Copy" onClick={() => { void navigator.clipboard?.writeText(a); toast.ok('Copied.'); }}>{a}</button>)}
+        {n.addresses.map((a) => <button key={a} type="button" className="rounded bg-ink-900 px-2 py-1 font-mono text-sm text-accent-200 hover:bg-ink-800" title="Copy" onClick={() => void copyText(a).then(() => toast.ok('Copied.'), toast.error)}>{a}</button>)}
       </div>
     </section>
   );

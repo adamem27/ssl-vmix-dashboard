@@ -1,6 +1,7 @@
 import { useRef, useState, DragEvent, FormEvent } from 'react';
 import { api, Asset, SlotDef } from '../api';
 import { Badge, Button, cx, fmtBytes, Modal, useConfirm, useToast } from './ui';
+import { copyText } from '../copy';
 
 export type PreviewBg = 'checker' | 'dark' | 'light';
 const bgClass = (bg: PreviewBg) => (bg === 'checker' ? 'checker' : bg === 'dark' ? 'bg-preview-dark' : 'bg-preview-light');
@@ -187,7 +188,7 @@ function PathLine({ label, value, missing }: { label: string; value: string | nu
       <span className="w-12 shrink-0 text-ink-500">{label}</span>
       {value ? (
         <button className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-ink-300 hover:text-accent-300" title={`${value}\n(click to copy)`}
-          onClick={() => navigator.clipboard?.writeText(value).then(() => toast.info('Path copied'), () => {})}>
+          onClick={() => void copyText(value).then(() => toast.info('Path copied'), toast.error)}>
           {value}
         </button>
       ) : <span className="truncate text-ink-500" title={missing}>{missing ? 'no mapping' : '—'}</span>}

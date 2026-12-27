@@ -5,6 +5,7 @@ import { api, EventInfo, ImportSummary, RunOutcome, SettingsInfo, SyncRun, SyncS
 import { Badge, Button, cx, ErrorBox, Field, fmtDateTime, Loading, Modal, useConfirm, useToast } from '../components/ui';
 import { PageHead, SideItem, SidePage } from '../components/kit';
 import { ALL_TIMEZONES, COMMON_TIMEZONES, tzLabel } from '../timezones';
+import { copyText } from '../copy';
 
 function Section({ title, children, desc }: { id: string; title: string; desc?: ReactNode; children: ReactNode }) {
   return (
@@ -336,7 +337,7 @@ function CopyLink({ url, label = 'Link copied' }: { url: string; label?: string 
   return (
     <div className="flex flex-wrap items-center gap-2">
       <code className="break-all rounded bg-ink-950 px-2 py-1 text-xs text-accent-200">{url}</code>
-      <Button size="sm" onClick={async () => { try { await navigator.clipboard.writeText(url); toast.ok(label); } catch { toast.info(url); } }}>Copy</Button>
+      <Button size="sm" onClick={async () => { try { await copyText(url); toast.ok(label); } catch { toast.info(url); } }}>Copy</Button>
     </div>
   );
 }

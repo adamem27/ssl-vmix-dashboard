@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Button, cx, useToast } from './ui';
+import { copyText } from '../copy';
 
 interface SiteInfo { enabled: boolean; url: string; status: { error: string; lastOkAt: string | null } }
 
@@ -29,12 +30,12 @@ export function CommentatorLinkButton() {
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
   const copy = async () => {
-    try { await navigator.clipboard.writeText(url); toast.ok('Commentator link copied'); }
+    try { await copyText(url); toast.ok('Commentator link copied'); }
     catch { window.prompt('Copy the commentator link', url); }
   };
   const copyIframe = async () => {
     const code = iframeCode(url);
-    try { await navigator.clipboard.writeText(code); toast.ok('Iframe code copied'); }
+    try { await copyText(code); toast.ok('Iframe code copied'); }
     catch { window.prompt('Copy the iframe code', code); }
   };
   const problem = !url ? (sending?.enabled ? (sending.status.error || 'Waiting for the first send…') : 'Publishing of the commentator page is off.') : sending?.status.error || '';

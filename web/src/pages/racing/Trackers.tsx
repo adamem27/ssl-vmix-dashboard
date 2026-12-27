@@ -7,6 +7,7 @@ import { InlineText, TrackerDot } from './EventPages';
 import { Overview, trackerFresh, useAct } from './data';
 import { ProfileDialog, ProfileText, useTrackerDetails } from './TrackerProfile';
 import { imeiProblem, readTrackers, sameSim, TrackerDetail, TrackerFields, TrackerState, writeTrackers } from './trackerList';
+import { copyText } from '../../copy';
 
 const STATE: Record<TrackerState, [string, PillTone]> = { ok: ['Working', 'green'], repair: ['In repair', 'amber'], lost: ['Lost', 'grey'] };
 const DAY = 86400_000, SOON = 14;
@@ -32,7 +33,7 @@ export function TrackerList({ ov }: { ov: Overview }) {
         <Button className="!h-8 !py-0" disabled={!all.length} onClick={() => setProfile('many')}>Set profile</Button>
         <span className="text-sm text-ink-500">A tracker that sends data appears here by itself.</span>
         <span className="ml-auto flex items-center gap-2"><Search value={find} onChange={setFind} placeholder="Number, IMEI, phone" />
-          <Menu items={[{ label: 'Copy the list for Excel', hint: `${all.length}`, disabled: !all.length, onClick: () => void navigator.clipboard?.writeText(writeTrackers(all)).then(() => toast.ok('Copied, with SIM data and PINs.'), () => toast.error('The browser did not allow copying.')) }]} width={260} /></span>
+          <Menu items={[{ label: 'Copy the list for Excel', hint: `${all.length}`, disabled: !all.length, onClick: () => void copyText(writeTrackers(all)).then(() => toast.ok('Copied, with SIM data and PINs.'), toast.error) }]} width={260} /></span>
       </div>
       {!all.length ? <Empty title="No trackers yet">Add one by its IMEI, or paste the whole list from Excel.</Empty> : (
         <div className="card overflow-x-auto"><table className="tbl min-w-[1020px] table-fixed">
