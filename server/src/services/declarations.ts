@@ -6,7 +6,9 @@ import { createSailor } from './sailors.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export function assertDate(d: string) {
-  if (!DATE_RE.test(d) || Number.isNaN(Date.parse(d + 'T00:00:00Z'))) throw badRequest('Date must be in YYYY-MM-DD format.');
+  const at = DATE_RE.test(d) ? new Date(d + 'T00:00:00Z') : null;
+  // 30 February reads as 2 March: a day that is not in the calendar is refused
+  if (!at || Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== d) throw badRequest('Date must be in YYYY-MM-DD format.');
 }
 
 interface DeclRow {
