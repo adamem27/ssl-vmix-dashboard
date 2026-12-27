@@ -119,7 +119,11 @@ export function registerDrawRoutes(app: FastifyInstance, ctx: AssetCtx, draw: Dr
     const file = imagePath(ctx.db, ctx.assetsDir, DRAW_MATCHBOARD_REL);
     const before = parseVmixXml(await vmix(''));
     const have = before.find((x) => x.title === DRAW_MATCHBOARD_INPUT);
-    if (have) { await vmix(`?Function=SetImage&Input=${encodeURIComponent(have.key)}&Value=${encodeURIComponent(file)}`); return { added: false, input: DRAW_MATCHBOARD_INPUT, image: file }; }
+    if (have) {
+      // an Image input has no title field, and a vMix that refuses SetImage on it is no fault of the picture: the file on disk is the new one
+      const reloaded = await vmix(`?Function=SetImage&Input=${encodeURIComponent(have.key)}&Value=${encodeURIComponent(file)}`).then(() => true, () => false);
+      return { added: false, reloaded, input: DRAW_MATCHBOARD_INPUT, image: file };
+    }
     await vmix(`?Function=AddInput&Value=${encodeURIComponent(`Image|${file}`)}`);
     const fresh = parseVmixXml(await vmix('')).find((x) => !before.some((b) => b.key === x.key));
     if (!fresh) throw badRequest(`vMix did not add the picture (${file}). Check the vMix assets folder in Settings → Files and paths.`);

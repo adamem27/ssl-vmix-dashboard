@@ -318,8 +318,10 @@ function DrawMatchboard({ d }: { d: DrawView }) {
   const q = useQuery({ queryKey: ['draw-mb'], queryFn: () => api.get<{ lastWriteAt: string | null; error: string | null; vmixPath: string; exists: boolean }>('/api/draw/matchboard'), refetchInterval: 3000 });
   const make = useMutation({ mutationFn: () => api.post('/api/draw/matchboard'), onSuccess: () => { void q.refetch(); toast.ok('Matchboard made.'); }, onError: toast.error });
   const add = useMutation({
-    mutationFn: () => api.post<{ added: boolean }>('/api/draw/matchboard-input'),
-    onSuccess: (r) => toast.ok(r.added ? `Added the Image input ${d.matchboardInput} in vMix.` : `${d.matchboardInput} already there: it shows the new picture.`),
+    mutationFn: () => api.post<{ added: boolean; reloaded?: boolean }>('/api/draw/matchboard-input'),
+    onSuccess: (r) => (r.added ? toast.ok(`Added the Image input ${d.matchboardInput} in vMix.`)
+      : r.reloaded ? toast.ok(`${d.matchboardInput} is already in vMix. Check that it shows the new picture.`)
+        : toast.error(new Error(`${d.matchboardInput} is in vMix, but vMix would not read its picture again. If it shows the old one, delete that input and press this again.`))),
     onError: toast.error,
   });
   const v = q.data?.lastWriteAt ?? d.state.seq;

@@ -1,6 +1,7 @@
 // A vMix that behaves: its inputs, eight overlay channels, the values set in the titles, and refusals for what a real one
 // refuses (an unknown input or function). Behind it a Companion that takes the key labels.
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 
 const SRC = path.join(import.meta.dirname, '../../src/services');
@@ -49,6 +50,12 @@ export class VMix {
     const ov = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => (this.overlays[n] ? `<overlay number="${n}">${this.overlays[n]}</overlay>` : `<overlay number="${n}" />`)).join('');
     return `<vmix><version>28.0.0.39</version><edition>4K</edition><inputs>${inputs}</inputs><overlays>${ov}</overlays><preview>2</preview><active>${this.active}</active></vmix>`;
   }
+  /** The same vMix on a real port. */
+  async listen(): Promise<{ url: string; close(): Promise<void> }> {
+    const srv = http.createServer(async (req, res) => { const r = await this.fetcher(`http://127.0.0.1${req.url}`); res.statusCode = r.status; res.end(await r.text()); });
+    await new Promise<void>((ok) => srv.listen(0, '127.0.0.1', ok));
+    return { url: `http://127.0.0.1:${(srv.address() as { port: number }).port}`, close: () => new Promise((ok) => { srv.closeAllConnections(); srv.close(() => ok()); }) };
+  }
   fetcher = async (url: any, init: any = {}): Promise<any> => {
     const u = new URL(String(url));
     const answer = (status: number, body = '') => ({ ok: status < 400, status, text: async () => body, json: async () => JSON.parse(body || '{}'), arrayBuffer: async () => new ArrayBuffer(0) });
@@ -82,6 +89,8 @@ export class VMix {
       else if (over[2] === 'Out' || over[2] === 'Off') this.overlays[n] = '';
       else if (at !== null) this.overlays[n] = this.overlays[n] === String(at + 1) ? '' : String(at + 1);
     } else if (fn === 'OverlayInputAllOff') this.overlays = {};
+    else if (fn === 'AddInput') { const [type, file] = (u.searchParams.get('Value') ?? '').split('|'); this.inputs = [...this.inputs, { title: file.split(/[\\/]/).pop() ?? file, type, fields: [] }]; }
+    else if (fn === 'SetInputName' && at !== null) this.inputs = this.inputs.map((x, i) => (i === at ? { ...x, title: u.searchParams.get('Value') ?? '' } : x));
     return answer(200, 'Function completed successfully.');
   };
 }
