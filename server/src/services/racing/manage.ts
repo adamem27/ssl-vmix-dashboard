@@ -212,6 +212,7 @@ export function createRace(db: DB, input: NewRace): number {
   const eventId = group?.event_id ?? input.eventId ?? activeEvent(db).id; // a group's race belongs to the group's event, whichever is current
   const raceNo = input.raceNo ?? (fleetId ? ((db.prepare('SELECT COALESCE(MAX(race_no), 0) + 1 AS n FROM trk_races WHERE fleet_id = ?').get(fleetId) as { n: number }).n) : 1);
   if (!Number.isInteger(raceNo) || raceNo < 1 || raceNo > MAX_RACES) throw badRequest(`Race number 1 to ${MAX_RACES}.`);
+  freeNumber(db, fleetId, raceNo);
   return db.transaction(() => {
     const id = Number(db.prepare(`INSERT INTO trk_races (event_id, fleet_id, race_no, name, scheduled_start, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .run(eventId, fleetId, raceNo, text(input.name, 'Name', 200), input.scheduledStart ?? null, nowIso(), nowIso()).lastInsertRowid);
@@ -224,6 +225,11 @@ export function createRace(db: DB, input: NewRace): number {
     if (from) { copyCourse(db, from, id); copyCourseList(db, from, id); }
     return id;
   })();
+}
+
+/** Results go into the column of the race number: two races with one number would write over each other. An abandoned race gives its number back. */
+function freeNumber(db: DB, fleetId: string | null, raceNo: number, own = 0) {
+  if (fleetId && db.prepare("SELECT 1 FROM trk_races WHERE fleet_id = ? AND race_no = ? AND id <> ? AND status <> 'abandoned'").get(fleetId, raceNo, own)) throw badRequest(`This group already has a race ${raceNo}.`);
 }
 
 /** One race for each group of a stage (the next race number of each group), starts spaced by `everyMin`. */
@@ -257,7 +263,7 @@ const RACE_FIELDS = ['name', 'race_no', 'fleet_id', 'scheduled_start', 'actual_s
 const STATUSES = ['scheduled', 'started', 'general_recall', 'postponed', 'abandoned', 'finished'];
 
 export function updateRace(db: DB, raceId: number, patch: Partial<Record<(typeof RACE_FIELDS)[number], unknown>>) {
-  getRace(db, raceId);
+  const cur = getRace(db, raceId);
   if (!patch || typeof patch !== 'object') throw badRequest('Nothing to change.');
   const sets: string[] = [], vals: unknown[] = [];
   for (const k of RACE_FIELDS) {
@@ -273,6 +279,8 @@ export function updateRace(db: DB, raceId: number, patch: Partial<Record<(typeof
     if (k === 'fleet_id') v = v || null;
     sets.push(`${k} = ?`); vals.push(v);
   }
+  const of = <T>(k: string, was: T) => (sets.includes(`${k} = ?`) ? (vals[sets.indexOf(`${k} = ?`)] as T) : was), next = [of('fleet_id', cur.fleet_id), of('race_no', cur.race_no)] as const;
+  if (next[0] !== cur.fleet_id || next[1] !== cur.race_no || (cur.status === 'abandoned' && patch.status && patch.status !== 'abandoned')) freeNumber(db, next[0], next[1], raceId);
   // the old start time no longer counts, so a later "scheduled" does not bring it back
   if (patch.status === 'general_recall' || patch.status === 'postponed') for (const k of ['actual_start', 'scheduled_start'] as const) if (!(k in patch)) { sets.push(`${k} = ?`); vals.push(null); }
   if (!sets.length) return getRace(db, raceId);

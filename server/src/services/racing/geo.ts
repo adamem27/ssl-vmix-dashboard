@@ -13,7 +13,9 @@ const rad = (d: number) => (d * Math.PI) / 180;
 
 /** Equirectangular projection around a reference point; meters, x east, y north. */
 export function project(p: LatLon, ref: LatLon): XY {
-  return { x: rad(p.lon - ref.lon) * Math.cos(rad(ref.lat)) * R, y: rad(p.lat - ref.lat) * R };
+  let dLon = p.lon - ref.lon;
+  if (dLon > 180) dLon -= 360; else if (dLon < -180) dLon += 360; // across the date line
+  return { x: rad(dLon) * Math.cos(rad(ref.lat)) * R, y: rad(p.lat - ref.lat) * R };
 }
 
 export const dist = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y);
