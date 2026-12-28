@@ -1,8 +1,14 @@
 {
-  "version": "1.0.425",
-  "commit": "7d01336",
-  "date": "2026-12-28T00:14:40+01:00",
+  "version": "1.0.427",
+  "commit": "3744e75",
+  "date": "2026-12-28T02:16:02+01:00",
   "changes": [
+    {
+      "version": "1.0.426",
+      "commit": "3228a0e",
+      "date": "2026-12-28T00:46:40Z",
+      "text": "Updates with a key, so the repository can be private"
+    },
     {
       "version": "1.0.424",
       "commit": "00aa633",
@@ -476,12 +482,6 @@
       "commit": "04f51ac",
       "date": "2026-12-07T21:55:06Z",
       "text": "Tracking: leaderboard rows no longer vanish on air (#50)"
-    },
-    {
-      "version": "1.0.335",
-      "commit": "52bcdd0",
-      "date": "2026-12-07T21:33:11Z",
-      "text": "Tracking GFX: a save changes only what was clicked (#49)"
     }
   ]
 }
