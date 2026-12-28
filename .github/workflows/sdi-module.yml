@@ -38,6 +38,15 @@ jobs:
           assert 'Mac/include/DeckLinkAPIDispatch.cpp' in s
           open('binding.gyp', 'w').write(s)
           P
+      - name: The settled Node API instead of the experimental one, which has changed since
+        run: |
+          cd m/node_modules/macadam
+          python3 - <<'P'
+          import glob, re
+          for f in glob.glob('src/*'):
+              t = open(f, encoding='utf-8').read(); u = re.sub(r'#define NAPI_EXPERIMENTAL[^\n]*', '#define NAPI_VERSION 8', t)
+              if u != t: open(f, 'w', encoding='utf-8').write(u); print(f)
+          P
       - name: Build
         run: cd m/node_modules/macadam && npx --yes node-gyp@11 rebuild
       - name: Loads without the driver
