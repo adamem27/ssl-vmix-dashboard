@@ -51,7 +51,8 @@ jobs:
         run: cd m/node_modules/macadam && npx --yes node-gyp@11 rebuild
       - name: Loads without the driver
         run: |
-          cd m && node -e "const m = require('macadam'); let d; try { d = m.getDeviceInfo(); } catch (e) { d = e.message; } console.log('devices:', d, '1080p50:', m.bmdModeHD1080p50, '1080i50:', m.bmdModeHD1080i50)"
+          cd m && echo 'exports.registerHandler = () => {};' > node_modules/segfault-handler/index.js # the packages have this one too
+          node -e "const m = require('macadam'); let d; try { d = m.getDeviceInfo(); } catch (e) { d = e.message; } console.log('devices:', d, '1080p50:', m.bmdModeHD1080p50, '1080i50:', m.bmdModeHD1080i50)"
           [ "$RUNNER_OS" = macOS ] && otool -L node_modules/macadam/build/Release/macadam.node || true
       - run: mkdir out && cp m/node_modules/macadam/build/Release/macadam.node out/
       - uses: actions/upload-artifact@v4
