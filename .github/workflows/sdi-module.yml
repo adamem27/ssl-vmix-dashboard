@@ -1,0 +1,49 @@
+# Builds the Blackmagic SDI module (macadam, Apache 2.0, from npm) for the Vanto packages. Runs only when this file changes.
+name: sdi module
+on:
+  push:
+    branches: [claude/sdi-module]
+    paths: [.github/workflows/sdi-module.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, name: darwin-arm64 }
+          - { runner: macos-15-intel, name: darwin-x64 }
+          - { runner: windows-2022, name: win32-x64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Fetch
+        run: |
+          mkdir m && cd m && npm init -y >/dev/null
+          npm install --ignore-scripts --no-audit --no-fund macadam@2.0.18
+      - name: Find the Blackmagic driver at run time instead of linking to it (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          cd m/node_modules/macadam
+          python3 - <<'P'
+          s = open('binding.gyp').read()
+          s = s.replace("'-framework', 'DeckLinkAPI'", "'-framework', 'CoreFoundation'").replace("'10.7'", "'11.0'").replace("-std=c++11", "-std=c++17")
+          s = s.replace('"src/timecode.cc" ],\n        \'xcode_settings\'', '"src/timecode.cc", "decklink/Mac/include/DeckLinkAPIDispatch.cpp" ],\n        \'xcode_settings\'')
+          assert 'Mac/include/DeckLinkAPIDispatch.cpp' in s
+          open('binding.gyp', 'w').write(s)
+          P
+      - name: Build
+        run: cd m/node_modules/macadam && npx --yes node-gyp@11 rebuild
+      - name: Loads without the driver
+        run: |
+          cd m && node -e "const m = require('macadam'); let d; try { d = m.getDeviceInfo(); } catch (e) { d = e.message; } console.log('devices:', d, '1080p50:', m.bmdModeHD1080p50, '1080i50:', m.bmdModeHD1080i50)"
+          [ "$RUNNER_OS" = macOS ] && otool -L node_modules/macadam/build/Release/macadam.node || true
+      - run: mkdir out && cp m/node_modules/macadam/build/Release/macadam.node out/
+      - uses: actions/upload-artifact@v4
+        with: { name: "sdi-${{ matrix.name }}", path: out/macadam.node }
