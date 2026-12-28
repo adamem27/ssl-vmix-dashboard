@@ -81,11 +81,22 @@ Paczka `ssl-dashboard-mac-arm64.zip` (Apple silicon, M1 i nowsze) albo `-x64.zip
 Paczka `ssl-dashboard-windows.zip` (GitHub → Releases → "Windows package (latest)") ma w środku przenośny Node i gotową aplikację. GitHub Actions buduje ją i testuje na Windows po każdej zmianie na `main`.
 
 1. Rozpakuj do np. `C:\SSL-Dashboard` i uruchom `SSL Dashboard.bat`.
-2. Przy pierwszym starcie pyta, gdzie jest baza (aktualizacje nie potrzebują klucza: repo jest publiczne; stary, nieważny klucz z `config.json` jest pomijany):
+2. Przy pierwszym starcie pyta, gdzie jest baza (aktualizacje potrzebują [klucza](#klucz-aktualizacji-repo-prywatne)):
    - adres panelu online (np. `https://sslgfx.em27code.com`) + hasło: dane edytujesz z dowolnego komputera, a ten PC tylko zapisuje lokalnie obrazy, `ssl-vmix.xlsx` i `ssl-vmix.json`,
    - Enter: panel i baza działają na tym PC (inne komputery w tej samej sieci: `http://<IP tego PC>:4310`).
 3. Przy każdym starcie sprawdza i pobiera nową wersję; dane w `data\` zostają. Plik dla vMix: `C:\SSL-Dashboard\data\assets\ssl-vmix.xlsx`.
 4. `Autostart ON.bat` / `Autostart OFF.bat` – start razem z Windows. Ustawienia (adres, hasło) są w `config.json`; usuń go, żeby odpowiedzieć na pytania od nowa.
+
+## Klucz aktualizacji (repo prywatne)
+
+Repozytorium jest prywatne, więc programy pobierają nowe wersje kluczem, który może tylko czytać to jedno repo. GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token: Repository access „Only select repositories” → `ssl-vmix-dashboard`, Permissions → Contents: **Read-only**. Ten sam klucz działa wszędzie:
+
+- **Vanto**: menu Vanto → Update key… (zapisany w postaci zaszyfrowanej).
+- **SSL Dashboard na Macu**: przy starcie okno samo o niego zapyta (`update-key.txt` obok programu).
+- **SSL Dashboard na Windows**: przy starcie naciśnij K i wklej (`token` w `config.json`).
+- **Hosting i komputery z `git pull`**: raz `git config credential.helper store`, potem `git pull`: nazwa użytkownika to login GitHub, hasło to klucz (zapisany jawnie w `~/.git-credentials`).
+
+Bez ważnego klucza wszystko działa dalej w obecnej wersji, tylko się nie aktualizuje. Klucz można unieważnić na GitHubie w każdej chwili.
 
 ## Dashboard online, pliki na komputerze z vMixem
 
@@ -100,7 +111,7 @@ Na własnym VPS: `docker build -t ssl-vmix . && docker run -d -p 4310:4310 -v ss
 
 Do trackerów i publicznego playera 2D przy dashboardzie w studiu jest gotowy zestaw w folderze `cloud`, patrz [Studio i chmura](#studio-i-chmura).
 
-**Hosting współdzielony z DirectAdmin (np. seohost.pl), bez Dockera.** npm w tym panelu (CloudLinux) nie obsługuje workspaces, dlatego serwer używa gałęzi `deploy` z gotową, zbudowaną aplikacją (GitHub Actions odświeża ją po każdej zmianie na `main`; ręcznie: `npm run build && node scripts/build-deploy.mjs <folder>`). W panelu: Node.js App → Node 22, katalog aplikacji = folder z kodem (nie `public_html`), plik startowy `app.cjs`, zmienne `DASHBOARD_PASSWORD` i `DATA_DIR` (folder poza `public_html`). W SSH, po komendzie `source ...` z panelu: `git clone -b deploy https://github.com/adamem27/ssl-vmix-dashboard.git <folder>` (lub `git pull` przy aktualizacji), `npm install`, potem "Uruchom ponownie" w panelu.
+**Hosting współdzielony z DirectAdmin (np. seohost.pl), bez Dockera.** npm w tym panelu (CloudLinux) nie obsługuje workspaces, dlatego serwer używa gałęzi `deploy` z gotową, zbudowaną aplikacją (GitHub Actions odświeża ją po każdej zmianie na `main`; ręcznie: `npm run build && node scripts/build-deploy.mjs <folder>`). W panelu: Node.js App → Node 22, katalog aplikacji = folder z kodem (nie `public_html`), plik startowy `app.cjs`, zmienne `DASHBOARD_PASSWORD` i `DATA_DIR` (folder poza `public_html`). W SSH, po komendzie `source ...` z panelu: `git clone -b deploy https://github.com/adamem27/ssl-vmix-dashboard.git <folder>` (lub `git pull` przy aktualizacji; repo jest prywatne, patrz [klucz](#klucz-aktualizacji-repo-prywatne)), `npm install`, potem "Uruchom ponownie" w panelu.
 
 **2. Komputer z vMixem (Windows).** Potrzebny Node.js i to repo. Raz uruchom `install-vmix-sync.bat`: pyta o adres dashboardu, hasło i lokalny folder (domyślnie `C:\SSL-vMix`), startuje synchronizację i dodaje ją do autostartu Windows (zminimalizowane okno "SSL vMix sync", samo się restartuje). `uninstall-vmix-sync.bat` usuwa autostart. Co 2 sekundy:
 - kopiuje nowe i zmienione obrazy oraz `ssl-vmix.xlsx`, usuwa skasowane,

@@ -26,8 +26,8 @@ function Say($msg) { Write-Host ("{0}  {1}" -f (Get-Date -Format 'HH:mm:ss'), $m
 
 $config = @{}
 if (Test-Path $ConfigFile) { (Get-Content $ConfigFile -Raw | ConvertFrom-Json).psobject.Properties | ForEach-Object { $config[$_.Name] = $_.Value } }
-# The repository is public: updates need no key. An old "update key" (GitHub token) in config.json is still sent
-# first; when GitHub refuses it (expired: 401), the check goes on without it.
+# The repository is private: GitHub gives the updates only with the "update key" (a token that may read this repository),
+# kept as "token" in config.json. It is asked for when GitHub refuses. Without one the public address is tried.
 if ($null -eq $config.server) {
   Write-Host ''
   Write-Host 'Where is the database?'
@@ -38,25 +38,36 @@ if ($null -eq $config.server) {
   $config | ConvertTo-Json | Set-Content $ConfigFile -Encoding UTF8
 }
 
+# Asks for the update key. Goes on by itself when nobody presses a key within 20 s, so an autostart is never stuck.
+function Read-Key($refused) {
+  if ($env:SSL_LAUNCHER_TEST) { return '' }
+  if ($refused) { Say 'GitHub does not accept the saved update key.' } else { Say 'Updates need the update key.' }
+  Write-Host 'Press K within 20 seconds to type it. Otherwise the current version starts.'
+  try {
+    for ($i = 0; $i -lt 100; $i++) {
+      if ([Console]::KeyAvailable) {
+        if ([Console]::ReadKey($true).Key -ne 'K') { return '' }
+        return ((Read-Host 'Update key') -replace '[^A-Za-z0-9_-]', '')
+      }
+      Start-Sleep -Milliseconds 200
+    }
+  } catch { } # no keyboard: started without a window
+  return ''
+}
+
 function Update-App {
   $h = @{ 'User-Agent' = 'ssl-dashboard-launcher'; Accept = 'application/vnd.github+json' }
   if ($config.token) { $h.Authorization = "Bearer $($config.token)" }
   $uri = "https://api.github.com/repos/$Repo/releases/tags/$Tag"
-  try {
-    $rel = Invoke-RestMethod -Headers $h -Uri $uri -TimeoutSec 15
-  } catch {
-    $first = $_.Exception.Message
-    if (-not $h.Authorization) { Say "Update check skipped ($first). Starting the current version."; return }
-    # an expired or revoked key: the public release without it
-    $h.Remove('Authorization')
-    try {
-      $rel = Invoke-RestMethod -Headers $h -Uri $uri -TimeoutSec 15
-      Say 'The saved update key is no longer valid (not needed any more): checking without it.'
-      $config.token = ''
+  $rel = $null
+  while (-not $rel) {
+    try { $rel = Invoke-RestMethod -Headers $h -Uri $uri -TimeoutSec 15 }
+    catch {
+      $why = $_.Exception.Message; $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch { }
+      $typed = if ($code -in 401, 403, 404) { Read-Key ([bool]$h.Authorization) } else { '' }
+      if (-not $typed) { Say "Update check skipped ($why). Starting the current version."; return }
+      $h.Authorization = "Bearer $typed"; $config.token = $typed
       $config | ConvertTo-Json | Set-Content $ConfigFile -Encoding UTF8
-    } catch {
-      Say "Update check skipped ($($_.Exception.Message)). Starting the current version."
-      return
     }
   }
   $a = $rel.assets | Where-Object { $_.name -eq $Asset } | Select-Object -First 1
