@@ -57,3 +57,10 @@ jobs:
       - run: mkdir out && cp m/node_modules/macadam/build/Release/macadam.node out/
       - uses: actions/upload-artifact@v4
         with: { name: "sdi-${{ matrix.name }}", path: out/macadam.node }
+      - name: The module as text, for packaging where the artifact host can't be reached
+        run: |
+          node -e "
+          const b = require('fs').readFileSync('out/macadam.node');
+          console.log('SHA256 ' + require('crypto').createHash('sha256').update(b).digest('hex'));
+          for (const l of require('zlib').gzipSync(b, { level: 9 }).toString('base64').match(/.{1,2000}/g)) console.log('B64 ' + l);
+          "
