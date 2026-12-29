@@ -96,7 +96,7 @@ export function Player({ doc, onFrame, compact, playSignal }: { doc: GtNode; onF
     setT(Math.max(0, Math.min(len, ((clientX - r.left) / r.width) * len)));
   };
 
-  const btn = (on: boolean) => cx('rounded px-2 py-1 text-xs font-semibold disabled:opacity-30', on ? 'bg-accent-600 text-white' : 'bg-ink-800 text-ink-200 hover:bg-ink-700');
+  const btn = (on: boolean) => cx('rounded px-2 py-1 text-xs font-semibold disabled:opacity-30', on ? 'bg-accent-600 text-onaccent' : 'bg-ink-800 text-ink-200 hover:bg-ink-700');
   return (
     <div className={cx(compact ? 'rounded-md bg-black/70 p-2 text-white' : 'card p-2')} onClick={(e) => e.stopPropagation()}>
       <div className="flex flex-wrap items-center gap-1.5">

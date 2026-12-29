@@ -12,7 +12,7 @@ export function Button({ variant = 'secondary', size = 'md', className, busy, ch
       className={cx(
         'inline-flex items-center justify-center gap-2 rounded-md font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         size === 'sm' ? 'px-2.5 py-1 text-xs' : 'px-3.5 py-2 text-sm',
-        variant === 'primary' && 'bg-accent-500 text-white hover:bg-accent-600',
+        variant === 'primary' && 'bg-accent-500 text-onaccent hover:bg-accent-600',
         variant === 'secondary' && 'border border-ink-700 bg-ink-900 text-ink-100 hover:bg-ink-800',
         variant === 'ghost' && 'text-ink-300 hover:bg-ink-800 hover:text-ink-50',
         variant === 'danger' && 'border border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/50',

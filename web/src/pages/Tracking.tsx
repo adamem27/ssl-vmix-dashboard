@@ -715,7 +715,7 @@ function GraphicOutputs({ v, save }: { v: TrackingView; save: Save }) {
               </select>
               {bars === null ? <span className="w-[74px]" /> : (
                 <button onClick={() => save({ bars: { ...c.bars, [g.id]: !bars } })} title="Rows in the teams' gradients"
-                  className={cx('w-[74px] rounded-md border py-1 text-xs font-bold transition', bars ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-400 hover:border-ink-500')}>
+                  className={cx('w-[74px] rounded-md border py-1 text-xs font-bold transition', bars ? 'border-accent-500 bg-accent-500 text-onaccent' : 'border-ink-700 bg-ink-950 text-ink-400 hover:border-ink-500')}>
                   {bars ? 'Colours' : 'Plain'}
                 </button>
               )}
@@ -764,7 +764,7 @@ function GraphicTile({ g, show, onToggle, onFlip, children }: { g: TrackingView[
         <button className="grid h-8 w-6 place-items-center rounded text-ink-500 hover:text-ink-50" aria-expanded={open} aria-label="Values sent to vMix" onClick={() => setOpen(!open)} title="Show the values sent to vMix"><Icon name="down" size={15} className={cx('transition-transform', open && 'rotate-180')} /></button>
         <button onClick={onToggle} disabled={missing}
           className={cx('h-9 w-16 rounded-md text-sm font-bold transition-colors disabled:opacity-40',
-            air ? 'tally' : 'border border-ink-600 bg-ink-800 text-ink-100 hover:border-accent-500 hover:bg-accent-500 hover:text-white')}>
+            air ? 'tally' : 'border border-ink-600 bg-ink-800 text-ink-100 hover:border-accent-500 hover:bg-accent-500 hover:text-onaccent')}>
           {air ? 'OUT' : 'IN'}
         </button>
       </div>
