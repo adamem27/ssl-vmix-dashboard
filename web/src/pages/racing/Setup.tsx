@@ -9,19 +9,26 @@ import { Colour, Icon, Menu, PageHead, Pill, Search } from '../../components/kit
 import { InlineText, MarksPanel, TrackerSelect, TrackersPanel } from './EventPages';
 import { eventBody, eventDates, EventFields, eventFields, eventOk, eventPath, PlanDay, useMakeCurrent } from './Events';
 import {
-  allRaces, CourseBuild, dayKey, dayName, eventDays, fmtTime, Group, Mark, Overview, ownMarks, Participant, RaceItem, realTrackers, setupPath, setupSteps, Stage, StepKey, Template,
+  allRaces, CourseBuild, dayKey, dayName, eventDays, fmtTime, Group, Mark, Overview, ownMarks, Participant, RaceItem, realTrackers, setupPath, Stage, StepKey, Template,
   trackerFresh, trackerName, useAct, useEvents, useOverview,
 } from './data';
+import { ColoursStep, CrewsStep, GraphicsStep, useSetupSteps, VmixStep } from './SetupGraphics';
 
 const INTRO: Record<StepKey, string> = {
   event: 'Name, days, boat class, format and points.',
   participants: 'The teams that take part. Click one for its boat, colour, trackers and more.',
   groups: 'Who sails with whom. Races are made for a group, and races ahead follow every change here.',
+  crews: 'The sailors of each team with their photos, and the daily crews from the organiser\'s page.',
+  graphics: 'Flags, emblems, backgrounds, lower-third photos and sponsors of every team, as vMix shows them.',
+  colours: 'The colours of every team, from which the PNG generator makes the team elements.',
+  vmix: 'Whether vMix answers and has a title for each graphic of the dashboard.',
   trackers: 'Which tracker is on which boat. Races ahead follow; races already sailed keep theirs.',
   buoys: 'Committee boat, pin and buoys, each with a tracker or a fixed position.',
   course: 'The course every new race gets. A race can still have its own on its page.',
   races: 'Add a whole day at once. Teams, trackers and the course are filled in.',
 };
+
+const PART = { event: 'Event and teams', graphics: 'Broadcast graphics', tracking: 'Tracking' } as const;
 
 /** A change of the setup; the pages about groups and teams refresh too. */
 function useSet() {
@@ -33,8 +40,9 @@ export function SetupPage() {
   const { eventId, step: asked } = useParams(), nav = useNavigate();
   const q = useOverview(eventId), events = useEvents(), cur = useMakeCurrent();
   const [auto, setAuto] = useState<StepKey | null>(null); // the step the page opened at; it does not jump when that one gets done
-  const steps = q.data ? setupSteps(q.data) : [], ev = q.data?.event.id;
-  useEffect(() => { if (ev) setAuto(steps.find((s) => !s.ok)?.key ?? 'participants'); }, [ev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { steps, ready } = useSetupSteps(q.data), ev = q.data?.event.id;
+  useEffect(() => { setAuto(null); }, [ev]);
+  useEffect(() => { if (ev && ready && !auto) setAuto(steps.find((s) => !s.ok)?.key ?? 'participants'); }, [ev, ready, auto]); // eslint-disable-line react-hooks/exhaustive-deps
   if (q.isLoading) return <Loading />;
   if (q.error || !q.data) return <ErrorBox error={q.error} onRetry={() => q.refetch()} />;
   const ov = q.data, step = steps.some((s) => s.key === asked) ? (asked as StepKey) : auto;
@@ -54,7 +62,7 @@ export function SetupPage() {
         <nav aria-label="Steps" className="lg:sticky lg:top-16">
           <ol className="flex gap-1 overflow-x-auto lg:block lg:space-y-1">
             {steps.map((s, i) => (
-              <li key={s.key} className="shrink-0"><Link to={setupPath(ov.event.id, s.key)} aria-current={s.key === step ? 'step' : undefined} className={cx('flex items-center gap-3 rounded-md px-2.5 py-2', s.key === step ? 'bg-accent-500/15' : 'hover:bg-ink-800')}>
+              <li key={s.key} className="shrink-0">{s.part !== steps[i - 1]?.part && <span className={cx('hidden px-2.5 pb-1 text-xs font-medium text-ink-500 lg:block', i ? 'pt-3' : 'pt-0')}>{PART[s.part]}</span>}<Link to={setupPath(ov.event.id, s.key)} aria-current={s.key === step ? 'step' : undefined} className={cx('flex items-center gap-3 rounded-md px-2.5 py-2', s.key === step ? 'bg-accent-500/15' : 'hover:bg-ink-800')}>
                 <span className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold', s.ok ? 'bg-emerald-500 text-white' : s.key === step ? 'bg-accent-500 text-onaccent' : 'border-2 border-ink-600 text-ink-400')} aria-label={s.ok ? 'ready' : 'to do'}>{s.ok ? <Icon name="check" size={13} /> : i + 1}</span>
                 <span className="min-w-0"><span className={cx('block text-sm font-medium', s.key === step ? 'text-accent-300' : 'text-ink-100')}>{s.label}</span><span className={cx('block truncate text-xs', s.ok ? 'text-ink-500' : 'text-amber-300')}>{s.note}</span></span>
               </Link></li>
@@ -66,6 +74,10 @@ export function SetupPage() {
           {step === 'event' && <EventStep ov={ov} />}
           {step === 'participants' && <ParticipantsStep ov={ov} />}
           {step === 'groups' && <GroupsStep ov={ov} />}
+          {step === 'crews' && <CrewsStep ov={ov} />}
+          {step === 'graphics' && <GraphicsStep ov={ov} />}
+          {step === 'colours' && <ColoursStep ov={ov} />}
+          {step === 'vmix' && <VmixStep />}
           {step === 'trackers' && <TrackersPanel ov={ov} />}
           {step === 'buoys' && <MarksPanel ov={ov} />}
           {step === 'course' && <CourseStep ov={ov} />}
