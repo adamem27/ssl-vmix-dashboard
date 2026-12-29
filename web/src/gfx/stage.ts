@@ -2,7 +2,7 @@
 // gets there with the In and Out animations, one step at a time per layer, so fast keys never leave two graphics
 // on one layer or cut an animation into pieces.
 import { Graphic } from './render';
-import type { ChannelView, OnAir } from './types';
+import type { ChannelView, LayerLook, OnAir } from './types';
 
 interface Slot {
   el: HTMLDivElement;
@@ -17,6 +17,7 @@ export class Stage {
   private slots = new Map<number, Slot>();
   private offset = 0; // server clock - this clock
   private first = true;
+  private look: Record<string, LayerLook> = {};
   constructor(readonly root: HTMLElement, private opts: { onIdle?: () => void } = {}) {}
 
   now = () => Date.now() + this.offset;
@@ -25,10 +26,21 @@ export class Stage {
   /** What the server says is on air now. */
   apply(view: ChannelView) {
     this.setServerTime(view.now);
+    this.look = view.look ?? {};
     const seen = new Set<number>();
     for (const air of view.layers) { seen.add(air.layer); this.target(air.layer, air.state === 'out' ? null : air); }
     for (const [layer] of this.slots) if (!seen.has(layer)) this.target(layer, null);
+    for (const [layer, s] of this.slots) this.dress(layer, s);
     this.first = false;
+  }
+
+  /** The layer's own place, size and opacity; a change of the settings while on air moves gently. */
+  private dress(layer: number, s: Slot) {
+    const l = this.look[layer];
+    const transform = l && (l.x || l.y || l.scale !== 100) ? `translate(${l.x}px, ${l.y}px) scale(${l.scale / 100})` : '';
+    s.el.style.transition = this.first ? '' : 'transform .3s, opacity .3s';
+    if (s.el.style.transform !== transform) s.el.style.transform = transform;
+    s.el.style.opacity = l && l.opacity !== 100 ? String(l.opacity / 100) : '';
   }
 
   private slot(layer: number): Slot {
@@ -81,7 +93,7 @@ export class Stage {
         if (cur) {
           const g = cur.g;
           s.cur = null;
-          const overlap = want && want.template.replace === 'overlap';
+          const overlap = want && (this.look[want.layer]?.replace ?? want.template.replace) === 'overlap';
           const out = g.playOut().then(() => { g.destroy(); s.leaving.delete(g); });
           s.leaving.add(g);
           if (!overlap) await out;

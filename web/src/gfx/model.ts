@@ -28,12 +28,19 @@ export function newElement(type: ElementType, over: Partial<GfxElement> = {}): G
 }
 
 export function newTemplate(name = 'New graphic'): GfxTemplate {
-  return { id: uid('t'), name, category: 'Lower thirds', width: 1920, height: 1080, layer: 20, duration: 0, replace: 'sequential', fields: [], sources: [], elements: [] };
+  return { id: uid('t'), name, category: 'Lower thirds', width: 1920, height: 1080, layer: 6, duration: 0, replace: 'sequential', fields: [], sources: [], elements: [] };
 }
 
 export const fieldDefault = (f: GfxField) => f.default ?? '';
 export function defaultValues(t: GfxTemplate): Record<string, string> {
   return Object.fromEntries((t.fields ?? []).map((f) => [f.key, fieldDefault(f)]));
+}
+
+/** The values of one language: its own, then the graphic's translated default, then the main ones (as the server does). */
+export function langValues(t: GfxTemplate, values: Record<string, string>, own: Record<string, string> | undefined, lang: string): Record<string, string> {
+  const out = { ...values };
+  if (lang) for (const f of t.fields ?? []) { const d = f.i18n?.[lang]; if (d && (values[f.key] ?? fieldDefault(f)) === fieldDefault(f)) out[f.key] = d; }
+  return { ...out, ...(lang ? own : undefined), lang };
 }
 
 // ---------- placeholders ----------

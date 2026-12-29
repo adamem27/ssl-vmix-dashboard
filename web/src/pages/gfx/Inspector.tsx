@@ -231,7 +231,7 @@ const FIELD_TYPES: [FieldType, string][] = [['text', 'Text'], ['longtext', 'Long
 export function GraphicInspector({ tpl, onChange, values, setValues }: { tpl: GfxTemplate; onChange: (p: Partial<GfxTemplate>, key?: string) => void; values: Record<string, string>; setValues: (v: Record<string, string>) => void }) {
   const gfx = useGfx(), cat = useGfxData();
   const layers = gfx.data?.config.layers ?? [];
-  const used = placeholdersIn(tpl).filter((k) => !['row', 'i', 'n'].includes(k) && !tpl.fields.some((f) => f.key === k) && !tpl.sources.some((s) => s.key === k));
+  const used = placeholdersIn(tpl).filter((k) => !['row', 'i', 'n', 'lang', 'output'].includes(k) && !tpl.fields.some((f) => f.key === k) && !tpl.sources.some((s) => s.key === k));
   const setField = (i: number, p: Partial<GfxField>) => onChange({ fields: tpl.fields.map((f, j) => (j === i ? { ...f, ...p } : f)) }, `field${i}`);
   const setSource = (i: number, p: Partial<GfxSource>) => onChange({ sources: tpl.sources.map((s, j) => (j === i ? { ...s, ...p } : s)) }, `src${i}`);
   return (

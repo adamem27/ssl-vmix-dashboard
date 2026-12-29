@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PNG } from 'pngjs';
+import { WebSocket } from 'ws';
 import { buildApp } from '../src/app.js';
 import { saveUpload } from '../src/services/assets.js';
 import { createGfx } from '../src/services/gfx/routes.js';
@@ -35,7 +36,7 @@ describe('HTML graphics', () => {
     let st = (await post('/api/gfx/live/take', { ref: { templateId: 'starter-lower-third', values: { name: 'Anna KOWALSKA' } } })).json();
     expect(st.program).toHaveLength(1);
     const first = st.program[0];
-    expect(first).toMatchObject({ layer: 20, state: 'in', rev: 1, name: 'Name strap' });
+    expect(first).toMatchObject({ layer: 6, state: 'in', rev: 1, name: 'Name strap' });
     expect(first.values).toMatchObject({ name: 'Anna KOWALSKA', role: 'Helm' }); // defaults fill the rest
 
     st = (await post('/api/gfx/live/take', { ref: { templateId: 'starter-lower-third', values: { name: 'Jan NOWAK' } } })).json();
@@ -43,18 +44,18 @@ describe('HTML graphics', () => {
     expect(st.program[0].token).not.toBe(first.token);
 
     st = (await post('/api/gfx/live/take', { ref: { templateId: 'starter-ticker' } })).json();
-    expect(st.program.map((l: any) => l.layer)).toEqual([20, 40]);
+    expect(st.program.map((l: any) => l.layer)).toEqual([6, 9]);
 
     const tok = st.program[0].token;
-    st = (await post('/api/gfx/live/update', { layer: 20, values: { role: 'Tactician' } })).json();
+    st = (await post('/api/gfx/live/update', { layer: 6, values: { role: 'Tactician' } })).json();
     expect(st.program[0]).toMatchObject({ token: tok, rev: 2 });
     expect(st.program[0].values.role).toBe('Tactician');
 
-    st = (await post('/api/gfx/live/out', { layer: 20 })).json();
-    expect(st.program.find((l: any) => l.layer === 20).state).toBe('out');
+    st = (await post('/api/gfx/live/out', { layer: 6 })).json();
+    expect(st.program.find((l: any) => l.layer === 6).state).toBe('out');
     st = (await post('/api/gfx/live/clear')).json();
     expect(st.program.every((l: any) => l.state === 'out')).toBe(true);
-    expect((await post('/api/gfx/live/update', { layer: 40, values: {} })).statusCode).toBe(400);
+    expect((await post('/api/gfx/live/update', { layer: 9, values: {} })).statusCode).toBe(400);
   });
 
   it('cues from a playlist, moves on after a take and shows the cue on the preview', async () => {
@@ -141,8 +142,20 @@ describe('HTML graphics', () => {
     expect(got[0]).toMatchObject({ channel: 'program', layers: [] });
     await post('/api/gfx/live/take', { ref: { templateId: 'starter-clock' } });
     expect(await until(() => got.length === 2)).toBe(true);
-    expect(got[1].layers[0]).toMatchObject({ layer: 30, state: 'in' });
+    expect(got[1].layers[0]).toMatchObject({ layer: 10, state: 'in' });
     expect(got[1].layers[0].template.elements.length).toBeGreaterThan(0);
+  });
+
+  it('sends an output over a WebSocket too, without a login', async () => {
+    const { app, gfx } = await make({ password: 'secret' });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const got: any[] = [], ws = new WebSocket(`ws://127.0.0.1:${(app.server.address() as { port: number }).port}/gfx/api/ws?ch=program`);
+    ws.on('message', (m) => got.push(JSON.parse(String(m))));
+    const until = async (f: () => boolean) => { for (let i = 0; i < 60 && !f(); i++) await new Promise((r) => setTimeout(r, 25)); return f(); };
+    expect(await until(() => got.length === 1)).toBe(true);
+    await gfx.live.take({ templateId: 'starter-clock' });
+    expect(await until(() => got.length === 2)).toBe(true);
+    expect(got[1].layers[0]).toMatchObject({ layer: 10, state: 'in' });
   });
 
   it('Companion keys by action name', async () => {
@@ -153,7 +166,7 @@ describe('HTML graphics', () => {
     expect((await doIt('in:3')).statusCode).toBe(200); // third item of the playlist
     let st = (await app.inject('/api/gfx/live')).json();
     expect(st.program.map((l: any) => l.itemId)).toEqual(['i1', 'i3']);
-    expect((await doIt('out:40')).statusCode).toBe(200);
+    expect((await doIt('out:9')).statusCode).toBe(200);
     expect((await doIt('toggle:Clock')).statusCode).toBe(200);
     st = (await app.inject('/api/gfx/live')).json();
     expect(st.program.find((l: any) => l.itemId === 'i4').state).toBe('in');
@@ -166,8 +179,8 @@ describe('HTML graphics', () => {
     let t = 1_000_000;
     const { gfx } = await make({ now: () => t });
     const pl = { id: 'auto', name: 'Rotation', mode: 'auto', loop: true, items: [
-      { id: 'a', templateId: 'starter-clock', name: 'A', values: {}, layer: 30, duration: 5 },
-      { id: 'b', templateId: 'starter-countdown', name: 'B', values: {}, layer: 30, duration: 5 },
+      { id: 'a', templateId: 'starter-clock', name: 'A', values: {}, layer: 10, duration: 5 },
+      { id: 'b', templateId: 'starter-countdown', name: 'B', values: {}, layer: 10, duration: 5 },
     ] };
     gfx.store.save('playlist', pl);
     await gfx.live.take({ playlistId: 'auto', itemId: 'a' });
@@ -178,9 +191,9 @@ describe('HTML graphics', () => {
 
     await gfx.live.take({ templateId: 'starter-lower-third', duration: 3 });
     t += 3_900; await (gfx.live as any).tick();
-    expect(gfx.live.status().program.find((l) => l.layer === 20)?.state).toBe('out');
+    expect(gfx.live.status().program.find((l) => l.layer === 6)?.state).toBe('out');
     t += 5_000; await (gfx.live as any).tick();
-    expect(gfx.live.status().program.find((l) => l.layer === 20)).toBeUndefined(); // forgotten after its Out
+    expect(gfx.live.status().program.find((l) => l.layer === 6)).toBeUndefined(); // forgotten after its Out
   });
 
   it('keeps what is on air through a restart', async () => {
@@ -210,7 +223,7 @@ describe('HTML graphics', () => {
     expect((await put('bad id!', { name: 'x', elements: [] })).statusCode).toBe(400);
     expect((await put('t1', { name: '', elements: [] })).statusCode).toBe(400);
     const ok = (await put('t1', { name: 'Mine', elements: [], layer: 'x', width: 1920, height: 1080 })).json();
-    expect(ok).toMatchObject({ id: 't1', name: 'Mine', layer: 20 }); // a broken number gets its default
+    expect(ok).toMatchObject({ id: 't1', name: 'Mine', layer: 6 }); // a broken number gets its default
     expect((await app.inject({ method: 'DELETE', url: '/api/gfx/templates/starter-clock' })).statusCode).toBe(400);
     const dup = (await app.inject({ method: 'POST', url: '/api/gfx/templates/starter-clock/duplicate' })).json();
     expect(dup.name).toBe('Clock bug copy');
@@ -219,5 +232,127 @@ describe('HTML graphics', () => {
     const imp = (await app.inject({ method: 'POST', url: '/api/gfx/import', payload: { templates: pack.templates.slice(0, 1), playlists: [] } })).json();
     expect(imp).toEqual({ templates: 1, playlists: 0 });
     expect((await app.inject('/api/gfx')).json().templates.length).toBe(pack.templates.length + 1); // a copy, not over the one there
+  });
+});
+
+describe('HTML graphics in many languages', () => {
+  const ch = (id: string, lang = id) => ({ id, name: id.toUpperCase(), lang, width: 1920, height: 1080 });
+  async function world(layers?: any[]) {
+    const w = await make();
+    const cfg = { channels: [ch('program', ''), ch('esp'), ch('pol')], ...(layers ? { layers } : {}) };
+    expect((await w.app.inject({ method: 'PUT', url: '/api/gfx/config', payload: cfg })).statusCode).toBe(200);
+    const see = async (c: string) => (await w.app.inject(`/gfx/api/view?ch=${c}`)).json().layers.filter((l: any) => l.state === 'in');
+    const names = async (c: string) => (await see(c)).map((l: any) => `${l.layer}:${l.data.name ?? l.data.name1 ?? l.data.label ?? l.data.title}`);
+    const doIt = (a: string) => w.app.inject(`/api/gfx/do?a=${encodeURIComponent(a)}`);
+    const strap = (name: string, more = {}) => w.post('/api/gfx/live/take', { ref: { templateId: 'starter-lower-third', values: { name }, ...more } });
+    return { ...w, see, names, doIt, strap };
+  }
+
+  it('one take, each output with its own texts', async () => {
+    const { see, names, strap, post } = await world();
+    await strap('John', { lang: { esp: { name: 'Juan' } } });
+    expect(await names('program')).toEqual(['6:John']);
+    expect(await names('esp')).toEqual(['6:Juan']);
+    expect(await names('pol')).toEqual(['6:John']); // nothing of its own: the main text
+    expect((await see('esp'))[0].langData).toBeUndefined(); // an output gets only its own texts
+    await post('/api/gfx/live/take', { ref: { templateId: 'starter-results' } });
+    expect((await see('pol')).find((l: any) => l.layer === 3).data.title).toBe('Wyniki'); // the translation in the graphic
+    await post('/api/gfx/live/take', { ref: { templateId: 'starter-results', values: { title: 'Final' } } });
+    expect((await see('pol')).find((l: any) => l.layer === 3).data.title).toBe('Final'); // not over a title typed in
+  });
+
+  it('the next key to one language only, then all again', async () => {
+    const { names, doIt, strap, gfx } = await world();
+    await strap('A');
+    await doIt('to:esp'); await strap('B');
+    expect([await names('program'), await names('esp'), await names('pol')]).toEqual([['6:A'], ['6:B'], ['6:A']]);
+    expect(gfx.live.status().to).toBeNull();
+    await doIt('to:program+pol'); await doIt('out:6');
+    expect([await names('program'), await names('esp'), await names('pol')]).toEqual([[], ['6:B'], []]);
+    await strap('C');
+    expect([await names('program'), await names('esp'), await names('pol')]).toEqual([['6:C'], ['6:C'], ['6:C']]);
+    await doIt('clear:pol');
+    expect([await names('program'), await names('pol')]).toEqual([['6:C'], []]);
+    // held: it stays picked
+    gfx.live.sendTo(['pol'], true); await strap('D'); await strap('E');
+    expect([await names('program'), await names('pol'), gfx.live.status().to]).toEqual([['6:C'], ['6:E'], ['pol']]);
+    expect((await doIt('to:xyz')).statusCode).toBe(404);
+  });
+
+  it('a graphic for one language is refused for another, and the choice is kept', async () => {
+    const { doIt, strap, gfx } = await world();
+    await doIt('to:pol');
+    expect((await strap('B', { outputs: ['esp'] })).statusCode).toBe(400);
+    expect(gfx.live.status().to).toEqual(['pol']);
+  });
+
+  it('hides a language, or all but one, and brings back what is on air', async () => {
+    const { names, doIt, strap } = await world();
+    await strap('A'); await doIt('hide:esp');
+    expect([await names('program'), await names('esp')]).toEqual([['6:A'], []]);
+    await strap('B'); await doIt('show:esp');
+    expect(await names('esp')).toEqual(['6:B']);
+    await doIt('only:program');
+    expect([await names('program'), await names('esp'), await names('pol')]).toEqual([['6:B'], [], []]);
+    await doIt('show:all');
+    expect(await names('pol')).toEqual(['6:B']);
+  });
+
+  it('a graphic on air is moved between languages, and can need a text of its own', async () => {
+    const { names, strap, post, gfx } = await world();
+    await strap('A', { lang: { esp: { name: 'Á' } }, ownOnly: true });
+    expect([await names('program'), await names('esp'), await names('pol')]).toEqual([['6:A'], ['6:Á'], []]);
+    const token = gfx.live.status().program[0].token;
+    await post('/api/gfx/live/update', { token, values: {}, lang: { esp: { name: 'Á' }, pol: { name: 'Ą' } } });
+    expect(await names('pol')).toEqual(['6:Ą']); // written on air: it comes in
+    await post('/api/gfx/live/route', { token, outputs: ['esp'] });
+    expect([await names('program'), await names('esp'), await names('pol')]).toEqual([[], ['6:Á'], []]);
+    await post('/api/gfx/live/route', { token, outputs: [] });
+    expect(await names('esp')).toEqual([]);
+  });
+
+  it('many layers at once, each with its settings', async () => {
+    const layers = Array.from({ length: 15 }, (_, i) => ({ id: i + 1, name: `L${i + 1}` })) as any[];
+    Object.assign(layers[1], { takesOut: [6] }); Object.assign(layers[9], { keep: true, x: 20, scale: 80 }); Object.assign(layers[6], { outputs: ['esp'] }); Object.assign(layers[12], { duration: 4 });
+    const { app, see, names, strap, doIt, gfx } = await world(layers);
+    for (let i = 1; i <= 15; i++) await strap(`n${i}`, { layer: i });
+    expect((await see('esp')).length).toBe(15);
+    expect((await see('program')).length).toBe(14); // layer 7 is for esp only
+    expect((await app.inject('/gfx/api/view')).json().look).toEqual({ 10: { x: 20, y: 0, scale: 80, opacity: 100 } });
+    expect(gfx.live.status().program.find((l) => l.layer === 13)!.autoOutAt).toBeGreaterThan(0);
+    await doIt('to:pol'); await strap('full', { layer: 2 });
+    expect((await names('pol')).some((n: string) => n.startsWith('6:'))).toBe(false); // the full screen took it out, there only
+    expect((await names('esp')).some((n: string) => n.startsWith('6:'))).toBe(true);
+    await doIt('clear');
+    expect(await names('program')).toEqual(['10:n10']);
+    await doIt('clear:all');
+    expect(await names('program')).toEqual([]);
+    expect((await app.inject({ method: 'PUT', url: '/api/gfx/config', payload: { layers: [layers[0], layers[0]] } })).statusCode).toBe(400);
+  });
+
+  it('items that go together: one take, one cue, one out', async () => {
+    const { app, post, gfx, names, doIt } = await world();
+    const it = (id: string, templateId: string, more = {}) => ({ id, templateId, name: id, values: {}, layer: null, duration: null, ...more });
+    await app.inject({ method: 'PUT', url: '/api/gfx/playlists/p', payload: { name: 'P', mode: 'manual', loop: false, items: [it('a', 'starter-lower-third'), it('b', 'starter-ticker', { together: true }), it('c', 'starter-clock'), it('d', 'starter-results', { together: true })] } });
+    await post('/api/gfx/live/cue', { playlistId: 'p', itemId: 'a' });
+    expect((await names('preview-esp')).length).toBe(2);
+    await doIt('take');
+    expect(gfx.live.status().program.map((l) => l.itemId)).toEqual(['a', 'b']);
+    expect(gfx.live.status().cue!.itemId).toBe('c');
+    await doIt('prev'); expect(gfx.live.status().cue!.itemId).toBe('a');
+    await doIt('next'); await doIt('next'); expect(gfx.live.status().cue!.itemId).toBe('c'); // the end of the list
+    await doIt('toggle:a');
+    expect(gfx.live.status().program.every((l) => l.state === 'out')).toBe(true);
+  });
+
+  it('puts a language into its own vMix', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (u: string) => { calls.push(String(u)); return new Response('<vmix><inputs></inputs></vmix>'); });
+    undo.push(() => vi.unstubAllGlobals());
+    const { app, post } = await make();
+    await app.inject({ method: 'PUT', url: '/api/gfx/config', payload: { channels: [ch('program', ''), { ...ch('esp'), vmix: 'http://10.0.0.9:8088/' }] } });
+    await post('/api/gfx/vmix', { channel: 'esp', base: 'http://10.0.0.1:4310' });
+    expect(calls.every((c) => c.startsWith('http://10.0.0.9:8088/api/'))).toBe(true);
+    expect(decodeURIComponent(calls[1])).toContain('Browser|http://10.0.0.1:4310/gfx/output?ch=esp');
   });
 });

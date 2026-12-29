@@ -32,21 +32,31 @@ export const templateSchema = z.object({
   name: z.string().trim().min(1).max(120),
   category: z.string().max(60).catch(''),
   width: num(1920, 16, 8192), height: num(1080, 16, 8192),
-  layer: num(20, 1, 999).transform(Math.round),
+  layer: num(6, 1, 999).transform(Math.round),
   duration: num(0, 0, 86400),
   replace: z.enum(['sequential', 'overlap']).catch('sequential'),
-  fields: z.array(z.object({ key: z.string().regex(/^[\w-]{1,40}$/), label: z.string().max(80), type: z.string().max(20), default: z.string().max(20000).catch(''), options: z.array(z.string().max(200)).max(200).optional(), hint: z.string().max(300).optional() })).max(100).catch([]),
+  fields: z.array(z.object({ key: z.string().regex(/^[\w-]{1,40}$/), label: z.string().max(80), type: z.string().max(20), default: z.string().max(20000).catch(''), options: z.array(z.string().max(200)).max(200).optional(), hint: z.string().max(300).optional(), i18n: z.record(z.string().max(12), z.string().max(20000)).optional().catch(undefined) })).max(100).catch([]),
   sources: z.array(z.object({ key: z.string().regex(/^[\w-]{1,40}$/), kind: z.enum(['sheet', 'url']), sheet: z.string().max(80).optional(), column: z.string().max(80).optional(), value: z.string().max(300).optional(), many: z.boolean().optional(), sortBy: z.string().max(80).optional(), limit: z.number().int().min(0).max(1000).optional(), url: z.string().max(500).optional(), path: z.string().max(200).optional() })).max(20).catch([]),
   elements: z.array(z.any()).max(500),
   timing: z.object({ in: num(0, 0, 20000), out: num(0, 0, 20000) }).optional(),
   notes: z.string().max(2000).optional(),
 }).passthrough();
 
+/** language → field → value */
+export const langSchema = z.record(z.string().max(12), z.record(z.string(), z.string().max(20000)));
 export const itemSchema = z.object({
   id: z.string().regex(idRe), templateId: z.string().regex(idRe), name: z.string().max(120).catch(''),
   values: z.record(z.string(), z.string().max(20000)).catch({}),
+  /** what each language says instead: { esp: { name: '…' } } */
+  lang: langSchema.optional().catch(undefined),
+  /** only on these outputs; none = every output */
+  outputs: z.array(z.string().max(30)).max(40).nullable().optional().catch(null),
+  /** a language without a text of its own does not show it */
+  ownOnly: z.boolean().optional(),
+  /** on air in one step with the item before it */
+  together: z.boolean().optional(),
   layer: z.number().int().min(1).max(999).nullable().catch(null), duration: z.number().min(0).max(86400).nullable().catch(null),
-  hotkey: z.string().max(20).optional(), color: z.string().max(20).optional(), skip: z.boolean().optional(),
+  hotkey: z.string().max(20).optional(), color: z.string().max(20).optional(), 
 });
 export const playlistSchema = z.object({
   id: z.string().regex(idRe), name: z.string().trim().min(1).max(120),
@@ -123,16 +133,42 @@ export const FILE_TYPES: Record<string, string> = {
 };
 export const fileKind = (n: string) => { const t = FILE_TYPES[path.extname(n).toLowerCase()] ?? ''; return t.startsWith('image') ? 'image' : t.startsWith('video') ? 'video' : t.startsWith('font') ? 'font' : 'other'; };
 
+const chId = z.string().regex(/^[\w-]{1,30}$/);
+const layerSchema = z.object({
+  id: z.number().int().min(1).max(999), name: z.string().max(40),
+  /** only these outputs show the layer; none = every output */
+  outputs: z.array(chId).max(40).nullable().optional(),
+  /** ALL OUT leaves it on air (a clock, a logo) */
+  keep: z.boolean().optional(),
+  /** a graphic on this layer takes these layers out */
+  takesOut: z.array(z.number().int()).max(100).optional(),
+  /** seconds on air for a graphic without a time of its own */
+  duration: z.number().min(0).max(86400).optional(),
+  /** replacing: as each graphic says (none), one after the other, or both at once */
+  replace: z.enum(['sequential', 'overlap']).optional(),
+  /** moved (px), size and opacity (%) of the whole layer */
+  x: z.number().min(-8192).max(8192).optional(), y: z.number().min(-8192).max(8192).optional(), scale: z.number().min(5).max(400).optional(), opacity: z.number().min(0).max(100).optional(),
+});
+const channelSchema = z.object({
+  id: chId.refine((x) => !/^preview(-|$)/.test(x), 'An output cannot be called preview.'), name: z.string().trim().min(1).max(40), width: z.number().int().min(16).max(8192), height: z.number().int().min(16).max(8192),
+  /** its language: the texts it shows instead of the main ones; none = the main ones */
+  lang: z.string().regex(/^[\w-]{0,12}$/).optional(),
+  /** the vMix that streams it, when it is another computer: http://192.168.1.21:8088 */
+  vmix: z.string().trim().transform((v) => v.replace(/\/+$/, '')).pipe(z.string().regex(/^(https?:\/\/[^\s/]+)?$/i, 'vMix address must look like http://192.168.1.20:8088')).optional(),
+});
+const unique = (l: { id: unknown }[]) => new Set(l.map((x) => x.id)).size === l.length;
 const configSchema = z.object({
-  layers: z.array(z.object({ id: z.number().int().min(1).max(999), name: z.string().max(40) })).min(1).max(40),
-  channels: z.array(z.object({ id: z.string().regex(/^[\w-]{1,30}$/), name: z.string().max(40), width: z.number().int().min(16).max(8192), height: z.number().int().min(16).max(8192) })).min(1).max(10),
+  layers: z.array(layerSchema).min(1).max(40).refine(unique, 'Two layers have the same number.'),
+  channels: z.array(channelSchema).min(1).max(20).refine(unique, 'Two outputs have the same address.').refine((l) => l.some((c) => c.id === 'program'), 'The program output stays.'),
   /** after a take, the next item of the playlist is ready */
   autoNext: z.boolean(),
   vmixInput: z.string().max(60),
 });
 export type GfxConfig = z.infer<typeof configSchema>;
+export type LayerDef = GfxConfig['layers'][number];
+export type ChannelDef = GfxConfig['channels'][number];
 export const DEFAULT_CONFIG: GfxConfig = {
-  layers: [{ id: 10, name: 'Full screen' }, { id: 20, name: 'Lower third' }, { id: 30, name: 'Bug' }, { id: 40, name: 'Ticker' }, { id: 50, name: 'Top' }],
+  layers: ['Background', 'Full screen', 'Results', 'Side panel', 'Race info', 'Lower third', 'Commentators', 'Second lower third', 'Ticker', 'Clock & countdown', 'Bug', 'Sponsor', 'Message', 'Extra', 'Top'].map((name, i) => ({ id: i + 1, name })),
   channels: [{ id: 'program', name: 'Program', width: 1920, height: 1080 }],
   autoNext: true,
   vmixInput: 'vanto_gfx',

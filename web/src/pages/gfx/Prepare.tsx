@@ -1,6 +1,6 @@
 // HTML graphics → Prepare: the graphics, the playlists of the show, the files and the outputs. Nothing here changes
 // what is on air: that is the Live page.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -8,17 +8,19 @@ import { CSS } from '@dnd-kit/utilities';
 import { api } from '../../api';
 import { Icon, Menu, PageHead, Search, Tabs } from '../../components/kit';
 import { Button, cx, Empty, ErrorBox, fmtBytes, Loading, Modal, useConfirm, useToast } from '../../components/ui';
-import { defaultValues, newTemplate, uid } from '../../gfx/model';
-import type { GfxTemplate, Playlist, PlaylistItem } from '../../gfx/types';
+import { defaultValues, langValues, newTemplate, uid } from '../../gfx/model';
+import type { ChannelDef, GfxTemplate, LangValues, LayerDef, Playlist, PlaylistItem } from '../../gfx/types';
 import { GfxFile, outputUrl, useGfx, useGfxActions } from './data';
-import { GraphicView, useGfxFonts, useResolved, ValuesForm } from './parts';
+import { LangForm, LanguagesTable, languagesOf, OutputsPick } from './languages';
+import { GraphicView, NumberField, useGfxFonts, useResolved } from './parts';
 
-type Tab = 'graphics' | 'playlists' | 'files' | 'outputs';
+type Tab = 'graphics' | 'playlists' | 'languages' | 'files' | 'outputs';
 
 export function GfxPreparePage() {
   useGfxFonts();
   const gfx = useGfx(), nav = useNavigate();
   const [tab, setTab] = useState<Tab>(() => (location.hash.slice(1) as Tab) || 'graphics');
+  useEffect(() => { const f = () => { const t = location.hash.slice(1); if (t) setTab(t as Tab); }; addEventListener('hashchange', f); return () => removeEventListener('hashchange', f); }, []);
   const go = (t: Tab) => { setTab(t); history.replaceState(null, '', `#${t}`); };
   if (gfx.isLoading) return <Loading />;
   if (gfx.error || !gfx.data) return <ErrorBox error={gfx.error} onRetry={() => void gfx.refetch()} />;
@@ -29,11 +31,13 @@ export function GfxPreparePage() {
       <Tabs label="Prepare" value={tab} onChange={go} items={[
         { key: 'graphics', label: 'Graphics', count: d.templates.length },
         { key: 'playlists', label: 'Playlists', count: d.playlists.length },
+        { key: 'languages', label: 'Languages', count: languagesOf(d.config.channels).length + 1 },
         { key: 'files', label: 'Files', count: d.files.length },
         { key: 'outputs', label: 'Outputs & layers' },
       ]} />
       {tab === 'graphics' && <Library />}
       {tab === 'playlists' && <Playlists />}
+      {tab === 'languages' && <LanguagesTable />}
       {tab === 'files' && <Files />}
       {tab === 'outputs' && <Outputs />}
     </div>
@@ -172,7 +176,7 @@ function Playlists() {
         </div>
       )}
 
-      <div>{item && pl ? <ItemPanel key={item.id} item={item} tpl={tplOf(item.templateId)} onChange={setItem} /> : <div className="card p-4 text-sm text-ink-500">Pick an item to fill in its values, its layer, its time and its key.</div>}</div>
+      <div>{item && pl ? <ItemPanel key={item.id} item={item} first={pl.items[0].id === item.id} tpl={tplOf(item.templateId)} onChange={setItem} /> : <div className="card p-4 text-sm text-ink-500">Pick an item to fill in its values, its layer, its time and its key.</div>}</div>
 
       <Modal open={adding} onClose={() => setAdding(false)} title="Add a graphic" wide>
         <div className="grid max-h-[60vh] grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 overflow-y-auto">
@@ -190,9 +194,10 @@ function SortItem({ it, n, tpl, on, onClick, onRemove, onCopy }: { it: PlaylistI
       <span {...s.attributes} {...s.listeners} className="cursor-grab px-1 text-ink-600" aria-label="Drag to move">⋮⋮</span>
       <span className="w-6 text-right text-xs tabular-nums text-ink-500">{n}</span>
       <span className="h-6 w-1 rounded-full" style={{ background: it.color || 'transparent' }} />
+      {it.together && n > 1 && <span className="text-ink-500" title="On air together with the item above">↳</span>}
       <button className="min-w-0 flex-1 text-left" onClick={onClick}>
         <span className="block truncate font-medium text-ink-100">{it.name || tpl?.name}</span>
-        <span className="block truncate text-xs text-ink-500">{tpl ? tpl.name : <span className="text-red-300">graphic deleted</span>} · layer {it.layer ?? tpl?.layer}{(it.duration ?? tpl?.duration) ? ` · ${it.duration ?? tpl?.duration} s` : ''}</span>
+        <span className="block truncate text-xs text-ink-500">{tpl ? tpl.name : <span className="text-red-300">graphic deleted</span>} · layer {it.layer ?? tpl?.layer}{(it.duration ?? tpl?.duration) ? ` · ${it.duration ?? tpl?.duration} s` : ''}{it.outputs?.length ? ` · only ${it.outputs.join(', ')}` : ''}</span>
       </button>
       {it.hotkey && <kbd className="rounded border border-ink-700 bg-ink-850 px-1.5 text-[11px] text-ink-300">{it.hotkey}</kbd>}
       <Menu items={[{ label: 'Duplicate', onClick: onCopy }, { label: 'Remove from the playlist', danger: true, onClick: onRemove }]} />
@@ -202,23 +207,28 @@ function SortItem({ it, n, tpl, on, onClick, onRemove, onCopy }: { it: PlaylistI
 
 const HOTKEYS = ['', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 const COLOURS = ['', '#ef4444', '#f59e0b', '#10b981', '#0ea5e9', '#8b5cf6', '#ec4899'];
-function ItemPanel({ item, tpl, onChange }: { item: PlaylistItem; tpl?: GfxTemplate; onChange: (p: Partial<PlaylistItem>) => void }) {
+function ItemPanel({ item, tpl, first, onChange }: { item: PlaylistItem; first: boolean; tpl?: GfxTemplate; onChange: (p: Partial<PlaylistItem>) => void }) {
   const gfx = useGfx();
   const [vals, setVals] = useState(item.values);
+  const [lang, setLangs] = useState<LangValues>(item.lang ?? {});
+  const [tab, setTab] = useState('');
   const timer = useRef<number>(0);
-  const data = useResolved(tpl, vals);
-  const setV = (v: Record<string, string>) => { setVals(v); clearTimeout(timer.current); timer.current = window.setTimeout(() => onChange({ values: v }), 400); };
+  const data = useResolved(tpl, tpl ? langValues(tpl, vals, lang[tab], tab) : vals);
+  const setV = (v: Record<string, string>, l: LangValues) => { setVals(v); setLangs(l); clearTimeout(timer.current); timer.current = window.setTimeout(() => onChange({ values: v, lang: l }), 400); };
   if (!tpl) return <div className="card p-4 text-sm text-red-300">The graphic of this item was deleted. Remove the item.</div>;
   return (
     <div className="card sticky top-16 space-y-3 p-3">
       <GraphicView tpl={tpl} data={data} className="rounded-md" />
       <input className="input font-medium" defaultValue={item.name} onBlur={(e) => e.target.value !== item.name && onChange({ name: e.target.value })} aria-label="Item name" />
-      <ValuesForm fields={tpl.fields} values={vals} onChange={setV} />
+      <LangForm fields={tpl.fields} values={vals} lang={lang} onChange={setV} tab={tab} setTab={setTab} />
       <div className="grid grid-cols-3 gap-2 border-t border-ink-800 pt-3">
         <label><span className="label">Layer</span><select className="input !h-8 !py-0" value={item.layer ?? ''} onChange={(e) => onChange({ layer: e.target.value ? Number(e.target.value) : null })}><option value="">{tpl.layer} · own</option>{gfx.data!.config.layers.map((l) => <option key={l.id} value={l.id}>{l.id} · {l.name}</option>)}</select></label>
         <label><span className="label">Seconds</span><input className="input !h-8 !py-0" inputMode="numeric" placeholder={tpl.duration ? String(tpl.duration) : 'stays'} value={item.duration ?? ''} onChange={(e) => onChange({ duration: e.target.value.trim() === '' ? null : Math.max(0, Number(e.target.value) || 0) })} /></label>
         <label><span className="label">Key</span><select className="input !h-8 !py-0" value={item.hotkey ?? ''} onChange={(e) => onChange({ hotkey: e.target.value || undefined })}>{HOTKEYS.map((h) => <option key={h} value={h}>{h || '—'}</option>)}</select></label>
       </div>
+      {gfx.data!.config.channels.length > 1 && <div className="flex items-start gap-2"><span className="label !mb-0 mt-1">Outputs</span><OutputsPick value={item.outputs} onChange={(outputs) => onChange({ outputs })} /></div>}
+      {languagesOf(gfx.data!.config.channels).length > 0 && <label className="flex items-center gap-2 text-sm text-ink-300"><input type="checkbox" checked={!!item.ownOnly} onChange={(e) => onChange({ ownOnly: e.target.checked })} /> A language without its own text does not show it</label>}
+      {!first && <label className="flex items-center gap-2 text-sm text-ink-300"><input type="checkbox" checked={!!item.together} onChange={(e) => onChange({ together: e.target.checked })} /> On air together with the item above</label>}
       <div className="flex items-center gap-1.5"><span className="label !mb-0 mr-1">Colour</span>{COLOURS.map((c) => <button key={c} onClick={() => onChange({ color: c || undefined })} className={cx('h-5 w-5 rounded-full border', (item.color ?? '') === c ? 'border-white' : 'border-ink-700')} style={{ background: c || 'transparent' }} aria-label={c || 'No colour'} />)}</div>
     </div>
   );
@@ -265,62 +275,102 @@ function Files() {
 }
 
 // ---------- outputs ----------
+const LANGS: [string, string][] = [['esp', 'ESP'], ['por', 'PT'], ['pol', 'POL'], ['fra', 'FRA'], ['ger', 'GER'], ['ita', 'ITA'], ['eng', 'ENG']];
 function Outputs() {
-  const gfx = useGfx(), acts = useGfxActions(), toast = useToast();
+  const gfx = useGfx(), acts = useGfxActions(), toast = useToast(), { ask, dialog } = useConfirm();
   const cfg = gfx.data!.config;
   const [busy, setBusy] = useState('');
-  const put = async (p: Partial<typeof cfg>) => { try { await api.put('/api/gfx/config', p); await acts.refresh(); } catch (e) { toast.error(e); } };
+  const put = async (p: Partial<typeof cfg>) => { try { await api.put('/api/gfx/config', p); await acts.refresh(); } catch (e) { toast.error(e); await acts.refresh(); } };
   const vmix = async (channel: string) => {
     setBusy(channel);
     try { const r = await api.post<{ added: boolean; input: string }>('/api/gfx/vmix', { channel, base: location.origin }); toast.ok(r.added ? `vMix has a new Browser input "${r.input}". Put it on an overlay channel.` : `"${r.input}" in vMix now shows this output.`); }
     catch (e) { toast.error(e); } finally { setBusy(''); }
   };
   const copy = (t: string) => { void navigator.clipboard?.writeText(t); toast.ok('Address copied.'); };
-  const channels = [{ id: 'program', name: 'Program', width: 1920, height: 1080 }, ...cfg.channels.filter((c) => c.id !== 'program'), { id: 'preview', name: 'Preview (program + the cued graphic)', width: 1920, height: 1080 }];
+  const setCh = (id: string, p: Partial<ChannelDef>) => void put({ channels: cfg.channels.map((c) => (c.id === id ? { ...c, ...p } : c)) });
+  const add = (id: string, name: string, lang: string) => void put({ channels: [...cfg.channels, { id, name, lang, width: 1920, height: 1080 }] });
+  const other = () => { let n = 2; while (cfg.channels.some((c) => c.id === `out${n}`)) n++; add(`out${n}`, `Output ${n}`, ''); };
+  const del = async (c: ChannelDef) => { if (await ask(`Remove ${c.name}?`, 'Its address then shows the main texts. The texts typed in for this language are kept, in case you add it again.', 'Remove')) await put({ channels: cfg.channels.filter((x) => x.id !== c.id) }); };
+  const free = LANGS.filter(([id, name]) => !cfg.channels.some((c) => c.id === id || c.name.toUpperCase() === name));
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      {dialog}
       <div className="card space-y-3 p-4">
-        <h2 className="font-semibold text-ink-50">Outputs</h2>
-        <p className="text-sm text-ink-400">Each output is a web address with a transparent background, 1920 × 1080. In vMix it is a Browser input on an overlay channel (vMix keys it by itself). In OBS a Browser source. For SDI key & fill, the VANTO program sends it to a Blackmagic card.</p>
-        {channels.map((c) => (
-          <div key={c.id} className="rounded-lg border border-ink-800 bg-ink-850 p-3">
-            <div className="flex items-center gap-2"><span className="font-medium text-ink-100">{c.name}</span><span className="text-xs text-ink-500">{c.width} × {c.height}</span></div>
-            <div className="mt-2 flex gap-2">
-              <input readOnly className="input !h-8 !py-0 font-mono text-xs" value={outputUrl(c.id)} onFocus={(e) => e.target.select()} />
+        <h2 className="font-semibold text-ink-50">Outputs and languages</h2>
+        <p className="text-sm text-ink-400">Each language is an output with its own web address, transparent, 1920 × 1080. One TAKE goes to all of them, and each shows its own texts. In vMix it is a Browser input on an overlay, on the stream of that language.</p>
+        {cfg.channels.map((c) => (
+          <div key={c.id} className="space-y-2 rounded-lg border border-ink-800 bg-ink-850 p-3">
+            <div className="flex items-center gap-2">
+              <input key={c.name} className="input !h-8 !w-32 !py-0 font-semibold" defaultValue={c.name} aria-label={`Name of output ${c.id}`} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c.name) setCh(c.id, { name: v }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+              <span className="text-xs text-ink-500">{c.lang ? 'own texts' : 'main texts'}</span>
+              {c.id !== 'program' && <button className="ml-auto px-1 text-ink-500 hover:text-red-300" onClick={() => void del(c)} aria-label={`Remove ${c.name}`}>✕</button>}
+            </div>
+            <div className="flex gap-2">
+              <input readOnly className="input !h-8 min-w-0 !py-0 font-mono text-xs" value={outputUrl(c.id)} onFocus={(e) => e.target.select()} aria-label={`Address of ${c.name}`} />
               <Button size="sm" onClick={() => copy(outputUrl(c.id))}>Copy</Button>
               <Button size="sm" onClick={() => window.open(outputUrl(c.id, '&bg=checker&debug=1'), '_blank')}>Open</Button>
-              <Button size="sm" busy={busy === c.id} onClick={() => void vmix(c.id)}>Add to vMix</Button>
+              <Button size="sm" className="shrink-0 whitespace-nowrap" busy={busy === c.id} onClick={() => void vmix(c.id)}>Add to vMix</Button>
             </div>
+            <label className="flex items-center gap-2 text-xs text-ink-500"><span className="shrink-0">vMix of this output</span><input key={c.vmix} className="input !h-7 min-w-0 !py-0 font-mono text-xs" defaultValue={c.vmix ?? ''} placeholder="the one in Settings; another computer: http://192.168.1.21:8088" onBlur={(e) => { const v = e.target.value.trim(); if (v !== (c.vmix ?? '')) setCh(c.id, { vmix: v }); }} /></label>
           </div>
         ))}
-        <label className="block"><span className="label">Name of the vMix input</span><input className="input !h-8 !py-0" defaultValue={cfg.vmixInput} onBlur={(e) => e.target.value.trim() && void put({ vmixInput: e.target.value.trim() })} /></label>
-        <p className="text-xs text-ink-500">In vMix, give the Browser input 1920 × 1080 and leave “Transparent background” on. Companion keys: GET <code>/api/gfx/do?a=take</code> · <code>next</code> · <code>prev</code> · <code>clear</code> · <code>out:20</code> · <code>toggle:3</code> · <code>in:Ticker</code> · <code>playlist:Show</code>.</p>
+        <div className="flex flex-wrap items-center gap-1.5 text-sm text-ink-400">Add a language:
+          {free.map(([id, name]) => <Button key={id} size="sm" onClick={() => add(id, name, id)}>+ {name}</Button>)}
+          <Button size="sm" variant="ghost" onClick={other}>+ Output with the main texts</Button>
+        </div>
+        <label className="block border-t border-ink-800 pt-3"><span className="label">Name of the vMix input (a language adds its own ending)</span><input className="input !h-8 !py-0" defaultValue={cfg.vmixInput} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== cfg.vmixInput && void put({ vmixInput: e.target.value.trim() })} /></label>
+        <p className="text-xs text-ink-500">Preview with the cued graphic: <code>?ch=preview</code>, or <code>?ch=preview-esp</code> for a language. Companion keys: GET <code>/api/gfx/do?a=take</code> · <code>next</code> · <code>prev</code> · <code>clear</code> · <code>clear:esp</code> · <code>to:esp</code> (the next key only there) · <code>hide:esp</code> · <code>show:all</code> · <code>only:esp</code> · <code>out:7</code> · <code>out:7:esp</code> · <code>toggle:3</code> · <code>in:Ticker</code> · <code>playlist:Show</code>.</p>
       </div>
       <div className="card space-y-3 p-4">
         <h2 className="font-semibold text-ink-50">Layers</h2>
-        <p className="text-sm text-ink-400">One graphic at a time on each layer: a new one on the same layer takes the earlier one out. Higher numbers are in front.</p>
-        <LayersEditor layers={cfg.layers} onSave={(layers) => void put({ layers })} />
+        <p className="text-sm text-ink-400">All layers can be on air at once, higher numbers in front. On one layer there is one graphic at a time: a new one takes the earlier one out. ⚙ opens the settings of a layer.</p>
+        <LayersEditor key={JSON.stringify(cfg.layers)} layers={cfg.layers} onSave={(layers) => void put({ layers })} />
         <label className="flex items-center gap-2 border-t border-ink-800 pt-3 text-sm text-ink-200"><input type="checkbox" checked={cfg.autoNext} onChange={(e) => void put({ autoNext: e.target.checked })} /> After a take, the next item of the playlist is ready (cued)</label>
       </div>
     </div>
   );
 }
-function LayersEditor({ layers, onSave }: { layers: { id: number; name: string }[]; onSave: (l: { id: number; name: string }[]) => void }) {
+
+/** What is set on a layer, in a few words. */
+const layerNotes = (l: LayerDef) => [l.outputs?.length && `only ${l.outputs.join(', ')}`, l.keep && 'stays on ALL OUT', l.takesOut?.length && `takes out ${l.takesOut.join(', ')}`, l.duration && `${l.duration} s`, (l.x || l.y || (l.scale ?? 100) !== 100 || (l.opacity ?? 100) !== 100) && 'moved'].filter(Boolean).join(' · ');
+function LayersEditor({ layers, onSave }: { layers: LayerDef[]; onSave: (l: LayerDef[]) => void }) {
   const [rows, setRows] = useState(layers);
+  const [open, setOpen] = useState(-1);
   const dirty = JSON.stringify(rows) !== JSON.stringify(layers);
   const ok = rows.length > 0 && new Set(rows.map((r) => r.id)).size === rows.length && rows.every((r) => r.id >= 1 && r.id <= 999);
+  const set = (i: number, p: Partial<LayerDef>) => setRows(rows.map((x, j) => (j === i ? { ...x, ...p } : x)));
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       {rows.map((r, i) => (
-        <div key={i} className="flex gap-2">
-          <input className="input !h-8 !w-20 !py-0 text-right tabular-nums" inputMode="numeric" value={r.id} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, id: Number(e.target.value) || 0 } : x)))} aria-label="Layer number" />
-          <input className="input !h-8 !py-0" value={r.name} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} aria-label="Layer name" />
-          <button className="px-2 text-ink-500 hover:text-red-300" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Remove">✕</button>
+        <div key={i} className={cx('rounded-lg', open === i && 'border border-ink-700 bg-ink-850 p-2')}>
+          <div className="flex items-center gap-2">
+            <input className="input !h-8 !w-14 !px-2 !py-0 text-right tabular-nums" inputMode="numeric" value={r.id || ''} onChange={(e) => set(i, { id: Number(e.target.value.replace(/\D/g, '')) || 0 })} aria-label="Layer number" />
+            <input className="input !h-8 !w-44 shrink-0 !py-0" value={r.name} maxLength={40} onChange={(e) => set(i, { name: e.target.value })} aria-label="Layer name" />
+            <span className="min-w-0 flex-1 truncate text-xs text-ink-500" title={layerNotes(r)}>{layerNotes(r)}</span>
+            <button className={cx('px-1.5', open === i ? 'text-accent-300' : 'text-ink-400 hover:text-ink-100')} onClick={() => setOpen(open === i ? -1 : i)} aria-expanded={open === i} aria-label={`Settings of layer ${r.id}`}>⚙</button>
+            <button className="px-1 text-ink-500 hover:text-red-300" onClick={() => { setRows(rows.filter((_, j) => j !== i)); setOpen(-1); }} aria-label={`Remove layer ${r.id}`}>✕</button>
+          </div>
+          {open === i && (
+            <div className="mt-2 space-y-2.5 text-sm text-ink-300">
+              <div className="flex items-start gap-2"><span className="label !mb-0 mt-1 w-24 shrink-0">Shown on</span><OutputsPick value={r.outputs} onChange={(outputs) => set(i, { outputs })} /></div>
+              <div className="flex items-start gap-2"><span className="label !mb-0 mt-1 w-24 shrink-0">Takes out</span>
+                <span className="flex flex-wrap gap-1">{rows.filter((x) => x.id !== r.id).map((x) => { const on = !!r.takesOut?.includes(x.id); return <button type="button" key={x.id} title={x.name} aria-pressed={on} className={cx('h-6 min-w-6 rounded border px-1 text-[11px] font-bold', on ? 'border-red-500/70 bg-red-500/20 text-red-300' : 'border-ink-700 text-ink-500 hover:text-ink-200')} onClick={() => set(i, { takesOut: on ? r.takesOut!.filter((y) => y !== x.id) : [...(r.takesOut ?? []), x.id] })}>{x.id}</button>; })}</span>
+              </div>
+              <div className="flex items-center gap-2"><span className="label !mb-0 w-24 shrink-0">Goes out after</span><NumberField className="w-24" suffix="s" min={0} max={86400} value={r.duration ?? 0} onChange={(v) => set(i, { duration: v || undefined })} /><span className="text-xs text-ink-500">0 = stays (a time set in the graphic wins)</span></div>
+              <div className="flex items-center gap-2"><span className="label !mb-0 w-24 shrink-0">Replacing</span><select className="input !h-8 !w-auto !py-0" value={r.replace ?? ''} onChange={(e) => set(i, { replace: (e.target.value || undefined) as LayerDef['replace'] })}><option value="">As the graphic says</option><option value="sequential">Old one out, then the new in</option><option value="overlap">Both at once</option></select></div>
+              <div className="flex flex-wrap items-center gap-2"><span className="label !mb-0 w-24 shrink-0">Whole layer</span>
+                <NumberField className="w-24" suffix="px x" title="Moved to the right" value={r.x ?? 0} min={-8192} max={8192} onChange={(v) => set(i, { x: v })} /><NumberField className="w-24" suffix="px y" title="Moved down" value={r.y ?? 0} min={-8192} max={8192} onChange={(v) => set(i, { y: v })} />
+                <NumberField className="w-24" suffix="% size" title="Size, from the middle of the picture" value={r.scale ?? 100} min={5} max={400} onChange={(v) => set(i, { scale: v })} /><NumberField className="w-24" suffix="% vis" title="Opacity" value={r.opacity ?? 100} min={0} max={100} onChange={(v) => set(i, { opacity: v })} />
+              </div>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={!!r.keep} onChange={(e) => set(i, { keep: e.target.checked || undefined })} /> Stays on air when ALL OUT is pressed (clock, logo)</label>
+            </div>
+          )}
         </div>
       ))}
-      <div className="flex gap-2">
-        <Button size="sm" variant="ghost" onClick={() => setRows([...rows, { id: Math.max(0, ...rows.map((r) => r.id)) + 10, name: 'Layer' }])}><Icon name="plus" size={14} /> Layer</Button>
+      <div className="flex items-center gap-2 pt-1">
+        <Button size="sm" variant="ghost" disabled={rows.length >= 40} onClick={() => setRows([...rows, { id: Math.max(0, ...rows.map((r) => r.id)) + 1, name: 'Layer' }])}><Icon name="plus" size={14} /> Layer</Button>
         {dirty && <Button size="sm" variant="primary" disabled={!ok} onClick={() => onSave([...rows].sort((a, b) => a.id - b.id))}>Save layers</Button>}
+        {dirty && !ok && <span className="text-xs text-amber-300">Each layer needs its own number, 1 to 999.</span>}
       </div>
     </div>
   );

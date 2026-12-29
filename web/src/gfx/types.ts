@@ -107,6 +107,8 @@ export interface GfxField {
   default: string;
   options?: string[];
   hint?: string;
+  /** the default in other languages: { esp: 'Resultados' } */
+  i18n?: Record<string, string>;
 }
 
 /** A row (or rows) of the dashboard's data, found by a field: e.g. the team whose Code is {{team}}. */
@@ -153,6 +155,10 @@ export interface GfxData {
 }
 
 // ---------- live ----------
+/** language → field → value: only what differs from the main values */
+export type LangValues = Record<string, Record<string, string>>;
+/** a whole layer moved, sized or faded by its settings */
+export interface LayerLook { x: number; y: number; scale: number; opacity: number; replace?: 'sequential' | 'overlap' }
 export interface OnAir {
   token: string;
   rev: number;
@@ -163,6 +169,10 @@ export interface OnAir {
   template: GfxTemplate;
   values: Record<string, string>;
   data: GfxData;
+  /** on the operator's pages only: an output gets the values of its own language */
+  lang?: LangValues;
+  outputs?: string[] | null;
+  ownOnly?: boolean;
   state: 'in' | 'out';
   /** server time (ms) of the take and of the out */
   at: number;
@@ -170,21 +180,26 @@ export interface OnAir {
   /** server time when it goes out by itself */
   autoOutAt?: number;
 }
-export interface ChannelView { channel: string; now: number; layers: OnAir[]; width: number; height: number; off?: boolean }
+export interface ChannelView { channel: string; now: number; layers: OnAir[]; look?: Record<string, LayerLook>; width: number; height: number; off?: boolean }
 
 export interface PlaylistItem {
   id: string;
   templateId: string;
   name: string;
   values: Record<string, string>;
+  lang?: LangValues;
+  /** only on these outputs; null = every output */
+  outputs?: string[] | null;
+  /** a language without a text of its own does not show it */
+  ownOnly?: boolean;
+  /** on air in one step with the item before it */
+  together?: boolean;
   /** layer of its own; null = the template's */
   layer: number | null;
   /** seconds; null = the template's */
   duration: number | null;
   hotkey?: string;
   color?: string;
-  /** in an automatic playlist: taken by itself after the item before */
-  skip?: boolean;
 }
 export interface Playlist {
   id: string;
@@ -195,5 +210,9 @@ export interface Playlist {
   loop: boolean;
   sort?: number;
 }
-export interface LayerDef { id: number; name: string }
-export interface ChannelDef { id: string; name: string; width: number; height: number }
+export interface LayerDef {
+  id: number; name: string;
+  outputs?: string[] | null; keep?: boolean; takesOut?: number[]; duration?: number; replace?: 'sequential' | 'overlap';
+  x?: number; y?: number; scale?: number; opacity?: number;
+}
+export interface ChannelDef { id: string; name: string; width: number; height: number; lang?: string; vmix?: string }

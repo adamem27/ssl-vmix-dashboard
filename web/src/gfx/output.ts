@@ -49,14 +49,34 @@ try {
   if (kept && Date.now() - kept.savedAt < 6 * 3600_000) { const age = Date.now() - kept.savedAt; show({ ...kept, now: kept.now + age }); }
 } catch { /* nothing kept */ }
 
-let es: EventSource | null = null, lastMsg = Date.now(), retry = 1000;
+// A WebSocket: a browser opens only six ordinary connections to one address, too few for many languages in one vMix.
+// Where none gets through (some proxies), an event stream after two tries.
+let close: () => void = () => undefined, lastMsg = Date.now(), retry = 1000, failed = 0, timer = 0;
+function got(data: string) {
+  lastMsg = Date.now(); retry = 1000; failed = 0; status('');
+  try {
+    const m = JSON.parse(data);
+    if (typeof m === 'number' || m.ping) stage.setServerTime(typeof m === 'number' ? m : m.ping); // the clocks stay right for days
+    else show(m);
+  } catch { /* a broken message: the next one comes */ }
+}
 function connect() {
-  es?.close();
-  es = new EventSource(`/gfx/api/stream?ch=${encodeURIComponent(channel)}`);
-  es.addEventListener('view', (m) => { lastMsg = Date.now(); retry = 1000; status(''); try { show(JSON.parse((m as MessageEvent).data)); } catch { /* a broken message: the next one comes */ } });
-  es.addEventListener('ping', () => { lastMsg = Date.now(); });
-  es.addEventListener('reload', () => location.reload());
-  es.onerror = () => { status('Reconnecting…'); es?.close(); es = null; setTimeout(connect, retry); retry = Math.min(retry * 2, 10_000); };
+  clearTimeout(timer);
+  close();
+  let done = false;
+  const lost = () => { if (done) return; done = true; close(); failed++; status('Reconnecting…'); timer = window.setTimeout(connect, retry); retry = Math.min(retry * 2, 10_000); };
+  const ch = encodeURIComponent(channel);
+  if (failed < 2 || failed % 2) {
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/gfx/api/ws?ch=${ch}`);
+    close = () => { done = true; ws.close(); };
+    ws.onmessage = (m) => got(String(m.data));
+    ws.onclose = lost; ws.onerror = lost;
+  } else {
+    const es = new EventSource(`/gfx/api/stream?ch=${ch}`);
+    close = () => { done = true; es.close(); };
+    for (const t of ['view', 'ping']) es.addEventListener(t, (m) => got((m as MessageEvent).data));
+    es.onerror = lost;
+  }
 }
 connect();
 // a connection that went quiet (sleeping network, a proxy) is opened again; the server pings every 10 s

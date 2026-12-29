@@ -25,7 +25,7 @@ export default defineConfig({
       '/live': { target: `http://127.0.0.1:${process.env.PORT ?? 4310}`, changeOrigin: false },
       '/json': { target: `http://127.0.0.1:${process.env.PORT ?? 4310}`, changeOrigin: false },
       // HTML graphics: the output page's data, files and pictures (its page itself is gfx-output.html here)
-      '^/gfx/(api|files|asset|output)': { target: `http://127.0.0.1:${process.env.PORT ?? 4310}`, changeOrigin: false },
+      '^/gfx/(api|files|asset|output)': { target: `http://127.0.0.1:${process.env.PORT ?? 4310}`, changeOrigin: false, ws: true },
     },
   },
   build: {

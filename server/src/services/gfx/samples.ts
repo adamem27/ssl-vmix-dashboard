@@ -21,7 +21,7 @@ const grad = (a: string, b: string, angle = 90) => ({ kind: 'linear', color: a, 
 export function starterTemplates() {
   n = 0;
   const lt = {
-    id: 'starter-lower-third', name: 'Name strap', category: 'Lower thirds', width: 1920, height: 1080, layer: 20, duration: 0, replace: 'sequential',
+    id: 'starter-lower-third', name: 'Name strap', category: 'Lower thirds', width: 1920, height: 1080, layer: 6, duration: 0, replace: 'sequential',
     notes: 'Name and role, with the flag of the team picked (from Teams & crews). Without a team, the texts take the place of the flag.',
     fields: [
       { key: 'name', label: 'Name', type: 'text', default: 'Name SURNAME' },
@@ -40,12 +40,33 @@ export function starterTemplates() {
     ],
     timing: { in: 830, out: 500 },
   };
+  const two = (x: number, i: 1 | 2) => {
+    const on = `{{name${i}}}`, d = (i - 1) * 140;
+    return [
+      el('rect', { name: `Bar ${i}`, x, y: 846, w: 760, h: 104, showIf: on, fill: grad(NAVY, NAVY2), radius: 6, shadow: { on: true, x: 0, y: 10, blur: 30, color: 'rgba(0,0,0,.35)' }, in: anim('wipe', { dir: 'right', dur: 600, ease: 'expo', delay: d }), out: anim('wipe', { dir: 'left', dur: 360, ease: 'in', delay: 100 }) }),
+      el('rect', { name: `Stripe ${i}`, x, y: 846, w: 10, h: 104, showIf: on, fill: solid(LIME), in: anim('grow', { dir: 'down', dur: 300, delay: d }), out: anim('fade', { dur: 200, ease: 'in', delay: 250 }) }),
+      el('text', { name: `Name ${i}`, x: x + 40, y: 856, w: 690, h: 52, showIf: on, text: on, size: 42, weight: 800, upper: true, in: anim('slideFade', { dir: 'up', dist: 28, delay: 240 + d, dur: 460 }), out: anim('fade', { dur: 220, ease: 'in' }), change: { preset: 'slideUp', dur: 420 } }),
+      el('text', { name: `Role ${i}`, x: x + 40, y: 906, w: 690, h: 32, showIf: on, text: `{{role${i}}}`, size: 24, weight: 600, color: LIME, in: anim('slideFade', { dir: 'up', dist: 20, delay: 340 + d, dur: 440 }), out: anim('fade', { dur: 200, ease: 'in' }) }),
+    ];
+  };
+  const role = { type: 'text', default: 'Commentator', i18n: { esp: 'Comentarista', por: 'Comentador', pol: 'Komentator', fra: 'Commentateur', ger: 'Kommentator', ita: 'Telecronista' } };
+  const comms = {
+    id: 'starter-commentators', name: 'Commentators', category: 'Lower thirds', width: 1920, height: 1080, layer: 7, duration: 0, replace: 'sequential',
+    notes: 'One or two commentators side by side. Fill in the names of each language: every language output shows its own.',
+    fields: [
+      { key: 'name1', label: 'First name', type: 'text', default: 'Name SURNAME' }, { key: 'role1', label: 'First role', ...role },
+      { key: 'name2', label: 'Second name (empty: only one)', type: 'text', default: 'Name SURNAME' }, { key: 'role2', label: 'Second role', ...role },
+    ],
+    sources: [],
+    elements: [...two(140, 1), ...two(1020, 2)],
+    timing: { in: 920, out: 460 },
+  };
   const results = {
-    id: 'starter-results', name: 'Group results', category: 'Boards', width: 1920, height: 1080, layer: 10, duration: 0, replace: 'sequential',
+    id: 'starter-results', name: 'Group results', category: 'Boards', width: 1920, height: 1080, layer: 3, duration: 0, replace: 'sequential',
     notes: 'The rows of a group from Results: a new result moves the rows on air by itself.',
     fields: [
       { key: 'group', label: 'Group', type: 'group', default: 'Group A' },
-      { key: 'title', label: 'Title', type: 'text', default: 'Results' },
+      { key: 'title', label: 'Title', type: 'text', default: 'Results', i18n: { esp: 'Resultados', por: 'Resultados', pol: 'Wyniki', fra: 'Résultats', ger: 'Ergebnisse', ita: 'Risultati' } },
     ],
     sources: [{ key: 'rows', kind: 'sheet', sheet: 'Results', column: 'Group', value: '{{group}}', many: true, sortBy: 'Rank', limit: 12 }],
     elements: [
@@ -68,7 +89,7 @@ export function starterTemplates() {
     timing: { in: 1210, out: 600 },
   };
   const ticker = {
-    id: 'starter-ticker', name: 'Ticker', category: 'Tickers', width: 1920, height: 1080, layer: 40, duration: 0, replace: 'overlap',
+    id: 'starter-ticker', name: 'Ticker', category: 'Tickers', width: 1920, height: 1080, layer: 9, duration: 0, replace: 'overlap',
     notes: 'One news item per line. A change on air goes on without a jump at the next turn.',
     fields: [
       { key: 'label', label: 'Label', type: 'text', default: 'LIVE' },
@@ -84,7 +105,7 @@ export function starterTemplates() {
     timing: { in: 700, out: 450 },
   };
   const clock = {
-    id: 'starter-clock', name: 'Clock bug', category: 'Bugs', width: 1920, height: 1080, layer: 30, duration: 0, replace: 'sequential',
+    id: 'starter-clock', name: 'Clock bug', category: 'Bugs', width: 1920, height: 1080, layer: 10, duration: 0, replace: 'sequential',
     notes: 'Local time of the venue (pick the time zone in the Clock element).',
     fields: [{ key: 'label', label: 'Label', type: 'text', default: 'SSL GOLD CUP' }],
     sources: [],
@@ -96,10 +117,10 @@ export function starterTemplates() {
     timing: { in: 600, out: 300 },
   };
   const countdown = {
-    id: 'starter-countdown', name: 'Countdown to start', category: 'Bugs', width: 1920, height: 1080, layer: 30, duration: 0, replace: 'sequential',
+    id: 'starter-countdown', name: 'Countdown to start', category: 'Bugs', width: 1920, height: 1080, layer: 10, duration: 0, replace: 'sequential',
     notes: 'Start time as HH:MM (venue time), or +300 for five minutes from the take.',
     fields: [
-      { key: 'label', label: 'Label', type: 'text', default: 'Start in' },
+      { key: 'label', label: 'Label', type: 'text', default: 'Start in', i18n: { esp: 'Salida en', por: 'Largada em', pol: 'Start za', fra: 'Départ dans', ger: 'Start in', ita: 'Partenza tra' } },
       { key: 'start', label: 'Start (HH:MM or +seconds)', type: 'text', default: '+300' },
     ],
     sources: [],
@@ -110,7 +131,7 @@ export function starterTemplates() {
     ],
     timing: { in: 700, out: 400 },
   };
-  return [lt, results, ticker, clock, countdown];
+  return [lt, comms, results, ticker, clock, countdown];
 }
 
 export function starterPlaylist() {

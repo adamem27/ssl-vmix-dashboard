@@ -68,8 +68,8 @@ export function GraphicView({ tpl, data, className, seek, checker = true, bg, on
   );
 }
 
-/** An output page as it is on air, drawn small (the real page, so what is seen here is what vMix gets). */
-export function Monitor({ channel, label, tally, className, right }: { channel: string; label: ReactNode; tally?: boolean; className?: string; right?: ReactNode }) {
+/** The real output page drawn small, so what is seen here is what vMix gets. */
+function OutputFrame({ channel, name }: { channel: string; name?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0.2);
   useLayoutEffect(() => {
@@ -80,13 +80,23 @@ export function Monitor({ channel, label, tally, className, right }: { channel: 
     return () => ro.disconnect();
   }, []);
   return (
+    <div ref={box} className="checker relative w-full overflow-hidden" style={{ aspectRatio: '16 / 9' }}>
+      <iframe title={`${name ?? channel} output`} src={`/gfx/output?ch=${channel}&monitor=1`} style={{ position: 'absolute', left: 0, top: 0, width: 1920, height: 1080, border: 0, transform: `scale(${k})`, transformOrigin: '0 0', background: 'transparent' }} allowTransparency />
+      {name && <span className="absolute left-1 top-1 rounded bg-ink-950/80 px-1.5 text-[10px] font-bold text-ink-100">{name}</span>}
+    </div>
+  );
+}
+/** One output, or with `channels` all of them side by side in the same space. */
+export function Monitor({ channel, channels, label, tally, className, right }: { channel: string; channels?: { id: string; name: string }[]; label: ReactNode; tally?: boolean; className?: string; right?: ReactNode }) {
+  const cols = Math.ceil(Math.sqrt(channels?.length ?? 1));
+  return (
     <div className={cx('overflow-hidden rounded-lg border-2 bg-ink-950', tally ? 'border-red-500' : 'border-ink-800', className)}>
       <div className={cx('flex h-8 items-center gap-2 px-2.5 text-xs font-semibold uppercase tracking-wide', tally ? 'tally' : 'bg-ink-900 text-ink-400')}>
         <span className="min-w-0 flex-1 truncate">{label}</span>{right}
       </div>
-      <div ref={box} className="checker relative w-full" style={{ aspectRatio: '16 / 9' }}>
-        <iframe title={`${channel} output`} src={`/gfx/output?ch=${channel}&monitor=1`} style={{ position: 'absolute', left: 0, top: 0, width: 1920, height: 1080, border: 0, transform: `scale(${k})`, transformOrigin: '0 0', background: 'transparent' }} allowTransparency />
-      </div>
+      {channels
+        ? <div className="grid content-center gap-0.5" style={{ aspectRatio: '16 / 9', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>{channels.map((c) => <OutputFrame key={c.id} channel={c.id} name={c.name} />)}</div>
+        : <OutputFrame key={channel} channel={channel} />}
     </div>
   );
 }
