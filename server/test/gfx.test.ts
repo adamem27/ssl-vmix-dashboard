@@ -130,6 +130,20 @@ describe('HTML graphics', () => {
     expect((await app.inject('/api/gfx/live')).statusCode).toBe(401); // its controls do
   });
 
+  it('tells which outputs are open, without the monitors of the dashboard', async () => {
+    const { app } = await make();
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const at = `ws://127.0.0.1:${(app.server.address() as any).port}/gfx/api/ws?ch=program`;
+    const open = async () => (await app.inject('/api/gfx')).json().open;
+    const join = async (u: string) => { const w = new WebSocket(u); undo.push(() => w.terminate()); await new Promise((r) => w.once('message', r)); return w; };
+    await join(`${at}&test=1`);
+    expect(await open()).toEqual({});
+    const w = await join(at);
+    expect(await open()).toEqual({ program: 1 });
+    w.close();
+    await vi.waitFor(async () => expect(await open()).toEqual({}));
+  });
+
   it('streams the output: the state at once, then every change', async () => {
     const { app, post } = await make();
     await app.listen({ port: 0, host: '127.0.0.1' });

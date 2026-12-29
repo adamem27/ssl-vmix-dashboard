@@ -1,11 +1,11 @@
 import { iframeCode } from '../components/CommentatorLink';
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { api, EventInfo, ImportSummary, RunOutcome, SettingsInfo, SyncRun, SyncStatus } from '../api';
 import { Badge, Button, cx, ErrorBox, Field, fmtDateTime, Loading, Modal, useConfirm, useToast } from '../components/ui';
 import { PageHead, SideItem, SidePage } from '../components/kit';
 import { ModuleSwitches } from '../components/Modules';
-import { ALL_TIMEZONES, COMMON_TIMEZONES, tzLabel } from '../timezones';
 import { copyText } from '../copy';
 
 function Section({ title, children, desc }: { id: string; title: string; desc?: ReactNode; children: ReactNode }) {
@@ -20,7 +20,7 @@ function Section({ title, children, desc }: { id: string; title: string; desc?: 
 
 const PARTS: SideItem[] = [
   { key: 'modules', label: 'Modules', icon: 'layers', sub: 'tracking, 3D and graphics, on or off' },
-  { key: 'event', label: 'Event', icon: 'calendar', sub: 'name, time zone, year' }, { key: 'paths', label: 'vMix & files', icon: 'live', sub: 'address, folders' }, { key: 'sync', label: 'Declaration sync', icon: 'exchange', sub: 'crews from the web page' },
+  { key: 'event', label: 'Event', icon: 'calendar', sub: 'now in Event setup' }, { key: 'paths', label: 'vMix & files', icon: 'live', sub: 'address, folders' }, { key: 'sync', label: 'Declaration sync', icon: 'exchange', sub: 'crews from the web page' },
   { key: 'commentator-online', label: 'Commentator online', icon: 'mic', sub: 'read-only web page' }, { key: 'commentator-tracking', label: 'Commentator tracking', icon: 'map', sub: 'live map in a tab' },
   { key: 'presets', label: 'Matchboard', icon: 'groups', sub: 'ready-made data' }, { key: 'demo', label: 'Demo data', icon: 'flask', sub: 'for trying things out' }, { key: 'backup', label: 'Backup', icon: 'save', sub: 'copy and restore' },
 ];
@@ -33,37 +33,19 @@ export function SettingsPage() {
     <div className="space-y-4">
       <PageHead title="Settings" />
       <SidePage items={PARTS} label="Settings">
-        {(k) => k === 'modules' ? <Section id="modules" title="Modules" desc="Switch off what you do not need today. The choice is kept."><ModuleSwitches /></Section> : k === 'event' ? <EventSection event={q.data!.event} /> : k === 'paths' ? <PathsSection info={q.data!} /> : k === 'sync' ? <SyncSection /> : k === 'commentator-online' ? <StaticPageSection />
+        {(k) => k === 'modules' ? <Section id="modules" title="Modules" desc="Switch off what you do not need today. The choice is kept."><ModuleSwitches /></Section> : k === 'event' ? <EventMoved /> : k === 'paths' ? <PathsSection info={q.data!} /> : k === 'sync' ? <SyncSection /> : k === 'commentator-online' ? <StaticPageSection />
           : k === 'commentator-tracking' ? <TrackingSection /> : k === 'presets' ? <PresetSection /> : k === 'demo' ? <DemoSection hasDemo={q.data!.hasDemo} /> : <BackupSection info={q.data!} />}
       </SidePage>
     </div>
   );
 }
 
-function EventSection({ event }: { event: EventInfo }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [f, setF] = useState(event);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setF(event), [event]);
-  const save = async (e: FormEvent) => {
-    e.preventDefault(); setBusy(true);
-    try { await api.put('/api/settings/event', { name: f.name, timezone: f.timezone, year: Number(f.year) }); toast.ok('Event settings saved'); qc.invalidateQueries({ queryKey: ['meta'] }); qc.invalidateQueries({ queryKey: ['settings'] }); }
-    catch (err) { toast.error(err); } finally { setBusy(false); }
-  };
+/** The event (name, days, time zone, class, format…) is set in one place: Event setup. */
+function EventMoved() {
   return (
     <Section id="event" title="Event">
-      <form onSubmit={save} className="grid gap-3 md:grid-cols-[1fr_240px_120px_auto] md:items-end">
-        <Field label="Name"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
-        <Field label="Event time zone">
-          <select className="input" value={f.timezone} onChange={(e) => setF({ ...f, timezone: e.target.value })} required>
-            <optgroup label="Common">{COMMON_TIMEZONES.map((t) => <option key={t} value={t}>{tzLabel(t)}</option>)}</optgroup>
-            <optgroup label="All">{ALL_TIMEZONES.filter((t) => !COMMON_TIMEZONES.includes(t)).map((t) => <option key={t} value={t}>{tzLabel(t)}</option>)}</optgroup>
-          </select>
-        </Field>
-        <Field label="Year"><input className="input tabular-nums" type="number" min={2000} max={2100} value={f.year} onChange={(e) => setF({ ...f, year: Number(e.target.value) })} required /></Field>
-        <Button type="submit" variant="primary" busy={busy}>Save</Button>
-      </form>
+      <p className="text-sm text-ink-300">The name, days, time zone, boat class and format of the event are set in Event setup, together with its teams, groups, crews and graphics.</p>
+      <Link to="/racing/setup" className="mt-3 inline-block"><Button variant="primary">Open Event setup</Button></Link>
     </Section>
   );
 }

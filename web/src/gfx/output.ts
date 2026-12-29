@@ -25,6 +25,8 @@ addEventListener('resize', layout);
 layout();
 
 const stage = new Stage(stageEl);
+/** a monitor of the dashboard or a window opened to look: not counted as an output in use */
+const test = /[?&](monitor|debug)=1/.test(location.search) ? '&test=1' : '';
 const fonts = new Set<string>();
 function loadFonts(list: { family: string; url: string; weight?: string }[]) {
   for (const f of list) {
@@ -67,12 +69,12 @@ function connect() {
   const lost = () => { if (done) return; done = true; close(); failed++; status('Reconnecting…'); timer = window.setTimeout(connect, retry); retry = Math.min(retry * 2, 10_000); };
   const ch = encodeURIComponent(channel);
   if (failed < 2 || failed % 2) {
-    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/gfx/api/ws?ch=${ch}`);
+    const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/gfx/api/ws?ch=${ch}${test}`);
     close = () => { done = true; ws.close(); };
     ws.onmessage = (m) => got(String(m.data));
     ws.onclose = lost; ws.onerror = lost;
   } else {
-    const es = new EventSource(`/gfx/api/stream?ch=${ch}`);
+    const es = new EventSource(`/gfx/api/stream?ch=${ch}${test}`);
     close = () => { done = true; es.close(); };
     for (const t of ['view', 'ping']) es.addEventListener(t, (m) => got((m as MessageEvent).data));
     es.onerror = lost;

@@ -4,7 +4,7 @@ import type { ChannelDef, GfxTemplate, LangValues, LayerDef, OnAir, Playlist } f
 
 export interface GfxFile { name: string; size: number; kind: 'image' | 'video' | 'font' | 'other'; url: string; updatedAt: string }
 export interface GfxConfig { layers: LayerDef[]; channels: ChannelDef[]; autoNext: boolean; vmixInput: string; keys?: Record<string, string> }
-export interface GfxSummary { config: GfxConfig; enabled: boolean; templates: GfxTemplate[]; playlists: Playlist[]; files: GfxFile[]; fonts: { family: string; url: string; weight?: string }[] }
+export interface GfxSummary { open?: Record<string, number>; config: GfxConfig; enabled: boolean; templates: GfxTemplate[]; playlists: Playlist[]; files: GfxFile[]; fonts: { family: string; url: string; weight?: string }[] }
 export interface GfxStatus { program: OnAir[]; cue: { playlistId: string; itemId: string } | null; cueAirs: OnAir[]; log: { at: number; text: string }[]; now: number; enabled: boolean; to: string[] | null; hold: boolean; muted: string[] }
 export interface SheetInfo { name: string; columns: string[]; count: number; sample: Record<string, string>[] }
 export interface GfxDataCatalog { sheets: SheetInfo[]; teams: { code: string; name: string }[]; groups: string[] }

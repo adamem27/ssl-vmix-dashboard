@@ -60,7 +60,7 @@ A race has `state` (`upcoming`, `live`, `replay`, `cancelled`, the same as on th
  "span":{"from":1797180300000,"to":1797183900000}}
 ```
 
-`boatClass` is the event's choice in Event setup: `id` is `ssl47`, `tp52`, `sailboat`, `motorboat` or `other`; `sport` is `sailing`, `motorboat` or `other`; `lengthM` is the hull length in metres. `flag` is the country whose flag a boat carries (its code when no country is set).
+`boatClass` is the event's choice in Event setup: `id` is `ssl47`, `tp52`, `j70`, `optimist`, `ilca6`, `ilca7`, `470`, `49er`, `49erfx`, `nacra17`, `sailboat`, `motorboat` or `other`; `sport` is `sailing`, `motorboat` or `other`; `lengthM` is the hull length in metres. `flag` is the country whose flag a boat carries (its code when no country is set).
 
 `area` is the race area marked on the map in Event setup (degrees: west, south, east, north), or `null` when it is not marked. A renderer can make its shore, hills and buildings from it. It is in `GET /api/racing/events` as well, so the scenery can be made before race day. `race.test` is true for a test race or a rehearsal: nobody is on the water.
 

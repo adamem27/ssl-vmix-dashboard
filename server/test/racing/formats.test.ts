@@ -39,6 +39,13 @@ describe('boat class, format and scoring of an event', () => {
     for (const bad of [{ classId: 'x' }, { format: 'x' }, { scoring: 'x' }, { classId: 'other', classLengthM: 0.5 }]) expect(() => ev.updateEvent(w.db, w.id, bad)).toThrow();
   });
 
+  it('has the dinghy, skiff and sportsboat classes, with their own length', () => {
+    const w = world();
+    for (const [classId, name, lengthM] of [['optimist', 'Optimist', 2.3], ['ilca6', 'ILCA 6', 4.19], ['ilca7', 'ILCA 7', 4.19], ['470', '470', 4.7], ['49er', '49er', 4.88], ['49erfx', '49erFX', 4.88], ['nacra17', 'Nacra 17', 5.25], ['j70', 'J/70', 6.91]] as const) {
+      ev.updateEvent(w.db, w.id, { classId, className: 'ignored', classLengthM: 30 }); expect(w.view().event.boatClass).toEqual({ id: classId, name, sport: 'sailing', lengthM });
+    }
+  });
+
   it('puts 16 boats in one fleet by itself, and in every race ahead', () => {
     const w = world(); enter(w, SAILS.slice(0, 15));
     const fleet = () => w.view().stages[0].groups[0];

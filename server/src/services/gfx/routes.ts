@@ -45,7 +45,11 @@ export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx,
     return reply.type(FILE_TYPES[path.extname(f.file).toLowerCase()] ?? 'font/ttf').header('Cache-Control', 'private, max-age=3600').header('Access-Control-Allow-Origin', '*').send(fs.createReadStream(f.file));
   });
   const fonts = (): { family: string; url: string; weight?: string }[] => [...titleFonts().map(({ file: _f, ...f }) => f), ...store.files().filter((f) => f.kind === 'font').map((f) => ({ family: path.basename(f.name, path.extname(f.name)), url: f.url }))];
+  /** how many places have each output open (vMix, OBS, a key & fill computer); the monitors of the Live page and test windows do not count */
+  const opened = new Map<string, number>();
+  const isOpen = (ch: string, test: boolean) => { if (test) return () => undefined; opened.set(ch, (opened.get(ch) ?? 0) + 1); return () => { opened.set(ch, Math.max(0, (opened.get(ch) ?? 1) - 1)); }; };
   const summary = () => ({
+    open: Object.fromEntries([...opened].filter(([, n]) => n > 0)),
     config: store.config(), enabled: live.enabled(),
     templates: store.list('template').map((d) => d.json), playlists: store.list('playlist').map((d) => d.json),
     files: store.files(), fonts: fonts(),
@@ -310,10 +314,11 @@ export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx,
     if (url.pathname !== '/gfx/api/ws') return; // other upgrade handlers run on their own
     wss.handleUpgrade(req, socket, head, (ws) => {
       socks.add(ws);
-      const off = follow(clean(url.searchParams.get('ch') ?? undefined), (json) => { if (ws.readyState === ws.OPEN) ws.send(json); });
+      const ch = clean(url.searchParams.get('ch') ?? undefined), gone = isOpen(ch, url.searchParams.has('test'));
+      const off = follow(ch, (json) => { if (ws.readyState === ws.OPEN) ws.send(json); });
       const ping = setInterval(() => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ ping: live.now() })); }, 10_000);
       ws.on('error', () => undefined);
-      ws.on('close', () => { off(); clearInterval(ping); socks.delete(ws); });
+      ws.on('close', () => { off(); gone(); clearInterval(ping); socks.delete(ws); });
     });
   });
   // the same as an event stream, for a network that lets no WebSocket through
@@ -324,8 +329,9 @@ export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx,
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     open.add(res);
     res.write('retry: 1000\n\n');
+    const gone = isOpen(ch, 'test' in (req.query as object));
     const off = follow(ch, (json) => res.write(`event: view\ndata: ${json}\n\n`));
     const ping = setInterval(() => res.write(`event: ping\ndata: ${live.now()}\n\n`), 10_000);
-    req.raw.on('close', () => { off(); clearInterval(ping); open.delete(res); });
+    req.raw.on('close', () => { off(); gone(); clearInterval(ping); open.delete(res); });
   });
 }
