@@ -17,7 +17,15 @@ import { cx } from './ui';
 interface Item { to: string; label: string; icon: IconName; end?: boolean; keys?: string }
 /** The whole dashboard in one menu. */
 const NAV: { label: string; items: Item[] }[] = [
-  // in the order of the work: set the event up, its teams and graphics, then the races and the show
+  // On air first: it is what is used during the show. Then, in the order of the work: the event, its teams and graphics, the races
+  { label: 'On air', items: [
+    { to: '/vmix/show', label: 'Show control', icon: 'live' },
+    { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'general' },
+    { to: '/vmix/tracking-map', label: 'Tracking map', icon: 'map' },
+    ...(desktop ? [{ to: '/3d', label: '3D', icon: 'cube' as const }] : []),
+    { to: '/commentator', label: 'Commentator', icon: 'mic' },
+    { to: '/draw', label: 'Draw', icon: 'draw', end: true },
+  ] },
   { label: 'Event', items: [
     { to: '/racing/events', label: 'Events', icon: 'calendar', keys: 'E' },
     { to: '/racing/setup', label: 'Event setup', icon: 'sliders', keys: 'C' },
@@ -41,14 +49,6 @@ const NAV: { label: string; items: Item[] }[] = [
     { to: '/racing/teams', label: 'Trackers', icon: 'tracker', keys: 'T' },
     { to: '/racing/marks', label: 'Buoys & committee boat', icon: 'buoy', keys: 'M' },
     { to: '/racing/import', label: 'Import & outputs', icon: 'exchange', keys: 'I' },
-  ] },
-  { label: 'On air', items: [
-    { to: '/vmix/show', label: 'Show control', icon: 'live' },
-    { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'general' },
-    { to: '/vmix/tracking-map', label: 'Tracking map', icon: 'map' },
-    ...(desktop ? [{ to: '/3d', label: '3D', icon: 'cube' as const }] : []),
-    { to: '/commentator', label: 'Commentator', icon: 'mic' },
-    { to: '/draw', label: 'Draw', icon: 'draw', end: true },
   ] },
 ];
 /** With the tracking module off its pages go: the event, its setup and every other graphic stay. */
@@ -161,7 +161,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
       <nav className={cx('min-h-0 flex-1 overflow-y-auto pb-3', small ? 'px-2' : 'px-2.5')} aria-label="Pages">
         {(trackingOn ? NAV : NAV_PLAIN).map((g, i) => (
           <section key={g.label} className={cx(small ? i > 0 && 'mt-2 border-t border-ink-800 pt-2' : 'mt-2')}>
-            {!small && <h2><button onClick={() => fold(g.label)} aria-expanded={!shut[g.label]} className="group flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-500 hover:text-ink-200">{g.label}<Icon name="chevron" size={12} className={cx('transition-transform', shut[g.label] ? '' : 'rotate-90 opacity-0 group-hover:opacity-100')} /></button></h2>}
+            {!small && <h2><button onClick={() => fold(g.label)} aria-expanded={!shut[g.label]} title={shut[g.label] ? `Show ${g.label}` : `Fold ${g.label}`} className="group flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-500 hover:text-ink-200">{g.label}<Icon name="chevron" size={12} className={cx('transition-transform', shut[g.label] ? '' : 'rotate-90 opacity-50 group-hover:opacity-100')} /></button></h2>}
             {(small || !shut[g.label]) && <ul className="space-y-px">{g.items.map(link)}</ul>}
           </section>
         ))}
