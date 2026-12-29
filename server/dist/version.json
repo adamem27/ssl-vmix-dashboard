@@ -1,8 +1,14 @@
 {
-  "version": "1.0.429",
-  "commit": "a95d3b7",
-  "date": "2026-12-29T22:27:28Z",
+  "version": "1.0.430",
+  "commit": "df81286",
+  "date": "2026-12-29T23:26:21Z",
   "changes": [
+    {
+      "version": "1.0.430",
+      "commit": "df81286",
+      "date": "2026-12-29T23:26:21Z",
+      "text": "Boat classes: J/70, Optimist, ILCA 6 and 7, 470, 49er, 49erFX, Nacra 17 (#109)"
+    },
     {
       "version": "1.0.429",
       "commit": "a95d3b7",
@@ -476,12 +482,6 @@
       "commit": "841e041",
       "date": "2026-12-07T22:23:57Z",
       "text": "Tracking: projected results as wide as the races so far (#53)"
-    },
-    {
-      "version": "1.0.338",
-      "commit": "c900cdc",
-      "date": "2026-12-07T22:23:02Z",
-      "text": "Tracking: team gradients on the rows of the small boards too, switchable in the panel (#52)"
     }
   ]
 }
