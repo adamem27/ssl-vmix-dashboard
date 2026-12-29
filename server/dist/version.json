@@ -1,8 +1,14 @@
 {
-  "version": "1.0.427",
-  "commit": "3744e75",
-  "date": "2026-12-28T02:16:02+01:00",
+  "version": "1.0.428",
+  "commit": "5c7a8a5",
+  "date": "2026-12-29T21:50:00Z",
   "changes": [
+    {
+      "version": "1.0.428",
+      "commit": "5c7a8a5",
+      "date": "2026-12-29T21:50:00Z",
+      "text": "The dashboard in Vanto's colours (#106)"
+    },
     {
       "version": "1.0.426",
       "commit": "3228a0e",
@@ -476,12 +482,6 @@
       "commit": "92e7fa9",
       "date": "2026-12-07T21:57:07Z",
       "text": "Tracking: pick the mark for timing at mark; row swaps on separate out/in storyboards (#51)"
-    },
-    {
-      "version": "1.0.336",
-      "commit": "04f51ac",
-      "date": "2026-12-07T21:55:06Z",
-      "text": "Tracking: leaderboard rows no longer vanish on air (#50)"
     }
   ]
 }
