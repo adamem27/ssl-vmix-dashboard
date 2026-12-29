@@ -53,7 +53,10 @@ describe('HTML graphics', () => {
 
     st = (await post('/api/gfx/live/out', { layer: 6 })).json();
     expect(st.program.find((l: any) => l.layer === 6).state).toBe('out');
+    const names = async () => (await app.inject('/api/gfx/live/names')).json().map((n: any) => `${n.layer}:${n.name}`);
+    expect(await names()).toEqual(['9:Ticker']); // the strip on top of every page: not the one that went out
     st = (await post('/api/gfx/live/clear')).json();
+    expect(await names()).toEqual([]);
     expect(st.program.every((l: any) => l.state === 'out')).toBe(true);
     expect((await post('/api/gfx/live/update', { layer: 9, values: {} })).statusCode).toBe(400);
   });

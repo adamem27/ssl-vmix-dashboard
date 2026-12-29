@@ -227,17 +227,22 @@ interface Tally { vmix: boolean; onAir: { id: string; label: string; overlay: nu
 /** The state of the show on every page: what is on air, vMix, the trackers, the 3D. Each one leads to its page. */
 function Status() {
   const q = useQuery({ queryKey: ['tally'], queryFn: () => api.get<Tally>('/api/show/tally'), refetchInterval: 2000 });
+  const graphicsOn = useGraphicsOn();
+  const html = useQuery({ queryKey: ['gfx-names'], queryFn: () => api.get<{ token: string; name: string; layer: number }[]>('/api/gfx/live/names'), refetchInterval: 2000, enabled: graphicsOn });
+  const gfx = (graphicsOn && html.data) || [];
   const on = useTrackingOn(), ov = useOverview(), t = q.data, air = t?.onAir ?? [], rc = ov.data?.receiver, age = rc?.lastAt ? (Date.now() - rc.lastAt) / 1000 : null;
   const chip = (to: string, led: string, name: string, title: string) => <Link key={name} to={to} title={title} className="flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-ink-300 hover:bg-ink-800 hover:text-ink-50"><span className={cx('led', led)} /><span className="hidden xl:inline">{name}</span></Link>;
   if (!t) return null;
+  const count = air.length + gfx.length;
   return (
     <div className="ml-2 hidden items-center gap-1 md:flex" role="status" aria-label="State of the show">
       <Popover width={300} align="left" button={({ open, toggle }) => (
-        <button onClick={toggle} aria-expanded={open} className={cx('flex h-8 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold', air.length ? 'tally' : 'bg-ink-800 font-medium text-ink-400 hover:text-ink-50')}>{air.length ? `On air ${air.length}` : 'Nothing on air'}</button>
+        <button onClick={toggle} aria-expanded={open} className={cx('flex h-8 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold', count ? 'tally' : 'bg-ink-800 font-medium text-ink-400 hover:text-ink-50')}>{count ? `On air ${count}` : 'Nothing on air'}</button>
       )}>
         {(close) => <div className="p-1">
           {air.map((g) => <Link key={g.id} onClick={close} to={g.id.startsWith('trk_') ? '/vmix/tracking' : '/vmix/show'} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-ink-100 hover:bg-ink-800"><span className="led bad" /><span className="min-w-0 flex-1 truncate">{g.label}</span><span className="text-xs text-ink-500">overlay {g.overlay}</span></Link>)}
-          {!air.length && <p className="px-2 py-1.5 text-ink-400">No graphic of the dashboard is on air.</p>}
+          {gfx.map((g) => <Link key={g.token} onClick={close} to="/gfx/live" className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-ink-100 hover:bg-ink-800"><span className="led bad" /><span className="min-w-0 flex-1 truncate">{g.name}</span><span className="text-xs text-ink-500">layer {g.layer}</span></Link>)}
+          {!count && <p className="px-2 py-1.5 text-ink-400">No graphic of the dashboard is on air.</p>}
         </div>}
       </Popover>
       {chip('/vmix/settings#paths', t.vmix ? 'ok' : 'bad', 'vMix', t.vmix ? 'vMix answers' : 'vMix does not answer: its address is in Settings')}

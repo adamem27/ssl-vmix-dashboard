@@ -64,6 +64,8 @@ export class GfxLive {
     } catch { /* nothing kept yet */ }
   }
   now() { return this.opts.now ? this.opts.now() : Date.now(); }
+  /** What is on air by name, for the strip on top of every page. */
+  names() { return this.enabled() ? this.s.program.filter((o) => o.state === 'in').map((o) => ({ token: o.token, name: o.name, layer: o.layer })) : []; }
   enabled() { return this.opts.enabled ? this.opts.enabled() : true; }
 
   start() {

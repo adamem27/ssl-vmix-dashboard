@@ -129,6 +129,7 @@ export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx,
   });
 
   // ---------- live ----------
+  app.get('/api/gfx/live/names', async () => live.names());
   app.get('/api/gfx/live', async () => live.status());
   app.post('/api/gfx/live/take', async (req) => { const b = (req.body ?? {}) as { ref?: unknown }; await live.take(b.ref ? ref.parse(b.ref) as TakeRef : undefined); return live.status(); });
   app.post('/api/gfx/live/out', async (req) => { const b = z.object({ layer: z.number().int(), output: z.string().max(30).optional() }).parse(req.body); live.out(b.layer, b.output); return live.status(); });

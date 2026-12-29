@@ -15,7 +15,7 @@ export const useLive = (fast = true) => useQuery({ queryKey: ['gfx-live'], query
 
 export function useGfxActions() {
   const qc = useQueryClient();
-  const live = async <T,>(p: Promise<T>) => { const r = await p; qc.setQueryData(['gfx-live'], r); return r; };
+  const live = async <T,>(p: Promise<T>) => { const r = await p; qc.setQueryData(['gfx-live'], r); void qc.invalidateQueries({ queryKey: ['gfx-names'] }); return r; };
   const refresh = () => qc.invalidateQueries({ queryKey: ['gfx'] });
   return {
     refresh,
