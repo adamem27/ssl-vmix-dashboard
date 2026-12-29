@@ -101,3 +101,13 @@ html.theme-light {
   .bg-preview-dark { background-color: #0b0d10; }
   .bg-preview-light { background-color: #f3f4f6; }
 }
+
+/* the handles of a test race on the map (pages/racing/TestRace.tsx); the map is light in both themes */
+.tr-pin, .tr-buoy { cursor: grab; display: grid; place-items: center; width: 34px; height: 34px; }
+.tr-pin b { width: 13px; height: 13px; border-radius: 3px; background: #22040e; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .5); }
+.tr-pin b.boat { width: 20px; height: 11px; border-radius: 3px 9px 9px 3px; }
+.tr-buoy b { grid-area: 1/1; width: 22px; height: 22px; border-radius: 50%; background: #ff7058; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .5); }
+.tr-buoy i { grid-area: 1/1; font: 700 12px/1 Archivo, sans-serif; color: #22040e; }
+.tr-buoy.on b { outline: 3px solid rgb(75 10 32 / .55); }
+.tr-all { cursor: move; font: 700 11px/1 Archivo, sans-serif; letter-spacing: .06em; padding: 5px 8px; border-radius: 4px; color: #fff; background: #4b0a20; border: 1.5px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .5); }
+.maplibregl-map .maplibregl-ctrl-attrib, .maplibregl-map .maplibregl-ctrl-attrib a, .maplibregl-map .maplibregl-ctrl-scale { color: #333; }

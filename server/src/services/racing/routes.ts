@@ -20,6 +20,8 @@ import { autoResults, resendResults, setAutoResults } from './raceday.js';
 import { failoverS, setFailoverS } from './failover.js';
 import { timeOr } from './check.js';
 import { tile } from './tiles.js';
+import { findPlace } from './findPlace.js';
+import * as testRace from './testRace.js';
 import type { Racing } from './service.js';
 import { networkView } from './network.js';
 
@@ -88,8 +90,11 @@ export function registerRacingRoutes(app: FastifyInstance, db: DB, racing: Racin
   change('post', 'trackers/clear', (e) => setup.clearTrackers(db, e));
   change('post', 'marks/standard', (e) => ({ added: setup.standardMarks(db, e) }));
   change('put', 'course', (e, req) => ({ races: setup.setEventCourse(db, e, req.body?.course ?? null, req.body?.apply) }));
+  change('put', 'test-course', (e, req) => { testRace.saveTestCourse(db, e, req.body); });
+  change('post', 'test-race', (e, req) => testRace.startTestRace(db, racing.sim, e, req.body ?? {}));
   change('post', 'copy', (e, req) => setup.copySetup(db, String(req.body?.from ?? ''), e, req.body ?? {}));
 
+  app.get('/api/racing/find-place', async (req: any) => findPlace(String(req.query?.q ?? '')));
   app.get('/tiles/:style/:z/:x/:y', async (req: any, reply) => {
     const p = req.params, data = await tile(String(p.style), Number(p.z), Number(p.x), Number(String(p.y).replace(/\.png$/, '')));
     if (!data) return reply.status(404).header('cache-control', 'no-store').send();
