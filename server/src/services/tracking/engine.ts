@@ -508,6 +508,8 @@ export class TrackingEngine {
     return fieldsFor(id, s, this.shownBoard.rows.length ? { ...ctx, boardRows: this.shownBoard.rows } : ctx);
   }
 
+  /** A title's fields for the HTML graphics; asking keeps the engine reading. */
+  titleFields(id: string) { this.viewedAt = Date.now(); return this.fields(id); }
   private lag = NaN;
   /** The race as sheets for the HTML graphics (sheets.ts). Asking keeps the engine reading, with the switch OFF too. */
   sheets(): LiveSheet[] {

@@ -26,16 +26,16 @@ layout();
 
 const stage = new Stage(stageEl);
 const fonts = new Set<string>();
-function loadFonts(list: { family: string; url: string }[]) {
+function loadFonts(list: { family: string; url: string; weight?: string }[]) {
   for (const f of list) {
     if (fonts.has(f.url)) continue;
     fonts.add(f.url);
-    try { const ff = new FontFace(f.family, `url(${f.url})`); document.fonts.add(ff); void ff.load(); } catch { /* a font that cannot load: the next one in the list is used */ }
+    try { const ff = new FontFace(f.family, `url(${f.url})`, f.weight ? { weight: f.weight } : {}); document.fonts.add(ff); void ff.load(); } catch { /* a font that cannot load: the next one in the list is used */ }
   }
 }
 
 const KEY = `gfx-view-${channel}`;
-function show(v: ChannelView & { fonts?: { family: string; url: string }[] }) {
+function show(v: ChannelView & { fonts?: { family: string; url: string; weight?: string }[] }) {
   if (v.fonts) loadFonts(v.fonts);
   if (v.width && v.height && (v.width !== size.w || v.height !== size.h)) { size = { w: v.width, h: v.height }; layout(); }
   stage.apply(v.off ? { ...v, layers: [] } : v);

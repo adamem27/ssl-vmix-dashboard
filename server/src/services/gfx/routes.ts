@@ -12,11 +12,16 @@ import { requestBase } from '../requestBase.js';
 import { parseVmixXml, vmixUrl } from '../vmixResults.js';
 import { GfxDataSource } from './data.js';
 import { GfxLive, type TakeRef } from './live.js';
+import { fromTitle, graphicOfTitle, titleKey } from './fromTitle.js';
+import { sniffMime, type GtzipService } from '../gtzip/gtzip.js';
+import { sourceName } from '../gtzip/model.js';
+import { uploadedSansFiles, groteskPath } from '../matchboard/matchboard.js';
+import { DEFAULT_GRAPHICS } from '../show.js';
 import { starterPlaylist, starterTemplates } from './samples.js';
 import { FILE_TYPES, GfxStore, langSchema, type Kind } from './store.js';
 
 /** What the output page reads without logging in: it is what goes on air anyway. */
-export const isGfxPublicPath = (p: string) => p === '/gfx/output' || p === '/gfx/api/stream' || p === '/gfx/api/ws' || p === '/gfx/api/view' || p.startsWith('/gfx/files/') || p.startsWith('/gfx/asset/');
+export const isGfxPublicPath = (p: string) => p === '/gfx/output' || p.startsWith('/gfx/font/') || p === '/gfx/api/stream' || p === '/gfx/api/ws' || p === '/gfx/api/view' || p.startsWith('/gfx/files/') || p.startsWith('/gfx/asset/');
 
 export interface Gfx { store: GfxStore; data: GfxDataSource; live: GfxLive }
 export function createGfx(ctx: AssetCtx, opts: { stateFile: string; enabled: () => boolean; fetcher?: typeof fetch; now?: () => number }): Gfx {
@@ -30,9 +35,16 @@ export function createGfx(ctx: AssetCtx, opts: { stateFile: string; enabled: () 
 
 const ref = z.union([z.object({ playlistId: z.string(), itemId: z.string() }), z.object({ templateId: z.string(), values: z.record(z.string(), z.string()).optional(), lang: langSchema.optional(), ownOnly: z.boolean().optional(), outputs: z.array(z.string().max(30)).max(40).nullable().optional(), layer: z.number().int().min(1).max(999).nullable().optional(), name: z.string().max(120).optional(), duration: z.number().min(0).nullable().optional() })]);
 
-export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx, webDist?: string, fetcher: typeof fetch = fetch) {
+export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx, webDist?: string, fetcher: typeof fetch = fetch, gtzip?: GtzipService) {
   const { store, data, live } = gfx;
-  const fonts = () => store.files().filter((f) => f.kind === 'font').map((f) => ({ family: path.basename(f.name, path.extname(f.name)), url: f.url }));
+  // the fonts of the titles (General Sans as uploaded for the matchboard, Space Grotesk), and the uploaded ones
+  const titleFonts = () => [...uploadedSansFiles(ctx.assetsDir).map((f) => ({ family: 'General Sans', url: `/gfx/font/general-sans-${f.weight}`, weight: String(f.weight), file: f.file })), { family: 'Space Grotesk', url: '/gfx/font/space-grotesk', weight: '700', file: groteskPath() }];
+  app.get<{ Params: { name: string } }>('/gfx/font/:name', async (req, reply) => {
+    const f = titleFonts().find((x) => x.url === `/gfx/font/${req.params.name}`);
+    if (!f || !fs.existsSync(f.file)) throw notFound('Font');
+    return reply.type(FILE_TYPES[path.extname(f.file).toLowerCase()] ?? 'font/ttf').header('Cache-Control', 'private, max-age=3600').header('Access-Control-Allow-Origin', '*').send(fs.createReadStream(f.file));
+  });
+  const fonts = (): { family: string; url: string; weight?: string }[] => [...titleFonts().map(({ file: _f, ...f }) => f), ...store.files().filter((f) => f.kind === 'font').map((f) => ({ family: path.basename(f.name, path.extname(f.name)), url: f.url }))];
   const summary = () => ({
     config: store.config(), enabled: live.enabled(),
     templates: store.list('template').map((d) => d.json), playlists: store.list('playlist').map((d) => d.json),
@@ -87,6 +99,28 @@ export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx,
       store.save('playlist', { ...x, id, items: (x.items ?? []).map((i: any) => ({ ...i, templateId: ids.get(i.templateId) ?? i.templateId })) }); p++;
     }
     return { templates: t, playlists: p };
+  });
+  /** A title of the GTZIP editor as a graphic: its look, its animations and the data vMix gets for it. */
+  app.post('/api/gfx/from-title', async (req) => {
+    const b = z.object({ template: z.string().max(120) }).parse(req.body);
+    if (!gtzip) throw badRequest('The GTZIP editor is not here.');
+    const { meta, doc } = gtzip.template(b.template);
+    const graphic = graphicOfTitle(meta.name) ?? graphicOfTitle(meta.originalFilename);
+    const pictures = new Map<string, string>();
+    const picture = (src: string) => {
+      if (!pictures.has(src)) {
+        let name = '';
+        try {
+          const buf = gtzip.image(b.template, src), ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif', 'image/svg+xml': '.svg' }[sniffMime(buf)];
+          if (ext) name = store.keepFile(`gt ${path.basename(sourceName(src).replace(/^.*[:/]/, ''), path.extname(src))}${ext}`, buf);
+        } catch { /* the title has no picture there: it comes with the data */ }
+        pictures.set(src, name);
+      }
+      return pictures.get(src)!;
+    };
+    const has = new Set(graphic ? Object.keys(data.title(graphic)) : []);
+    const t = store.save('template', fromTitle(doc, { id: store.newId('t'), name: meta.name, graphic: has.size ? graphic : null, has, picture })).json;
+    return { template: t, data: t.sources.length ? DEFAULT_GRAPHICS.find((g) => g.id === graphic)?.label ?? '' : '', notes: t.notes ? t.notes.split('\n') : [] };
   });
   app.post('/api/gfx/starters', async () => {
     let n = 0;
@@ -183,6 +217,37 @@ export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx,
     }
     return { ok: true, action: a };
   };
+  /**
+   * A text or a picture from outside, as vMix's SetText: /api/gfx/text?graphic=<playlist item or graphic>&field=<name>&value=<text>
+   * (&lang=esp for one language). Kept in the playlist, and changed on air at once if it is there.
+   */
+  const setText = async (req: FastifyRequest) => {
+    const b = z.object({ graphic: z.string().min(1).max(120), field: z.string().min(1).max(80), value: z.string().max(20000).default(''), lang: z.string().max(12).optional() }).parse({ ...(req.query as object), ...((req.body as object | null) ?? {}) });
+    const same = (x: string | undefined, y: string) => (x ?? '').trim().toLowerCase() === y.trim().toLowerCase();
+    const tpls = new Map(store.list('template').map((d) => [d.id, d.json]));
+    const mine = (o: { id?: string | null; name: string; templateId: string }) => same(o.id ?? '', b.graphic) || same(o.name, b.graphic) || same(o.templateId, b.graphic) || same(tpls.get(o.templateId)?.name, b.graphic);
+    const keyIn = (t: any) => (t?.fields ?? []).find((f: any) => same(f.key, b.field) || same(f.label, b.field) || titleKey(f.label) === titleKey(b.field))?.key as string | undefined;
+    const put = (o: { values?: Record<string, string>; lang?: Record<string, Record<string, string>> }, key: string) => b.lang ? { lang: { ...o.lang, [b.lang]: { ...o.lang?.[b.lang], [key]: b.value } } } : { values: { ...o.values, [key]: b.value } };
+    let found = false, kept = 0, onAir = 0;
+    for (const p of store.list('playlist').map((d) => d.json)) {
+      let hit = false;
+      const items = p.items.map((i: any) => { if (!mine(i)) return i; found = true; const k = keyIn(tpls.get(i.templateId)); if (!k) return i; hit = true; kept++; return { ...i, ...put(i, k) }; });
+      if (hit) store.save('playlist', { ...p, items });
+    }
+    for (const l of live.status().program) {
+      if (l.state !== 'in' || !mine({ id: l.itemId, name: l.name, templateId: l.template.id })) continue;
+      found = true;
+      const k = keyIn(l.template);
+      if (k) { const n = put(l as any, k); await live.update({ token: l.token }, n.values ?? {}, n.lang ?? l.lang); onAir++; }
+    }
+    if (!found) throw notFound(`Graphic "${b.graphic}" in a playlist or on air`);
+    if (!kept && !onAir) throw notFound(`Field "${b.field}" of "${b.graphic}"`);
+    if (kept) await live.playlistChanged();
+    return { ok: true, playlist: kept, onAir };
+  };
+  app.get('/api/gfx/text', setText);
+  app.post('/api/gfx/text', setText);
+
   app.get('/api/gfx/do', act);
   app.post('/api/gfx/do', act);
 

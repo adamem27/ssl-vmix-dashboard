@@ -114,7 +114,7 @@ export interface GfxField {
 /** A row (or rows) of the dashboard's data, found by a field: e.g. the team whose Code is {{team}}. */
 export interface GfxSource {
   key: string;
-  kind: 'sheet' | 'url';
+  kind: 'sheet' | 'url' | 'title';
   sheet?: string;
   /** "Code" = "{{team}}"; empty column = every row */
   column?: string;
@@ -123,6 +123,8 @@ export interface GfxSource {
   many?: boolean;
   sortBy?: string;
   limit?: number;
+  /** which of the rows found, from 1 */
+  row?: number;
   url?: string;
   /** a dot path in the JSON of the url */
   path?: string;

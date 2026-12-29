@@ -35,8 +35,8 @@ export const templateSchema = z.object({
   layer: num(6, 1, 999).transform(Math.round),
   duration: num(0, 0, 86400),
   replace: z.enum(['sequential', 'overlap']).catch('sequential'),
-  fields: z.array(z.object({ key: z.string().regex(/^[\w-]{1,40}$/), label: z.string().max(80), type: z.string().max(20), default: z.string().max(20000).catch(''), options: z.array(z.string().max(200)).max(200).optional(), hint: z.string().max(300).optional(), i18n: z.record(z.string().max(12), z.string().max(20000)).optional().catch(undefined) })).max(100).catch([]),
-  sources: z.array(z.object({ key: z.string().regex(/^[\w-]{1,40}$/), kind: z.enum(['sheet', 'url']), sheet: z.string().max(80).optional(), column: z.string().max(80).optional(), value: z.string().max(300).optional(), many: z.boolean().optional(), sortBy: z.string().max(80).optional(), limit: z.number().int().min(0).max(1000).optional(), url: z.string().max(500).optional(), path: z.string().max(200).optional() })).max(20).catch([]),
+  fields: z.array(z.object({ key: z.string().regex(/^[\w-]{1,40}$/), label: z.string().max(80), type: z.string().max(20), default: z.string().max(20000).catch(''), options: z.array(z.string().max(200)).max(200).optional(), hint: z.string().max(300).optional(), i18n: z.record(z.string().max(12), z.string().max(20000)).optional().catch(undefined) })).max(300).catch([]),
+  sources: z.array(z.object({ key: z.string().regex(/^[\w-]{1,40}$/), kind: z.enum(['sheet', 'url', 'title']), sheet: z.string().max(80).optional(), column: z.string().max(80).optional(), value: z.string().max(300).optional(), many: z.boolean().optional(), sortBy: z.string().max(80).optional(), limit: z.number().int().min(0).max(1000).optional(), row: z.number().int().min(1).max(1000).optional(), url: z.string().max(500).optional(), path: z.string().max(200).optional() })).max(20).catch([]),
   elements: z.array(z.any()).max(500),
   timing: z.object({ in: num(0, 0, 20000), out: num(0, 0, 20000) }).optional(),
   notes: z.string().max(2000).optional(),
@@ -110,6 +110,12 @@ export class GfxStore {
     for (let i = 2; fs.existsSync(path.join(this.dir, name)); i++) name = `${base} ${i}${ext}`; // never over a file a graphic on air uses
     fs.writeFileSync(path.join(this.dir, name), buf);
     return { name };
+  }
+  /** The same picture again (a title opened twice) is kept once. */
+  keepFile(original: string, buf: Buffer): string {
+    const stem = path.basename(original, path.extname(original)), ext = path.extname(original).toLowerCase();
+    const same = fs.readdirSync(this.dir).find((f) => f.startsWith(stem) && f.endsWith(ext) && fs.statSync(path.join(this.dir, f)).size === buf.length && fs.readFileSync(path.join(this.dir, f)).equals(buf));
+    return same ?? this.saveFile(original, buf).name;
   }
   removeFile(name: string) { const p = this.filePath(name); if (p) fs.rmSync(p); }
 

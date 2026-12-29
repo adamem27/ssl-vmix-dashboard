@@ -5,7 +5,8 @@ import { cx } from '../../components/ui';
 import { flat } from '../../gfx/tree';
 import type { Anim, GfxElement, GfxTemplate } from '../../gfx/types';
 
-export function Timeline({ tpl, phase, setPhase, time, setTime, sel, onSelect, onAnim, onPlay, playing }: {
+export function Timeline({ open, onOpen, onStandard, tpl, phase, setPhase, time, setTime, sel, onSelect, onAnim, onPlay, playing }: {
+  open: boolean; onOpen: (v: boolean) => void; onStandard: () => void;
   tpl: GfxTemplate; phase: 'in' | 'out'; setPhase: (p: 'in' | 'out') => void;
   time: number | null; setTime: (t: number | null) => void;
   sel: string[]; onSelect: (id: string) => void;
@@ -36,9 +37,11 @@ export function Timeline({ tpl, phase, setPhase, time, setTime, sel, onSelect, o
         </div>
         <button onClick={onPlay} className="inline-flex h-7 items-center gap-1 rounded-md border border-ink-700 bg-ink-850 px-2.5 font-semibold text-ink-100 hover:bg-ink-800" title="Play (Space)">{playing ? '■ Stop' : `▶ Play ${phase === 'in' ? 'In' : 'Out'}`}</button>
         <button onClick={() => setTime(null)} className={cx('h-7 rounded-md px-2 hover:bg-ink-800', time === null ? 'text-accent-300' : 'text-ink-400')} title="Show the graphic as it stays on air">End frame</button>
+        <button onClick={onStandard} className="h-7 rounded-md px-2 text-ink-300 hover:bg-ink-800" title="One click: every element gets an In and an Out that go well together">Standard animation</button>
         <span className="ml-auto tabular-nums text-ink-500">{time === null ? 'on air' : `${(time / 1000).toFixed(2)} s`} · {phase === 'in' ? 'In' : 'Out'} lasts {(((tpl.timing?.[phase]) ?? 0) / 1000).toFixed(2)} s</span>
+        <button onClick={() => onOpen(!open)} aria-expanded={open} className="h-7 rounded-md border border-ink-700 px-2 text-ink-300 hover:bg-ink-800" title="When each element comes in and goes out">{open ? '▾' : '▴'} Timeline</button>
       </div>
-      <div className="relative min-h-0 flex-1 overflow-y-auto" onPointerMove={(ev) => {
+      {open && <div className="relative min-h-0 flex-1 overflow-y-auto" onPointerMove={(ev) => {
         if (!drag) return;
         const d = (ev.clientX - drag.sx) / pxPerMs(), fine = ev.altKey;
         if (drag.mode === 'move') onAnim(drag.id, { delay: snap(drag.a.delay + d, fine) }, false);
@@ -54,7 +57,7 @@ export function Timeline({ tpl, phase, setPhase, time, setTime, sel, onSelect, o
         {rows.map(({ e, depth }) => <Row key={e.id} e={e} depth={depth} phase={phase} total={total} sel={sel.includes(e.id)} nameW={NAME_W} onSelect={onSelect} onDrag={(mode, sx) => { onAnim(e.id, {}, true); setDrag({ id: e.id, mode, sx, a: { ...e[phase] } }); }} />)}
         {!rows.length && <p className="p-4 text-ink-500">Add elements: each gets a bar here.</p>}
         {time !== null && <div className="pointer-events-none absolute bottom-0 top-0 z-20 w-px bg-rose-400" style={{ left: `calc(${NAME_W}px + (100% - ${NAME_W}px) * ${time / total})` }} />}
-      </div>
+      </div>}
     </div>
   );
 }

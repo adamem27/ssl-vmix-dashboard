@@ -5,19 +5,22 @@ import { api } from '../../api';
 import { Icon } from '../../components/kit';
 import { Button, cx, ErrorBox, Loading, useConfirm, useToast } from '../../components/ui';
 import { defaultValues, newElement, timing } from '../../gfx/model';
-import { absBox, flat, freshIds, indent, insertEl, locate, mapEl, moveEl, outdent, removeEls } from '../../gfx/tree';
+import { bindValue, freeName, ownValues, standardAnimation, tidy } from '../../gfx/bind';
+import { absBox, dropEls, flat, freshIds, indent, insertEl, locate, mapEl, moveEl, outdent, removeEls } from '../../gfx/tree';
 import type { Anim, ElementType, GfxElement, GfxTemplate } from '../../gfx/types';
 import { Canvas, type CanvasBg, type Move } from './Canvas';
 import { useGfx, useGfxActions } from './data';
 import { type Command, KeysWindow, keyName, useCommands, useKeys } from './keys';
+import { TableDialog } from './Content';
 import { ElementInspector, GraphicInspector } from './Inspector';
+import { Layers } from './Layers';
 import { useGfxFonts, useResolved } from './parts';
 import { Timeline } from './Timeline';
 
 const ADD: { type: ElementType; label: string; icon: string }[] = [
-  { type: 'rect', label: 'Box', icon: '▭' }, { type: 'text', label: 'Text', icon: 'T' }, { type: 'image', label: 'Picture', icon: '▣' },
-  { type: 'list', label: 'List', icon: '☰' }, { type: 'ticker', label: 'Ticker', icon: '⇠' }, { type: 'clock', label: 'Clock', icon: '◷' },
-  { type: 'group', label: 'Group', icon: '⧉' }, { type: 'video', label: 'Video', icon: '▶' },
+  { type: 'rect', label: 'Box', icon: '▭' }, { type: 'text', label: 'Text', icon: 'T' }, { type: 'image', label: 'Picture', icon: '◩' },
+  { type: 'ticker', label: 'Ticker', icon: '⇠' }, { type: 'clock', label: 'Clock', icon: '◷' },
+  { type: 'video', label: 'Video', icon: '▶' }, { type: 'group', label: 'Group', icon: '▣' },
 ];
 
 export function GfxEditorPage() {
@@ -46,8 +49,28 @@ function Editor({ initial }: { initial: GfxTemplate }) {
   const [bgImage, setBgImage] = useState(() => localStorage.getItem('gfx-bg-image') ?? '');
   const [safe, setSafe] = useState(() => localStorage.getItem('gfx-safe') === '1');
   const [zoom, setZoom] = useState(1);
-  const [values, setValues] = useState(() => defaultValues(initial));
-  const data = useResolved(doc, values);
+  // what is tried here; a value not tried shows its default
+  const [tried, setTried] = useState<Record<string, string>>({});
+  const values = useMemo(() => ({ ...defaultValues(doc), ...tried }), [doc.fields, tried]); // eslint-disable-line react-hooks/exhaustive-deps
+  const defaults = useRef(defaultValues(initial));
+  useEffect(() => { // a default typed again is what the graphic shows
+    const now = defaultValues(doc), was = defaults.current;
+    defaults.current = now;
+    setTried((t) => { const n = Object.fromEntries(Object.entries(t).filter(([k]) => k in now && now[k] === was[k])); return Object.keys(n).length === Object.keys(t).length ? t : n; });
+  }, [doc.fields]); // eslint-disable-line react-hooks/exhaustive-deps
+  const resolved = useResolved(doc, values);
+  const data = useMemo(() => { // typing is seen at once, before the data comes back
+    const out: Record<string, unknown> = { ...resolved, ...values };
+    // a title whose data is empty today (no race yet) would be blank: here, never on air, the layer's name stands in
+    for (const s of doc.sources) if (s.kind === 'title') {
+      const row = { ...(out[s.key] as Record<string, string> | undefined) };
+      for (const { e } of flat(doc.elements)) { const m = e.type === 'text' ? /^\{\{([\w-]+)\.(\w+)\}\}$/.exec(e.text ?? '') : null; if (m && m[1] === s.key && !row[m[2]]) row[m[2]] = e.name; }
+      out[s.key] = row;
+    }
+    return out as typeof resolved;
+  }, [resolved, values, doc.sources, doc.elements]);
+  const [table, setTable] = useState(false);
+  const [lines, setLines] = useState(() => localStorage.getItem('gfx-timeline') === '1');
   const [busy, setBusy] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { localStorage.setItem('gfx-bg', bg); localStorage.setItem('gfx-bg-image', bgImage); localStorage.setItem('gfx-safe', safe ? '1' : '0'); }, [bg, bgImage, safe]);
@@ -90,20 +113,35 @@ function Editor({ initial }: { initial: GfxTemplate }) {
   // ---------- elements ----------
   const add = (type: ElementType) => {
     const container = one && (one.e.type === 'group' || one.e.type === 'list') ? one.e : one?.parent ?? null;
+    if (type === 'list') { setTable(true); return; }
     let e = newElement(type);
+    e = { ...e, name: freeName(doc, e.name) };
     if (container) {
       const sizeW = container.type === 'list' && container.vertical !== false ? container.w : container.w;
       e = { ...e, x: 0, y: 0, w: Math.min(e.w, sizeW), h: container.type === 'list' ? (container.rowSize ?? 50) : Math.min(e.h, container.h) };
       if (container.type === 'list') e = { ...e, in: { ...e.in, preset: 'none' }, out: { ...e.out, preset: 'none' }, text: type === 'text' ? '{{row.text}}' : e.text };
     } else e = { ...e, x: Math.round((doc.width - e.w) / 2), y: Math.round((doc.height - e.h) / 2) + (type === 'ticker' ? 400 : 0) };
-    setEls((els) => insertEl(els, e, container ? { into: container.id } : {}));
+    const inRow = container?.type === 'list';
+    // not right on top of the one added before
+    const beside = container ? container.children ?? [] : doc.elements;
+    if (container?.type !== 'list') while (beside.some((o) => o.type === e.type && o.x === e.x && o.y === e.y) && e.y + 2 * e.h < doc.height) e = { ...e, y: e.y + e.h };
+    change((d) => {
+      const n = { ...d, elements: insertEl(d.elements, e, container ? { into: container.id } : {}) };
+      // as in a title: a text is something the operator can change
+      return !inRow && (type === 'text' || type === 'ticker') ? bindValue(n, e, 'text', e.text ?? '') : n;
+    });
     setSel([e.id]);
   };
-  const removeSel = () => { if (!sel.length) return; setEls((els) => removeEls(els, new Set(sel))); setSel([]); };
+  const removeSel = () => { if (!sel.length) return; change((d) => tidy(d, { ...d, elements: removeEls(d.elements, new Set(sel)) })); setSel([]); };
+  /** The value the operator sees on Live is called as its layer. */
+  const rename = (e: GfxElement, name: string, key?: string) => change((d) => {
+    const m = /^\{\{([\w-]+)\}\}$/.exec((e.type === 'image' || e.type === 'video' ? e.src : e.text) ?? '');
+    return { ...d, elements: mapEl(d.elements, e.id, (x) => ({ ...x, name })), fields: d.fields.map((f) => f.key === m?.[1] && f.label === e.name ? { ...f, label: name } : f) };
+  }, key);
   const duplicate = () => {
     if (!sel.length) return;
     const ids: string[] = [];
-    setEls((els) => { let out = els; for (const id of sel) { const l = locate(out, id); if (!l) continue; const c = { ...freshIds(l.list[l.index]), x: l.list[l.index].x + 20, y: l.list[l.index].y + 20, name: `${l.list[l.index].name} copy` }; ids.push(c.id); out = insertEl(out, c, { after: id }); } return out; });
+    change((d) => { let out = d.elements; for (const id of sel) { const l = locate(out, id); if (!l) continue; const c = { ...freshIds(l.list[l.index]), x: l.list[l.index].x + 20, y: l.list[l.index].y + 20, name: `${l.list[l.index].name} copy` }; ids.push(c.id); out = insertEl(out, c, { after: id }); } return ownValues({ ...d, elements: out }, ids); });
     setSel(ids);
   };
   const clip = useRef<GfxElement[]>([]);
@@ -136,6 +174,7 @@ function Editor({ initial }: { initial: GfxTemplate }) {
   };
 
   // the playhead runs with the animation
+  const animate = () => { change(standardAnimation); setPhase('in'); setTime(null); setPlaying(true); setPlay((p) => ({ phase: 'in', n: (p?.n ?? 0) + 1 })); };
   const [playT, setPlayT] = useState<number | null>(null);
   useEffect(() => {
     if (!playing) { setPlayT(null); return; }
@@ -158,6 +197,7 @@ function Editor({ initial }: { initial: GfxTemplate }) {
   const order = flat(doc.elements).map((x) => x.e.id).reverse();
   const step = (n: number) => { if (order.length) setSel([order[(Math.max(order.indexOf(sel[0]), n > 0 ? -1 : 0) + n + order.length) % order.length]]); };
   const flip = (k: 'hidden' | 'locked') => { const on = sel.some((id) => !locate(doc.elements, id)?.list.find((e) => e.id === id)?.[k]); setEls((els) => sel.reduce((acc, id) => mapEl(acc, id, (e) => ({ ...e, [k]: on })), els)); };
+  const showLines = (v: boolean) => { setLines(v); localStorage.setItem('gfx-timeline', v ? '1' : '0'); };
   const BGS: CanvasBg[] = ['checker', 'black', 'grey', 'white'], ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3];
   const zoomBy = (n: number) => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(z) + n))]);
   const ADD_KEYS: Record<ElementType, string> = { rect: 'KeyB', text: 'KeyT', image: 'KeyP', list: 'KeyL', ticker: 'KeyK', clock: 'KeyC', group: 'KeyG', video: 'KeyV' };
@@ -167,6 +207,8 @@ function Editor({ initial }: { initial: GfxTemplate }) {
     cmd('end', 'Animation', 'Back to the end picture', 'KeyR', () => { setTime(null); setPlaying(false); setPlay(null); }),
     cmd('air', 'Animation', 'Try on air', 'S+Enter', () => void takeTest()),
     ...ADD.map((a) => cmd(`add.${a.type}`, 'Add', a.label, ADD_KEYS[a.type], () => add(a.type))),
+    cmd('add.list', 'Add', 'Table from data', ADD_KEYS.list, () => setTable(true)),
+    cmd('timeline', 'View', 'Timeline', 'KeyM', () => showLines(!lines)),
     cmd('text', 'Elements', 'Type the text of the element', 'Enter', () => textRef.current?.focus()),
     cmd('delete', 'Elements', 'Delete', 'Delete', removeSel),
     cmd('down', 'Elements', 'Pick the next one in the list', 'PageDown', () => step(1), true),
@@ -224,6 +266,7 @@ function Editor({ initial }: { initial: GfxTemplate }) {
   return (
     <div className="flex h-[calc(100vh-3.5rem)] min-h-[560px] flex-col">
       {dialog}
+      <TableDialog open={table} onClose={() => setTable(false)} tpl={doc} onAdd={(t, id) => { change(() => t); setSel([id]); }} />
       <KeysWindow open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts · Editor" commands={commands}
         fixed={[['Ctrl+S', 'Save'], ['Ctrl+Z · Ctrl+Shift+Z', 'Undo · redo'], ['Ctrl+C · Ctrl+V · Ctrl+D', 'Copy · paste · duplicate'], ['Ctrl+A', 'Pick everything'], ['Arrows · with Shift', 'Move 1 px · 10 px'], ['Esc', 'Pick nothing'], ['Shift · Alt while dragging', 'Straight · no snapping'], ['?', 'This list']]} />
       {/* the bar */}
@@ -253,22 +296,14 @@ function Editor({ initial }: { initial: GfxTemplate }) {
 
       <div className="flex min-h-0 flex-1">
         {/* layers */}
-        <aside className="flex w-60 shrink-0 flex-col border-r border-ink-800 bg-ink-900">
-          <div className="grid grid-cols-4 gap-1 border-b border-ink-800 p-2">
-            {ADD.map((a) => <button key={a.type} onClick={() => add(a.type)} className="flex flex-col items-center gap-0.5 rounded-md border border-ink-800 bg-ink-850 py-1.5 text-[11px] text-ink-300 hover:border-accent-500 hover:text-ink-50" title={`Add a ${a.label.toLowerCase()} (${k(`add.${a.type}`)})${one && (one.e.type === 'group' || one.e.type === 'list') ? ` into ${one.e.name}` : ''}`}><span className="text-base leading-none">{a.icon}</span>{a.label}</button>)}
+        <aside className="flex w-64 shrink-0 flex-col border-r border-ink-800 bg-ink-900">
+          <div className="space-y-1 border-b border-ink-800 p-2">
+            <div className="grid grid-cols-4 gap-1">
+              {ADD.map((a) => <button key={a.type} onClick={() => add(a.type)} className="flex flex-col items-center gap-0.5 rounded-md border border-ink-800 bg-ink-850 py-1.5 text-[11px] text-ink-300 hover:border-accent-500 hover:text-ink-50" title={`Add a ${a.label.toLowerCase()} (${k(`add.${a.type}`)})${one && (one.e.type === 'group' || one.e.type === 'list') ? ` into ${one.e.name}` : ''}`}><span className="text-base leading-none">{a.icon}</span>{a.label}</button>)}
+            </div>
+            <button onClick={() => setTable(true)} title={`Results, a board, a start list: pick the table and its columns (${k('add.list')})`} className="h-8 w-full rounded-md border border-ink-800 bg-ink-850 text-xs font-semibold text-ink-200 hover:border-accent-500 hover:text-ink-50">☰ Table from data…</button>
           </div>
-          <div className="flex items-center gap-1 border-b border-ink-800 px-2 py-1 text-xs text-ink-400">
-            <span className="flex-1">Layers <span className="text-ink-600">(top is in front)</span></span>
-            <button disabled={!one} onClick={() => one && setEls((els) => moveEl(els, one.e.id, 1))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title={`Forward (${k('front')})`}>▲</button>
-            <button disabled={!one} onClick={() => one && setEls((els) => moveEl(els, one.e.id, -1))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title={`Back (${k('back')})`}>▼</button>
-            <button disabled={!one} onClick={() => one && setEls((els) => indent(els, one.e.id))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title="Into the group or list below it">→</button>
-            <button disabled={!one?.parent} onClick={() => one && setEls((els) => outdent(els, one.e.id))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title="Out of its group">←</button>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto py-1">
-            <LayerTree els={doc.elements} depth={0} sel={sel} onSelect={(id, addSel) => setSel(addSel ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : [id])} onPatch={(id, p) => patchEl(id, p)} />
-            {!doc.elements.length && <p className="px-3 py-4 text-xs text-ink-500">Empty. Add a box and a text above, or open a starter graphic and copy from it (Ctrl+C, Ctrl+V).</p>}
-          </div>
-          <div className="border-t border-ink-800 p-2 text-[11px] leading-relaxed text-ink-500">Drag to move · Shift: straight / same shape · Alt: no snapping · Arrows: 1 px (Shift 10) · {k('play')} plays · ? all shortcuts</div>
+          <Layers els={doc.elements} sel={sel} setSel={setSel} onPatch={patchEl} onRename={(e, name) => rename(e, name)} onMove={(ids, target, where) => setEls((els) => dropEls(els, ids, target, where))} />
         </aside>
 
         {/* stage and timeline */}
@@ -277,40 +312,20 @@ function Editor({ initial }: { initial: GfxTemplate }) {
             <Canvas tpl={docT} data={data} sel={sel} onSelect={(ids, a) => setSel(a && ids[0] ? (sel.includes(ids[0]) ? sel.filter((x) => x !== ids[0]) : [...sel, ids[0]]) : ids)}
               onMove={onMove} seek={seek} playKey={play} onPlayed={() => setPlaying(false)} bg={bg} bgImage={bgImage} safe={safe} zoom={zoom} onDouble={() => setTimeout(() => textRef.current?.focus(), 30)} />
           </div>
-          <div className="h-56 shrink-0">
-            <Timeline tpl={docT} phase={play && playing ? play.phase : phase} setPhase={setPhase} time={playT ?? time} setTime={(t) => { setTime(t); setPlaying(false); }} sel={sel} onSelect={(id) => setSel([id])} onAnim={onAnim} onPlay={startPlay} playing={playing} />
+          <div className={lines ? 'h-56 shrink-0' : 'shrink-0'}>
+            <Timeline open={lines} onOpen={showLines} onStandard={animate} tpl={docT} phase={play && playing ? play.phase : phase} setPhase={setPhase} time={playT ?? time} setTime={(t) => { setTime(t); setPlaying(false); }} sel={sel} onSelect={(id) => setSel([id])} onAnim={onAnim} onPlay={startPlay} playing={playing} />
           </div>
         </div>
 
         {/* inspector */}
         <aside className="w-80 shrink-0 overflow-y-auto border-l border-ink-800 bg-ink-900">
-          {one ? <ElementInspector tpl={doc} e={one.e} parent={one.parent} textRef={textRef} onChange={(p, key) => patchEl(one.e.id, p, key)} />
+          {one ? <ElementInspector key={one.e.id} tpl={doc} e={one.e} parent={one.parent} textRef={textRef} values={values} change={change} onRename={(n) => rename(one.e, n, 'rename')} onChange={(p, key) => patchEl(one.e.id, p, key)} />
             : sel.length > 1 ? <div className="p-4 text-sm text-ink-400">{sel.length} elements picked. Drag them together, line them up with the keys on top, or press Delete.</div>
-              : <GraphicInspector tpl={doc} values={values} setValues={setValues} onChange={(p, key) => change((d) => ({ ...d, ...p }), key)} />}
+              : <GraphicInspector tpl={doc} values={values} setValues={setTried} onChange={(p, key) => change((d) => ({ ...d, ...p }), key)} />}
         </aside>
       </div>
     </div>
   );
-}
-
-function LayerTree({ els, depth, sel, onSelect, onPatch }: { els: GfxElement[]; depth: number; sel: string[]; onSelect: (id: string, add: boolean) => void; onPatch: (id: string, p: Partial<GfxElement>) => void }) {
-  const ICON: Record<string, string> = { rect: '▭', text: 'T', image: '▣', list: '☰', ticker: '⇠', clock: '◷', group: '⧉', video: '▶' };
-  return <>
-    {[...els].reverse().map((e) => (
-      <div key={e.id}>
-        <div className={cx('group flex h-7 items-center gap-1.5 pr-1.5 text-xs', sel.includes(e.id) ? 'bg-accent-500/20 text-accent-100' : 'text-ink-300 hover:bg-ink-800')} style={{ paddingLeft: 8 + depth * 14 }}>
-          <button className="flex min-w-0 flex-1 items-center gap-1.5 text-left" onClick={(ev) => onSelect(e.id, ev.shiftKey || ev.metaKey || ev.ctrlKey)}>
-            <span className="w-3.5 text-center text-ink-500">{ICON[e.type]}</span>
-            <span className={cx('truncate', e.hidden && 'line-through opacity-50')}>{e.name}</span>
-            {e.showIf && <span className="text-[9px] text-amber-400" title={`Shown only when ${e.showIf}`}>if</span>}
-          </button>
-          <button className={cx('px-0.5', e.locked ? 'text-amber-300' : 'text-ink-600 opacity-0 group-hover:opacity-100')} onClick={() => onPatch(e.id, { locked: !e.locked })} title={e.locked ? 'Locked: cannot be moved on the stage' : 'Lock'}>{e.locked ? '🔒' : '🔓'}</button>
-          <button className={cx('px-0.5', e.hidden ? 'text-ink-500' : 'text-ink-600 opacity-0 group-hover:opacity-100')} onClick={() => onPatch(e.id, { hidden: !e.hidden })} title={e.hidden ? 'Hidden: not drawn on air' : 'Hide'}>{e.hidden ? '◌' : '◉'}</button>
-        </div>
-        {e.children && <LayerTree els={e.children} depth={depth + 1} sel={sel} onSelect={onSelect} onPatch={onPatch} />}
-      </div>
-    ))}
-  </>;
 }
 
 export const deleteTemplate = (id: string, force = false) => api.del(`/api/gfx/templates/${id}${force ? '?force=1' : ''}`);

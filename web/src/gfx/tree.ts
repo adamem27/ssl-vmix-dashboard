@@ -93,3 +93,24 @@ export function flat(els: GfxElement[], depth = 0, out: { e: GfxElement; depth: 
   for (const e of els) { out.push({ e, depth, parent }); if (e.children) flat(e.children, depth + 1, out, e); }
   return out;
 }
+
+/** Dragged in the layer list: into a group or list (on top of it), or above / below another element. Keeps the place on screen. */
+export function dropEls(els: GfxElement[], ids: string[], target: string, where: 'above' | 'below' | 'into'): GfxElement[] {
+  // what is dragged with its own parent goes with it; nothing goes into itself
+  const top = ids.filter((id) => !ids.some((p) => p !== id && locate(locate(els, p)?.list.find((e) => e.id === p)?.children ?? [], id)));
+  if (top.some((id) => id === target || locate(locate(els, id)?.list.find((e) => e.id === id)?.children ?? [], target))) return els;
+  const moved = flat(els).filter((x) => top.includes(x.e.id)).map((x) => ({ e: x.e, b: absBox(els, x.e.id)! }));
+  const loc = locate(els, target);
+  if (!loc || !moved.length) return els;
+  const into = where === 'into' ? loc.list[loc.index] : loc.parent;
+  const o = into ? absBox(els, into.id)! : { x: 0, y: 0 };
+  const put = moved.map(({ e, b }) => ({ ...e, x: b.x - o.x, y: b.y - o.y }));
+  const rest = removeEls(els, new Set(top));
+  if (where === 'into') return mapEl(rest, target, (p) => ({ ...p, children: [...(p.children ?? []), ...put] }));
+  const ins = (list: GfxElement[]): GfxElement[] => {
+    const i = list.findIndex((e) => e.id === target);
+    if (i >= 0) { const at = where === 'above' ? i + 1 : i; return [...list.slice(0, at), ...put, ...list.slice(at)]; } // the list shows the front one first
+    return list.map((e) => e.children ? { ...e, children: ins(e.children) } : e);
+  };
+  return ins(rest);
+}

@@ -47,6 +47,8 @@ import { overview } from './services/overview.js';
 import * as gen from './services/general.js';
 import { jsonCaptains, jsonFleetSet, jsonIndex, jsonPeople, jsonSailors, jsonSchedule, jsonTeams, jsonWeather } from './services/jsonExport.js';
 import { todayIn } from './services/dates.js';
+import { showDataFields } from './services/showData.js';
+import { tickerAuto } from './services/groups.js';
 import { versionInfo } from './version.js';
 import { applyGoldCupAll, PRESETS } from './services/presets.js';
 import { isWindowsPath, joinVmixPath, validateEnteredPath } from './services/paths.js';
@@ -594,15 +596,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   // HTML graphics: graphics, playlists and the transparent output page for vMix, OBS or key & fill
   const gfx = deps.gfx ?? createGfx(ctx, { stateFile: path.join(path.dirname(deps.assetsDir), 'gfx-live.json'), enabled: () => graphicsOn(db) });
   gfx.data.extra = () => (trackingOn(db) ? tracking.sheets() : []);
+  gfx.data.titles = (id) => {
+    if (id.startsWith('trk_')) return trackingOn(db) ? tracking.titleFields(id) : null;
+    const e = activeEvent(db);
+    return showDataFields(ctx, id, { eventId: e.id, today: todayIn(e.timezone), auto: tickerAuto(db, e), tickerText: show.tickerText() });
+  };
+  const gtzip = new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts());
   gfx.live.start();
   app.addHook('onClose', async () => gfx.live.stop());
-  registerGfxRoutes(app, ctx, gfx, deps.webDist);
+  registerGfxRoutes(app, ctx, gfx, deps.webDist, fetch, gtzip);
   registerModules(app, db, [racing, tracking], () => { void gfx.live.recue(); });
   registerPublicSite(app, ctx, racing.live, deps.webDist);
   attachFeed(app.server, racing.live, (req) => !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password), () => Math.round(tracking.config.delayS * 1000));
   attachRelay(app.server, ctx, { password, command: (imei, text) => racing.passCommand(imei, text), copy: racing.isCopy ? () => racing.live.invalidate() : null });
   registerDrawRoutes(app, ctx, deps.draw ?? new Draw(ctx), fetch, matchboard);
-  registerGtzipRoutes(app, new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts()));
+  registerGtzipRoutes(app, gtzip);
 
   // ---------- mirror of the assets folder for the vMix machine (vmix-sync) ----------
   // The sync program polls the manifest every few seconds; its last visit is the vMix machine's heartbeat.

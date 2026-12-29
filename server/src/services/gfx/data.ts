@@ -3,11 +3,12 @@
 import path from 'node:path';
 import { getSetting } from '../../db/db.js';
 import type { AssetCtx } from '../assets.js';
+import { titleKey } from './fromTitle.js';
 import { localCandidate } from '../paths.js';
 import { isTrackingSheet, type LiveSheet } from '../tracking/sheets.js';
 import { allSheets } from '../workbook.js';
 
-export interface Source { key: string; kind: 'sheet' | 'url'; sheet?: string; column?: string; value?: string; many?: boolean; sortBy?: string; limit?: number; url?: string; path?: string }
+export interface Source { key: string; kind: 'sheet' | 'url' | 'title'; sheet?: string; column?: string; value?: string; many?: boolean; sortBy?: string; limit?: number; row?: number; url?: string; path?: string }
 type Row = Record<string, string>;
 
 /** {{key}} with the values typed in (the server needs only this much of the placeholders). */
@@ -21,6 +22,8 @@ export class GfxDataSource {
   private urls = new Map<string, { at: number; data: unknown; pending?: Promise<unknown> }>();
   /** sheets that change by the second (the race of TRACKING GFX): asked for only by name, never kept */
   extra: (() => LiveSheet[]) | null = null;
+  /** the fields the dashboard sends to a vMix title (Show control's graphic id), as "POS 1.Text" → value */
+  titles: ((graphic: string) => Map<string, string> | null) | null = null;
   constructor(private ctx: AssetCtx, private fetcher: typeof fetch = fetch) {}
 
   /** A picture path of a sheet → /gfx/asset/… (only inside the assets folder). */
@@ -49,6 +52,13 @@ export class GfxDataSource {
     return rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => { const t = String(v ?? ''); return [k, looksLikePath(t) ? this.assetUrl(t) : t]; })));
   }
   private live(): LiveSheet[] { try { return (this.extra?.() ?? []).map((s) => ({ ...s, rows: this.pictures(s.rows) })); } catch { return []; } }
+  /** The same as one row, by loose names (pos1): text and picture fields. */
+  title(graphic: string): Row {
+    try {
+      const f = [...(this.titles?.(graphic) ?? [])].filter(([k]) => /\.(Text|Source)$/.test(k) && !k.startsWith('~'));
+      return this.pictures([Object.fromEntries(f.map(([k, v]) => [titleKey(k), v]))])[0];
+    } catch { return {}; }
+  }
   /** What a template can pick from: each sheet's columns and a few rows. */
   catalog() {
     return [...this.sheets().entries()].map(([name, rows]) => ({ name, columns: rows[0] ? Object.keys(rows[0]) : [], count: rows.length, sample: rows.slice(0, 3) }))
@@ -86,6 +96,7 @@ export class GfxDataSource {
         out[s.key] = s.many ? (Array.isArray(d) ? d.slice(0, s.limit || 1000) : []) : (Array.isArray(d) ? d[0] ?? {} : d ?? {});
         continue;
       }
+      if (s.kind === 'title') { out[s.key] = this.title(s.sheet ?? ''); continue; }
       let rows = race?.get(s.sheet ?? '') ?? this.sheets().get(s.sheet ?? '') ?? [];
       const want = fillValues(s.value, values).trim().toLowerCase();
       if (s.column) rows = rows.filter((r) => String(r[s.column!] ?? '').trim().toLowerCase() === want);
@@ -99,7 +110,7 @@ export class GfxDataSource {
         });
       }
       if (s.limit) rows = rows.slice(0, s.limit);
-      out[s.key] = s.many ? rows : rows[0] ?? {};
+      out[s.key] = s.many ? rows : rows[(s.row ?? 1) - 1] ?? {};
     }
     return out;
   }

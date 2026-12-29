@@ -361,7 +361,7 @@ export class GfxLive {
 
   // ---------- time ----------
   /** something on air or cued shows the race: read every second, as the tracking is */
-  private racing() { return [...this.s.program, ...this.cueAirs].some((l) => l.state === 'in' && (l.template.sources ?? []).some((x: any) => isTrackingSheet(x.sheet))); }
+  private racing() { return [...this.s.program, ...this.cueAirs].some((l) => l.state === 'in' && (l.template.sources ?? []).some((x: any) => isTrackingSheet(x.sheet) || (x.kind === 'title' && /^trk_/.test(x.sheet ?? '')))); }
   private async tick() {
     const t = this.now();
     let dirty = false;

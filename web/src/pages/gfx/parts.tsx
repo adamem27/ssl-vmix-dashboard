@@ -15,7 +15,7 @@ export function useGfxFonts() {
     for (const f of g.data?.fonts ?? []) {
       if (loaded.has(f.url)) continue;
       loaded.add(f.url);
-      try { const ff = new FontFace(f.family, `url(${f.url})`); document.fonts.add(ff); void ff.load(); } catch { /* skipped */ }
+      try { const ff = new FontFace(f.family, `url(${f.url})`, f.weight ? { weight: f.weight } : {}); document.fonts.add(ff); void ff.load(); } catch { /* skipped */ }
     }
   }, [g.data?.fonts]);
   return g.data?.fonts ?? [];

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { closestCenter, DndContext, DragEndEvent, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { Icon, Menu, PageHead, Search, Tabs } from '../../components/kit';
 import { Button, cx, Empty, ErrorBox, fmtBytes, Loading, Modal, useConfirm, useToast } from '../../components/ui';
@@ -57,6 +58,7 @@ function Library() {
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('');
   const file = useRef<HTMLInputElement>(null);
+  const [titles, setTitles] = useState(false);
   const all = gfx.data!.templates;
   const cats = [...new Set(all.map((t) => t.category || 'Other'))].sort();
   const list = all.filter((t) => (!cat || (t.category || 'Other') === cat) && (!q || `${t.name} ${t.category} ${t.notes ?? ''}`.toLowerCase().includes(q.toLowerCase())));
@@ -76,6 +78,7 @@ function Library() {
   return (
     <div className="space-y-3">
       {dialog}
+      <TitlePicker open={titles} onClose={() => setTitles(false)} />
       <div className="flex flex-wrap items-center gap-2">
         <Search value={q} onChange={setQ} placeholder="Find a graphic" />
         <select className="input !h-8 !w-auto !py-0 text-sm" value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category"><option value="">Every category</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select>
@@ -86,6 +89,7 @@ function Library() {
             { label: 'Export every graphic and playlist', href: '/api/gfx/export' },
             { label: 'Add the starter graphics again', onClick: () => void api.post<{ added: number }>('/api/gfx/starters').then((r) => { void acts.refresh(); toast.ok(r.added ? `${r.added} added.` : 'They are all there.'); }) },
           ]} />
+          <Button onClick={() => setTitles(true)}>From a GT title…</Button>
           <Button variant="primary" onClick={() => void create()}><Icon name="plus" size={15} /> New graphic</Button>
         </div>
       </div>
@@ -111,6 +115,42 @@ function Library() {
         </div>
       )}
     </div>
+  );
+}
+
+/** The titles of the GTZIP editor: one click makes the same graphic here. */
+function TitlePicker({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const nav = useNavigate(), toast = useToast(), acts = useGfxActions(), qc = useQueryClient();
+  const q = useQuery({ queryKey: ['gtzip'], queryFn: () => api.get<{ templates: { id: string; name: string; scene?: string | null }[] }>('/api/gtzip'), enabled: open });
+  const [find, setFind] = useState(''), [busy, setBusy] = useState('');
+  const file = useRef<HTMLInputElement>(null);
+  const use = async (id: string) => {
+    setBusy(id);
+    try {
+      const r = await api.post<{ template: GfxTemplate; data: string; notes: string[] }>('/api/gfx/from-title', { template: id });
+      await acts.refresh();
+      toast.ok(r.data ? `Made, with the data of ${r.data} connected.` : 'Made. Its texts are filled in by the operator, or connect them to data.');
+      nav(`/gfx/edit/${r.template.id}`);
+    } catch (e) { toast.error(e); } finally { setBusy(''); }
+  };
+  const upload = async (f: File) => { setBusy('file'); try { const t = await api.upload<{ id: string }>('/api/gtzip/templates', f); void qc.invalidateQueries({ queryKey: ['gtzip'] }); await use(t.id); } catch (e) { toast.error(e); setBusy(''); } };
+  const list = (q.data?.templates ?? []).filter((t) => t.name.toLowerCase().includes(find.toLowerCase()));
+  return (
+    <Modal open={open} onClose={onClose} title="A graphic from a GT title" wide>
+      <div className="space-y-3">
+        <p className="text-sm text-ink-400">Its layers, texts and animations come along. The title itself stays as it is, in the GTZIP editor and in vMix.</p>
+        <div className="flex items-center gap-2"><Search value={find} onChange={setFind} placeholder="Find a title" />
+          <input ref={file} type="file" hidden accept=".gtzip" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} />
+          <Button className="ml-auto" busy={busy === 'file'} onClick={() => file.current?.click()}>From a .gtzip file…</Button></div>
+        {q.isLoading ? <Loading /> : <div className="grid max-h-[55vh] grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3">
+          {list.map((t) => <button key={t.id} disabled={!!busy} onClick={() => void use(t.id)} className="overflow-hidden rounded-md border border-ink-800 bg-ink-850 text-left hover:border-accent-500 disabled:opacity-50">
+            <span className="block aspect-video bg-ink-950"><img src={`/api/gtzip/templates/${t.id}/thumbnail`} alt="" className="h-full w-full object-contain" onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} /></span>
+            <span className="block truncate px-2 py-1.5 text-xs font-medium text-ink-100">{busy === t.id ? 'Opening…' : t.name}</span>
+          </button>)}
+          {!list.length && <p className="col-span-full py-6 text-center text-sm text-ink-500">{find ? 'No title has this name.' : 'No titles in the GTZIP editor yet. Pick a .gtzip file above.'}</p>}
+        </div>}
+      </div>
+    </Modal>
   );
 }
 

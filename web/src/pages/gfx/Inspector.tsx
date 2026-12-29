@@ -5,6 +5,7 @@ import { Popover } from '../../components/kit';
 import { cx } from '../../components/ui';
 import { NO_ANIM, placeholdersIn } from '../../gfx/model';
 import type { Anim, AnimPreset, ChangePreset, Dir, Ease, FieldType, GfxElement, GfxField, GfxSource, GfxTemplate, LoopPreset } from '../../gfx/types';
+import { ContentBox, ListRows } from './Content';
 import { useGfx, useGfxData } from './data';
 import { ColorField, NumberField, ValuesForm } from './parts';
 
@@ -39,6 +40,7 @@ const CHANGES: [ChangePreset, string][] = [['crossfade', 'Cross-fade'], ['slideU
 
 function AnimEditor({ a, onChange, list }: { a: Anim; onChange: (p: Partial<Anim>) => void; list?: boolean }) {
   const p = a?.preset ?? 'none';
+  const [more, setMore] = useState(false);
   return (
     <div className="space-y-1.5">
       <Row label="Effect"><Sel value={p} onChange={(v) => onChange({ preset: v, dur: a.dur || 400 })} options={PRESETS} /></Row>
@@ -48,11 +50,13 @@ function AnimEditor({ a, onChange, list }: { a: Anim; onChange: (p: Partial<Anim
           <Row narrow label="Delay"><NumberField value={a.delay} onChange={(v) => onChange({ delay: v })} step={50} min={0} suffix="ms" /></Row>
           <Row narrow label="Length"><NumberField value={a.dur} onChange={(v) => onChange({ dur: v })} step={50} min={0} suffix="ms" /></Row>
         </Pair>
+        {more ? <>
         <Row label="Easing"><Sel value={a.ease} onChange={(v) => onChange({ ease: v })} options={EASES} /></Row>
         {['slide', 'slideFade', 'letters'].includes(p) && <Row label="Distance"><NumberField value={a.dist ?? 40} onChange={(v) => onChange({ dist: v })} step={5} suffix="px" /></Row>}
         {p === 'scale' && <Row label="From"><NumberField value={a.dist ?? 60} onChange={(v) => onChange({ dist: v })} step={5} min={0} max={300} suffix="%" /></Row>}
         {p === 'blur' && <Row label="Blur"><NumberField value={a.dist ?? 24} onChange={(v) => onChange({ dist: v })} step={2} min={0} suffix="px" /></Row>}
         {(list || p === 'letters') && <Row label={list ? 'Row after' : 'Letter after'}><NumberField value={a.stagger ?? (p === 'letters' ? 25 : 0)} onChange={(v) => onChange({ stagger: v })} step={10} min={0} suffix="ms" /></Row>}
+        </> : <button className="text-[11px] text-ink-500 hover:text-ink-200" onClick={() => setMore(true)}>More…</button>}
       </>}
     </div>
   );
@@ -86,39 +90,36 @@ export function DataPicker({ tpl, onPick, inList }: { tpl: GfxTemplate; onPick: 
   );
 }
 
-export function ElementInspector({ tpl, e, parent, onChange, textRef }: { tpl: GfxTemplate; e: GfxElement; parent: GfxElement | null; onChange: (p: Partial<GfxElement>, key?: string) => void; textRef?: React.Ref<HTMLTextAreaElement> }) {
+export function ElementInspector({ tpl, e, parent, onChange, textRef, values, change, onRename }: { values: Record<string, string>; change: (f: (t: GfxTemplate) => GfxTemplate, key?: string) => void; onRename: (n: string) => void; tpl: GfxTemplate; e: GfxElement; parent: GfxElement | null; onChange: (p: Partial<GfxElement>, key?: string) => void; textRef?: React.Ref<HTMLTextAreaElement> }) {
   const gfx = useGfx();
   const fonts = ['Inter Variable', 'Archivo Variable', 'Arial', 'Georgia', 'Impact', ...(gfx.data?.fonts.map((f) => f.family) ?? [])];
-  const media = (gfx.data?.files ?? []).filter((f) => (e.type === 'video' ? f.kind === 'video' : f.kind === 'image'));
+  const media = e.type === 'image' || e.type === 'video';
   const isText = e.type === 'text' || e.type === 'ticker' || e.type === 'clock';
   const listParent = parent?.type === 'list' ? parent : null;
+  const listSheet = tpl.sources.some((s) => s.kind === 'sheet' && s.key === (e.source ?? '').replace(/[{}\s]/g, ''));
   const set = (k: keyof GfxElement) => (v: unknown) => onChange({ [k]: v } as Partial<GfxElement>, `${e.id}.${String(k)}`);
   return (
     <div className="text-sm">
       <div className="flex items-center gap-2 border-b border-ink-800 p-3">
-        <input className="input !h-8 !py-0 font-semibold" value={e.name} onChange={(ev) => set('name')(ev.target.value)} aria-label="Name" />
+        <input className="input !h-8 !py-0 font-semibold" value={e.name} onChange={(ev) => onRename(ev.target.value)} aria-label="Name" />
         <span className="rounded bg-ink-800 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-400">{e.type}</span>
       </div>
       {listParent && <p className="border-b border-ink-800 bg-accent-500/10 px-3 py-2 text-xs text-accent-200">Part of each row of <b>{listParent.name}</b>: drawn once per row, here in the first one. Its place counts from the row.</p>}
 
-      <Section title="Position & size">
-        <Pair>
-          <Row narrow label="X"><NumberField value={e.x} onChange={set('x')} /></Row>
-          <Row narrow label="Y"><NumberField value={e.y} onChange={set('y')} /></Row>
-          <Row narrow label="Width"><NumberField value={e.w} onChange={set('w')} min={1} /></Row>
-          <Row narrow label="Height"><NumberField value={e.h} onChange={set('h')} min={1} /></Row>
-          <Row narrow label="Rotate"><NumberField value={e.rotation} onChange={set('rotation')} suffix="°" /></Row>
-          <Row narrow label="Slant"><NumberField value={e.skew ?? 0} onChange={set('skew')} suffix="°" min={-45} max={45} /></Row>
-        </Pair>
-        <Row label="Opacity"><input type="range" min={0} max={1} step={0.01} value={e.opacity ?? 1} onChange={(ev) => set('opacity')(Number(ev.target.value))} className="w-full accent-accent-500" /></Row>
-      </Section>
+      {e.type !== 'clock' && (isText || media) && <Section title={e.type === 'ticker' ? 'News' : 'Shows'}>
+        <ContentBox tpl={tpl} e={e} list={listParent} values={values} onChange={change} textRef={textRef} raw={isText ? <>
+          <div className="flex items-center justify-between"><span className="text-xs text-ink-400">Text with data in it</span><DataPicker tpl={tpl} inList={listParent} onPick={(t) => set('text')((e.text ?? '') + t)} /></div>
+          <textarea ref={textRef} className="input min-h-[64px] font-mono text-xs" value={e.text ?? ''} onChange={(ev) => set('text')(ev.target.value)} spellCheck={false} />
+        </> : <>
+          <div className="flex items-center justify-between"><span className="text-xs text-ink-400">Web address or data</span><DataPicker tpl={tpl} inList={listParent} onPick={(t) => set('src')(t)} /></div>
+          <input className="input !h-8 !py-0 font-mono text-xs" value={e.src ?? ''} onChange={(ev) => set('src')(ev.target.value)} placeholder="https://…" spellCheck={false} />
+        </>} />
+        {media && <Row label="Fit"><Sel value={e.objectFit ?? 'contain'} onChange={set('objectFit')} options={[['contain', 'Whole picture'], ['cover', 'Fill the box (crop)'], ['fill', 'Stretch']] as const} /></Row>}
+        {e.type === 'video' && <label className="flex items-center gap-1.5 text-xs text-ink-300"><input type="checkbox" checked={e.loopVideo !== false} onChange={(ev) => set('loopVideo')(ev.target.checked)} /> Loop</label>}
+      </Section>}
 
       {isText && (
-        <Section title={e.type === 'clock' ? 'Clock' : 'Text'}>
-          {e.type !== 'clock' && <>
-            <div className="flex items-center justify-between"><span className="text-xs text-ink-400">{e.type === 'ticker' ? 'News, one per line' : 'Text'}</span><DataPicker tpl={tpl} inList={listParent} onPick={(t) => set('text')((e.text ?? '') + t)} /></div>
-            <textarea ref={textRef} className="input min-h-[64px] font-mono text-xs" value={e.text ?? ''} onChange={(ev) => set('text')(ev.target.value)} spellCheck={false} />
-          </>}
+        <Section title={e.type === 'clock' ? 'Clock' : 'Text style'}>
           {e.type === 'clock' && <>
             <Row label="Shows"><Sel value={e.clock ?? 'time'} onChange={set('clock')} options={[['time', 'Time of day'], ['countdown', 'Countdown'], ['race', 'Race clock: to the start, then since it'], ['stopwatch', 'Time since the take']] as const} /></Row>
             <Row label="Format"><input className="input !h-7 !py-0 font-mono text-xs" value={e.clockFormat ?? ''} placeholder={e.clock === 'time' ? 'HH:mm' : 'mm:ss'} onChange={(ev) => set('clockFormat')(ev.target.value)} /></Row>
@@ -129,8 +130,6 @@ export function ElementInspector({ tpl, e, parent, onChange, textRef }: { tpl: G
           <Pair>
             <Row narrow label="Size"><NumberField value={e.size} onChange={set('size')} min={4} suffix="px" /></Row>
             <Row narrow label="Weight"><Sel value={String(e.weight ?? 700) as '700'} onChange={(v) => set('weight')(Number(v))} options={[['300', 'Light'], ['400', 'Regular'], ['500', 'Medium'], ['600', 'Semibold'], ['700', 'Bold'], ['800', 'Extra bold'], ['900', 'Black']] as const} /></Row>
-            <Row narrow label="Spacing"><NumberField value={e.spacing ?? 0} onChange={set('spacing')} step={0.5} suffix="px" /></Row>
-            <Row narrow label="Line"><NumberField value={e.lineHeight ?? 1.1} onChange={set('lineHeight')} step={0.05} min={0.5} max={3} /></Row>
           </Pair>
           <Row label="Colour"><ColorField value={e.color} onChange={set('color')} /></Row>
           <Row label="Align">
@@ -144,7 +143,6 @@ export function ElementInspector({ tpl, e, parent, onChange, textRef }: { tpl: G
             <label className="flex items-center gap-1.5"><input type="checkbox" checked={!!e.italic} onChange={(ev) => set('italic')(ev.target.checked)} /> Italic</label>
             {e.type === 'text' && <label className="flex items-center gap-1.5" title="A long name gets a smaller font instead of going out of the box"><input type="checkbox" checked={e.fit === 'shrink'} onChange={(ev) => set('fit')(ev.target.checked ? 'shrink' : 'none')} /> Shrink to fit</label>}
           </div>
-          <Row label="Inner gap"><NumberField value={e.padX ?? 0} onChange={set('padX')} min={0} suffix="px" /></Row>
           {e.type === 'ticker' && <>
             <Row label="Moves"><Sel value={e.tickerMode ?? 'crawl'} onChange={set('tickerMode')} options={[['crawl', 'Crawl (right to left)'], ['flip', 'One at a time']] as const} /></Row>
             {e.tickerMode === 'flip' ? <Row label="Each"><NumberField value={e.flipSeconds ?? 5} onChange={set('flipSeconds')} min={1.5} step={0.5} suffix="s" /></Row>
@@ -156,33 +154,30 @@ export function ElementInspector({ tpl, e, parent, onChange, textRef }: { tpl: G
         </Section>
       )}
 
-      {(e.type === 'image' || e.type === 'video') && (
-        <Section title={e.type === 'video' ? 'Video' : 'Picture'}>
-          <div className="flex items-center justify-between"><span className="text-xs text-ink-400">File, web address or data</span><DataPicker tpl={tpl} inList={listParent} onPick={(t) => set('src')(t)} /></div>
-          <select className="input !h-8 !py-0 text-xs" value={media.some((f) => f.name === e.src) ? e.src : ''} onChange={(ev) => set('src')(ev.target.value)}>
-            <option value="">{e.src && !media.some((f) => f.name === e.src) ? '(data or web address below)' : '— pick a file —'}</option>
-            {media.map((f) => <option key={f.name} value={f.name}>{f.name}</option>)}
-          </select>
-          <input className="input !h-7 !py-0 font-mono text-xs" value={e.src ?? ''} onChange={(ev) => set('src')(ev.target.value)} placeholder="{{team.Flag big}} or https://…" spellCheck={false} />
-          <Row label="Fit"><Sel value={e.objectFit ?? 'contain'} onChange={set('objectFit')} options={[['contain', 'Whole picture'], ['cover', 'Fill the box (crop)'], ['fill', 'Stretch']] as const} /></Row>
-          {e.type === 'video' && <label className="flex items-center gap-1.5 text-xs text-ink-300"><input type="checkbox" checked={e.loopVideo !== false} onChange={(ev) => set('loopVideo')(ev.target.checked)} /> Loop (WebM keeps its transparency)</label>}
-        </Section>
-      )}
-
       {e.type === 'list' && (
-        <Section title="List">
-          <p className="text-xs text-ink-400">Its elements are drawn once for each row of the source. Put them into the list with the layer list's → key.</p>
-          <Row label="Rows from"><Sel value={(e.source ?? 'rows') as string} onChange={set('source')} options={[...new Set([e.source ?? 'rows', ...tpl.sources.filter((s) => s.many).map((s) => s.key), ...tpl.fields.filter((f) => f.type === 'list' || f.type === 'longtext').map((f) => f.key)])].map((k) => [k, k] as const)} /></Row>
+        <Section title="Table">
+          <ListRows tpl={tpl} e={e} onChange={change} />
+          {!listSheet && <Row label="Rows from"><Sel value={(e.source ?? 'rows') as string} onChange={set('source')} options={[...new Set([e.source ?? 'rows', ...tpl.sources.filter((s) => s.many).map((s) => s.key), ...tpl.fields.filter((f) => f.type === 'list' || f.type === 'longtext').map((f) => f.key)])].map((k) => [k, k] as const)} /></Row>}
           <Pair>
-            <Row narrow label="Rows max"><NumberField value={e.max ?? 8} onChange={set('max')} min={1} max={100} /></Row>
-            <Row narrow label="Row size"><NumberField value={e.rowSize ?? 50} onChange={set('rowSize')} min={1} suffix="px" /></Row>
+            <Row narrow label="Rows"><NumberField value={e.max ?? 8} onChange={set('max')} min={1} max={100} /></Row>
+            <Row narrow label="Height"><NumberField value={e.rowSize ?? 50} onChange={set('rowSize')} min={1} suffix="px" /></Row>
             <Row narrow label="Gap"><NumberField value={e.gap ?? 0} onChange={set('gap')} min={0} suffix="px" /></Row>
-            <Row narrow label="Rows go"><Sel value={e.vertical === false ? 'h' : 'v'} onChange={(v) => set('vertical')(v === 'v')} options={[['v', 'Down'], ['h', 'Across']] as const} /></Row>
+            <Row narrow label="Go"><Sel value={e.vertical === false ? 'h' : 'v'} onChange={(v) => set('vertical')(v === 'v')} options={[['v', 'Down'], ['h', 'Across']] as const} /></Row>
           </Pair>
+          <p className="text-xs text-ink-500">What is inside the table is drawn once for each row. Pick it in the layers to change it.</p>
         </Section>
       )}
 
-      <Section title="Look" open={e.type === 'rect'}>
+      <Section title="Position & size">
+        <Pair>
+          <Row narrow label="X"><NumberField value={e.x} onChange={set('x')} /></Row>
+          <Row narrow label="Y"><NumberField value={e.y} onChange={set('y')} /></Row>
+          <Row narrow label="Width"><NumberField value={e.w} onChange={set('w')} min={1} /></Row>
+          <Row narrow label="Height"><NumberField value={e.h} onChange={set('h')} min={1} /></Row>
+        </Pair>
+      </Section>
+
+      <Section title="Look" open={e.type === 'rect' || e.type === 'group'}>
         <Row label="Fill"><Sel value={e.fill?.kind ?? 'none'} onChange={(v) => onChange({ fill: { ...e.fill, kind: v } }, `${e.id}.fill`)} options={[['none', 'None'], ['solid', 'Colour'], ['linear', 'Gradient'], ['radial', 'Round gradient']] as const} /></Row>
         {e.fill?.kind !== 'none' && <Row label="Colour"><ColorField value={e.fill?.color} onChange={(v) => onChange({ fill: { ...e.fill, color: v } }, `${e.id}.fill`)} /></Row>}
         {(e.fill?.kind === 'linear' || e.fill?.kind === 'radial') && <>
@@ -190,7 +185,7 @@ export function ElementInspector({ tpl, e, parent, onChange, textRef }: { tpl: G
           {e.fill.kind === 'linear' && <Row label="Angle"><NumberField value={e.fill.angle} onChange={(v) => onChange({ fill: { ...e.fill, angle: v } }, `${e.id}.fill`)} suffix="°" /></Row>}
         </>}
         <Pair>
-          <Row narrow label="Corners"><NumberField value={e.radius ?? 0} onChange={set('radius')} min={0} suffix="px" /></Row>
+          <Row narrow label="Round"><NumberField value={e.radius ?? 0} onChange={set('radius')} min={0} suffix="px" /></Row>
           <Row narrow label="Border"><NumberField value={e.border?.width ?? 0} onChange={(v) => onChange({ border: { ...e.border, width: v } }, `${e.id}.border`)} min={0} suffix="px" /></Row>
         </Pair>
         {(e.border?.width ?? 0) > 0 && <Row label="Border col."><ColorField value={e.border.color} onChange={(v) => onChange({ border: { ...e.border, color: v } }, `${e.id}.border`)} /></Row>}
@@ -201,17 +196,27 @@ export function ElementInspector({ tpl, e, parent, onChange, textRef }: { tpl: G
           <NumberField value={e.shadow.blur} onChange={(v) => onChange({ shadow: { ...e.shadow, blur: v } }, `${e.id}.sh`)} title="Blur" min={0} suffix="blur" />
           <div className="col-span-3"><ColorField value={e.shadow.color} onChange={(v) => onChange({ shadow: { ...e.shadow, color: v } }, `${e.id}.sh`)} /></div>
         </div>}
-        <label className="flex items-center gap-1.5 text-xs text-ink-300" title="What moves out of the box is not seen: text sliding in from under a bar"><input type="checkbox" checked={!!e.clip} onChange={(ev) => set('clip')(ev.target.checked)} /> Hide what goes out of the box</label>
-        <Row label="Blend"><Sel value={(e.blend ?? 'normal') as string} onChange={(v) => set('blend')(v === 'normal' ? undefined : v)} options={[['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light']] as const} /></Row>
       </Section>
 
-      <Section title="In">
+      <Section title="Animation">
+        <p className="text-xs font-semibold text-ink-300">In</p>
         <AnimEditor a={e.in ?? NO_ANIM} list={e.type === 'list'} onChange={(p) => onChange({ in: { ...(e.in ?? NO_ANIM), ...p } }, `${e.id}.in`)} />
-      </Section>
-      <Section title="Out">
+        <p className="pt-1 text-xs font-semibold text-ink-300">Out</p>
         <AnimEditor a={e.out ?? NO_ANIM} list={e.type === 'list'} onChange={(p) => onChange({ out: { ...(e.out ?? NO_ANIM), ...p } }, `${e.id}.out`)} />
       </Section>
-      <Section title="While on air" open={false}>
+      <Section title="Advanced" open={false}>
+        <Pair>
+          <Row narrow label="Rotate"><NumberField value={e.rotation} onChange={set('rotation')} suffix="°" /></Row>
+          <Row narrow label="Slant"><NumberField value={e.skew ?? 0} onChange={set('skew')} suffix="°" min={-45} max={45} /></Row>
+          {isText && <>
+            <Row narrow label="Spacing"><NumberField value={e.spacing ?? 0} onChange={set('spacing')} step={0.5} suffix="px" /></Row>
+            <Row narrow label="Line"><NumberField value={e.lineHeight ?? 1.1} onChange={set('lineHeight')} step={0.05} min={0.5} max={3} /></Row>
+          </>}
+        </Pair>
+        {isText && <Row label="Inner gap"><NumberField value={e.padX ?? 0} onChange={set('padX')} min={0} suffix="px" /></Row>}
+        <Row label="Opacity"><input type="range" min={0} max={1} step={0.01} value={e.opacity ?? 1} onChange={(ev) => set('opacity')(Number(ev.target.value))} className="w-full accent-accent-500" /></Row>
+        <Row label="Blend"><Sel value={(e.blend ?? 'normal') as string} onChange={(v) => set('blend')(v === 'normal' ? undefined : v)} options={[['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay'], ['soft-light', 'Soft light']] as const} /></Row>
+        <label className="flex items-center gap-1.5 text-xs text-ink-300" title="What moves out of the box is not seen: text sliding in from under a bar"><input type="checkbox" checked={!!e.clip} onChange={(ev) => set('clip')(ev.target.checked)} /> Hide what goes out of the box</label>
         <Row label="Loop"><Sel value={e.loop?.preset ?? 'none'} onChange={(v) => onChange({ loop: { ...e.loop, dur: e.loop?.dur || 2000, delay: e.loop?.delay ?? 0, preset: v } })} options={LOOPS} /></Row>
         {e.loop?.preset && e.loop.preset !== 'none' && <Pair>
           <Row narrow label="Every"><NumberField value={e.loop.dur} onChange={(v) => onChange({ loop: { ...e.loop, dur: v } }, `${e.id}.loop`)} min={100} step={100} suffix="ms" /></Row>
@@ -230,6 +235,7 @@ const FIELD_TYPES: [FieldType, string][] = [['text', 'Text'], ['longtext', 'Long
 
 export function GraphicInspector({ tpl, onChange, values, setValues }: { tpl: GfxTemplate; onChange: (p: Partial<GfxTemplate>, key?: string) => void; values: Record<string, string>; setValues: (v: Record<string, string>) => void }) {
   const gfx = useGfx(), cat = useGfxData();
+  const [adv, setAdv] = useState(false);
   const layers = gfx.data?.config.layers ?? [];
   const used = placeholdersIn(tpl).filter((k) => !['row', 'i', 'n', 'lang', 'output'].includes(k) && !tpl.fields.some((f) => f.key === k) && !tpl.sources.some((s) => s.key === k));
   const setField = (i: number, p: Partial<GfxField>) => onChange({ fields: tpl.fields.map((f, j) => (j === i ? { ...f, ...p } : f)) }, `field${i}`);
@@ -238,10 +244,21 @@ export function GraphicInspector({ tpl, onChange, values, setValues }: { tpl: Gf
     <div className="text-sm">
       <Section title="Graphic">
         <Row label="Name"><input className="input !h-8 !py-0" value={tpl.name} onChange={(e) => onChange({ name: e.target.value }, 'name')} /></Row>
-        <Row label="Category"><input className="input !h-8 !py-0" list="gfx-cats" value={tpl.category} onChange={(e) => onChange({ category: e.target.value }, 'cat')} /></Row>
-        <datalist id="gfx-cats">{[...new Set((gfx.data?.templates ?? []).map((t) => t.category).filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>
         <Row label="Layer"><select className="input !h-8 !py-0" value={tpl.layer} onChange={(e) => onChange({ layer: Number(e.target.value) })}>{[...new Set([tpl.layer, ...layers.map((l) => l.id)])].sort((a, b) => a - b).map((l) => <option key={l} value={l}>{l} · {layers.find((x) => x.id === l)?.name ?? 'layer'}</option>)}</select></Row>
         <Row label="On air"><div className="flex items-center gap-2"><NumberField value={tpl.duration} onChange={(v) => onChange({ duration: v })} min={0} step={1} suffix="s" className="w-24" /><span className="text-xs text-ink-500">{tpl.duration ? 'then goes out by itself' : '0 = until taken out'}</span></div></Row>
+      </Section>
+
+      <Section title="On Live the operator fills in">
+        {tpl.fields.length ? <ValuesForm fields={tpl.fields} values={values} onChange={setValues} compact /> : <p className="text-xs text-ink-500">Nothing yet. A text you add shows up here, as a field of a title does in vMix.</p>}
+        {tpl.fields.some((f) => values[f.key] !== f.default) && <button className="text-xs text-accent-300 hover:underline" onClick={() => onChange({ fields: tpl.fields.map((f) => ({ ...f, default: values[f.key] ?? f.default })) })}>Start with these every time</button>}
+      </Section>
+      {used.length > 0 && !adv && <p className="border-b border-ink-800 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">Used in a text but not there: {used.join(', ')}. See Advanced.</p>}
+
+      <button className="flex h-10 w-full items-center px-3 text-left text-xs font-semibold text-ink-400 hover:text-ink-100" aria-expanded={adv} onClick={() => setAdv(!adv)}>{adv ? '▾' : '▸'}&nbsp; Advanced</button>
+      {adv && <>
+      <Section title="More about the graphic">
+        <Row label="Category"><input className="input !h-8 !py-0" list="gfx-cats" value={tpl.category} onChange={(e) => onChange({ category: e.target.value }, 'cat')} /></Row>
+        <datalist id="gfx-cats">{[...new Set((gfx.data?.templates ?? []).map((t) => t.category).filter(Boolean))].map((c) => <option key={c} value={c} />)}</datalist>
         <Row label="Replacing"><Sel value={tpl.replace} onChange={(v) => onChange({ replace: v })} options={[['sequential', 'Old one out, then this in'], ['overlap', 'Both at once']] as const} /></Row>
         <Pair>
           <Row narrow label="Width"><NumberField value={tpl.width} onChange={(v) => onChange({ width: v })} min={16} /></Row>
@@ -249,8 +266,7 @@ export function GraphicInspector({ tpl, onChange, values, setValues }: { tpl: Gf
         </Pair>
         <Row label="Notes"><textarea className="input min-h-[48px] text-xs" value={tpl.notes ?? ''} onChange={(e) => onChange({ notes: e.target.value }, 'notes')} placeholder="For the operator: what it is for" /></Row>
       </Section>
-
-      <Section title="Values the operator fills in" right={<button className="text-xs font-semibold text-accent-300 hover:text-accent-200" onClick={() => onChange({ fields: [...tpl.fields, { key: `value${tpl.fields.length + 1}`, label: 'New value', type: 'text', default: '' }] })}>+ Add</button>}>
+      <Section title="Values, one by one" right={<button className="text-xs font-semibold text-accent-300 hover:text-accent-200" onClick={() => onChange({ fields: [...tpl.fields, { key: `value${tpl.fields.length + 1}`, label: 'New value', type: 'text', default: '' }] })}>+ Add</button>}>
         {used.length > 0 && <div className="rounded-md border border-amber-700/50 bg-amber-500/10 p-2 text-xs text-amber-200">Used in the texts but not defined: {used.map((u) => <button key={u} className="ml-1 rounded bg-amber-500/20 px-1 font-mono hover:bg-amber-500/30" onClick={() => onChange({ fields: [...tpl.fields, { key: u, label: u[0].toUpperCase() + u.slice(1), type: 'text', default: '' }] })}>+ {u}</button>)}</div>}
         {tpl.fields.map((f, i) => (
           <div key={i} className="space-y-1.5 rounded-md border border-ink-800 bg-ink-850 p-2">
@@ -276,7 +292,7 @@ export function GraphicInspector({ tpl, onChange, values, setValues }: { tpl: Gf
             <div key={i} className="space-y-1.5 rounded-md border border-ink-800 bg-ink-850 p-2">
               <div className="flex gap-1.5">
                 <input className="input !h-7 w-28 !py-0 font-mono text-xs" value={s.key} onChange={(e) => setSource(i, { key: e.target.value.replace(/[^\w-]/g, '') })} title="Name in {{…}}" />
-                <Sel value={s.kind} onChange={(v) => setSource(i, { kind: v })} options={[['sheet', 'Dashboard sheet'], ['url', 'JSON from a web address']] as const} />
+                <Sel value={s.kind} onChange={(v) => setSource(i, { kind: v })} options={[['sheet', 'Dashboard sheet'], ['url', 'JSON from a web address'], ...(s.kind === 'title' ? [['title', 'The data of a vMix title'] as const] : [])]} />
                 <button className="px-1 text-ink-500 hover:text-red-300" title="Remove" onClick={() => onChange({ sources: tpl.sources.filter((_, j) => j !== i) })}>✕</button>
               </div>
               {s.kind === 'sheet' ? <>
@@ -290,7 +306,7 @@ export function GraphicInspector({ tpl, onChange, values, setValues }: { tpl: Gf
                   <Row narrow label="Sort by"><select className="input !h-7 !py-0 text-xs" value={s.sortBy ?? ''} onChange={(e) => setSource(i, { sortBy: e.target.value })}><option value="">as it is</option>{(sheet?.columns ?? []).flatMap((c) => [<option key={c} value={c}>{c} ↑</option>, <option key={`-${c}`} value={`-${c}`}>{c} ↓</option>])}</select></Row>
                   <Row narrow label="At most"><NumberField value={s.limit ?? 0} onChange={(v) => setSource(i, { limit: v })} min={0} /></Row>
                 </Pair>}
-              </> : <>
+              </> : s.kind === 'title' ? <p className="text-xs text-ink-500">What the dashboard sends to this title in vMix.</p> : <>
                 <input className="input !h-7 !py-0 font-mono text-xs" value={s.url ?? ''} placeholder="https://…/data.json" onChange={(e) => setSource(i, { url: e.target.value })} />
                 <Row label="Path"><input className="input !h-7 !py-0 font-mono text-xs" value={s.path ?? ''} placeholder="results.rows" onChange={(e) => setSource(i, { path: e.target.value })} /></Row>
                 <label className="flex items-center gap-1.5 text-xs text-ink-300"><input type="checkbox" checked={!!s.many} onChange={(e) => setSource(i, { many: e.target.checked })} /> A list</label>
@@ -301,10 +317,7 @@ export function GraphicInspector({ tpl, onChange, values, setValues }: { tpl: Gf
         {!tpl.sources.length && <p className="text-xs text-ink-500">Take a team's flag and name, or the rows of a group's results, straight from the dashboard. The sheets named Tracking are the race shown in Tracking GFX, live. On air, a change in the data moves the graphic by itself.</p>}
       </Section>
 
-      <Section title="Try it with">
-        <ValuesForm fields={tpl.fields} values={values} onChange={setValues} compact />
-        {tpl.fields.length > 0 && <button className="text-xs text-ink-400 hover:text-ink-100" onClick={() => onChange({ fields: tpl.fields.map((f) => ({ ...f, default: values[f.key] ?? f.default })) })}>Keep these as the defaults</button>}
-      </Section>
+      </>}
     </div>
   );
 }
