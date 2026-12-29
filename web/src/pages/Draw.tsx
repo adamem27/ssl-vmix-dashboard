@@ -58,7 +58,7 @@ export function DrawPage() {
               <div className="ml-auto flex overflow-hidden rounded-md border border-ink-700 text-xs">
                 {([[false, 'Manual (every step on a key)'], [true, 'Automatic (flag and group go by themselves)']] as const).map(([v, label]) => (
                   <button key={String(v)} onClick={() => save.mutate({ autoSteps: v })}
-                    className={cx('px-2.5 py-1', d.config.autoSteps === v ? 'bg-accent-500 text-white' : 'bg-ink-850 text-ink-300 hover:bg-ink-800')}>{label}</button>
+                    className={cx('px-2.5 py-1', d.config.autoSteps === v ? 'bg-accent-500 text-onaccent' : 'bg-ink-850 text-ink-300 hover:bg-ink-800')}>{label}</button>
                 ))}
               </div>
               {!d.config.autoSteps && (
@@ -398,7 +398,7 @@ function Companion({ d, save }: { d: DrawView; save: (p: Partial<DrawView['confi
       <div className="flex flex-wrap items-end gap-2">
         <Field label="Companion page"><input type="number" min={1} max={99} value={page} onChange={(e) => setPage(e.target.value)} onBlur={() => Number(page) !== d.config.companionPage && save({ companionPage: Number(page) || 30 })}
           className="w-24 rounded-md border border-ink-700 bg-ink-850 px-2 py-1.5 text-sm text-ink-100" /></Field>
-        <a href={href} className="inline-flex items-center rounded-md bg-accent-500 px-3 py-2 text-sm font-medium text-white hover:bg-accent-600">Download the DRAW page</a>
+        <a href={href} className="inline-flex items-center rounded-md bg-accent-500 px-3 py-2 text-sm font-medium text-onaccent hover:bg-accent-600">Download the DRAW page</a>
         <Button size="sm" onClick={async () => { try { const r = await api.post<{ sent: number; error: string | null } | null>('/api/draw/labels'); if (!r) toast.info('Set the Companion address in Show control first.'); else if (r.error) toast.error(r.error); else toast.ok(`Sent ${r.sent} keys.`); } catch (e) { toast.error(e); } }}>Push key texts now</Button>
       </div>
       {d.companion?.error && <p className="mt-2 text-xs text-red-300">{d.companion.error}</p>}

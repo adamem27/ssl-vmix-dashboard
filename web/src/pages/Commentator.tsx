@@ -128,7 +128,7 @@ export function CommentatorPage({ live = false }: { live?: boolean }) {
           {([['dashboard', 'Dashboard', 'D'], ['tracking', 'Tracking', 'T']] as const).map(([k, label, key]) => (
             <button key={k} onClick={() => setView(k)} title={`Key ${key}`} aria-current={(k === 'tracking') === onTracking ? 'page' : undefined}
               className={cx('rounded-md px-4 py-1.5 text-sm font-black uppercase tracking-wider transition-colors',
-                (k === 'tracking') === onTracking ? 'bg-accent-500 text-white' : 'bg-ink-900 text-ink-300 hover:bg-ink-800 hover:text-ink-50')}>
+                (k === 'tracking') === onTracking ? 'bg-accent-500 text-onaccent' : 'bg-ink-900 text-ink-300 hover:bg-ink-800 hover:text-ink-50')}>
               {label}
             </button>
           ))}
@@ -336,10 +336,10 @@ function TeamCard({ team, colour, lineup, points, remarks = [], onOpen }: { team
   return (
     <div role="button" tabIndex={0} onClick={onOpen} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); } }} title="Open this team"
       className="card group cursor-pointer flex min-h-0 flex-col overflow-hidden text-left transition-shadow hover:ring-2 hover:ring-accent-500">
-      <header className="relative w-full shrink-0 px-3 py-2" style={{ background: bg ?? '#1b212a' }}>
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0e1217]/80 via-[#0e1217]/55 to-[#0e1217]/20" aria-hidden />
+      <header className="relative w-full shrink-0 px-3 py-2" style={{ background: bg ?? '#2f1520' }}>
+        <div className="absolute inset-0 bg-gradient-to-r from-[#17060d]/80 via-[#17060d]/55 to-[#17060d]/20" aria-hidden />
         <div className="relative flex items-center gap-3">
-          <div className="flex h-12 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded bg-[#0e1217]/60 shadow">
+          <div className="flex h-12 w-[72px] shrink-0 items-center justify-center overflow-hidden rounded bg-[#17060d]/60 shadow">
             {flag ? <img src={flag} alt="" className="max-h-full max-w-full object-contain" /> : null}
           </div>
           <div className="min-w-0 flex-1">
@@ -347,9 +347,9 @@ function TeamCard({ team, colour, lineup, points, remarks = [], onOpen }: { team
             <div className="truncate text-base font-semibold text-white/85">{team.name}</div>
           </div>
           {points && (
-            <div className="shrink-0 rounded-md bg-[#0e1217]/70 px-2.5 py-1 text-center" title="Points in the group">
+            <div className="shrink-0 rounded-md bg-[#17060d]/70 px-2.5 py-1 text-center" title="Points in the group">
               <div className="text-2xl font-black leading-tight tabular-nums text-white">{points}</div>
-              <div className="text-[11px] uppercase leading-tight text-[#a3afbf]">pts</div>
+              <div className="text-[11px] uppercase leading-tight text-[#c6c6cf]">pts</div>
             </div>
           )}
           <span className="shrink-0 text-2xl leading-none text-white/50 transition-colors group-hover:text-white" aria-hidden>›</span>
@@ -471,10 +471,10 @@ function TeamFocus({ team, colour, lineup, points, races, history, note, group, 
       )}
     </nav>
     <section className="card flex min-h-0 flex-1 flex-col overflow-hidden">
-      <header className="relative shrink-0 px-4 py-3" style={{ background: css(colour) ?? '#1b212a', zoom: 'var(--cs, 1)' } as React.CSSProperties}>
-        <div className="absolute inset-0 bg-gradient-to-r from-[#0e1217]/85 via-[#0e1217]/55 to-[#0e1217]/25" aria-hidden />
+      <header className="relative shrink-0 px-4 py-3" style={{ background: css(colour) ?? '#2f1520', zoom: 'var(--cs, 1)' } as React.CSSProperties}>
+        <div className="absolute inset-0 bg-gradient-to-r from-[#17060d]/85 via-[#17060d]/55 to-[#17060d]/25" aria-hidden />
         <div className="relative flex items-center gap-5">
-          <div className="flex h-24 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#0e1217]/60 shadow-lg">
+          <div className="flex h-24 w-36 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#17060d]/60 shadow-lg">
             {flag ? <img src={flag} alt="" className="max-h-full max-w-full object-contain" /> : null}
           </div>
           <div className="min-w-0 flex-1">
@@ -489,9 +489,9 @@ function TeamFocus({ team, colour, lineup, points, races, history, note, group, 
           </div>
           <dl className="flex shrink-0 gap-2">
             {stats.map(([k, v]) => (
-              <div key={k} className="min-w-[96px] rounded-lg bg-[#0e1217]/70 px-3 py-1.5 text-center">
+              <div key={k} className="min-w-[96px] rounded-lg bg-[#17060d]/70 px-3 py-1.5 text-center">
                 <dd className="text-3xl font-black tabular-nums leading-tight text-white">{v}</dd>
-                <dt className="text-xs uppercase tracking-wide text-[#a3afbf]">{k}</dt>
+                <dt className="text-xs uppercase tracking-wide text-[#c6c6cf]">{k}</dt>
               </div>
             ))}
           </dl>

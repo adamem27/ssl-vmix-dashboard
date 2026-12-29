@@ -55,7 +55,7 @@ export function SetupPage() {
           <ol className="flex gap-1 overflow-x-auto lg:block lg:space-y-1">
             {steps.map((s, i) => (
               <li key={s.key} className="shrink-0"><Link to={setupPath(ov.event.id, s.key)} aria-current={s.key === step ? 'step' : undefined} className={cx('flex items-center gap-3 rounded-md px-2.5 py-2', s.key === step ? 'bg-accent-500/15' : 'hover:bg-ink-800')}>
-                <span className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold', s.ok ? 'bg-emerald-500 text-white' : s.key === step ? 'bg-accent-500 text-white' : 'border-2 border-ink-600 text-ink-400')} aria-label={s.ok ? 'ready' : 'to do'}>{s.ok ? <Icon name="check" size={13} /> : i + 1}</span>
+                <span className={cx('grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold', s.ok ? 'bg-emerald-500 text-white' : s.key === step ? 'bg-accent-500 text-onaccent' : 'border-2 border-ink-600 text-ink-400')} aria-label={s.ok ? 'ready' : 'to do'}>{s.ok ? <Icon name="check" size={13} /> : i + 1}</span>
                 <span className="min-w-0"><span className={cx('block text-sm font-medium', s.key === step ? 'text-accent-300' : 'text-ink-100')}>{s.label}</span><span className={cx('block truncate text-xs', s.ok ? 'text-ink-500' : 'text-amber-300')}>{s.note}</span></span>
               </Link></li>
             ))}
@@ -395,7 +395,7 @@ function CourseStep({ ov }: { ov: Overview }) {
       <div className="card space-y-5 p-4">
         <div role="radiogroup" aria-label="Course" className="flex flex-wrap gap-2">{tpl.data?.map((x) => <button key={x.id} role="radio" aria-checked={x.id === c.template} onClick={() => setC({ ...c, template: x.id })} title={x.description} className={cx('rounded-md border px-3 py-1.5 text-sm', x.id === c.template ? 'border-accent-500 bg-accent-500/15 font-medium text-accent-300' : 'border-ink-700 text-ink-300 hover:bg-ink-800')}>{x.label}</button>)}</div>
         <div className="flex flex-wrap items-end gap-4">
-          <Field label="Laps"><span className="inline-flex rounded-md border border-ink-700 p-0.5">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-pressed={c.laps === n} onClick={() => setC({ ...c, laps: n })} className={cx('h-7 w-8 rounded text-sm font-medium', c.laps === n ? 'bg-accent-500 text-white' : 'text-ink-300 hover:bg-ink-800')}>{n}</button>)}</span></Field>
+          <Field label="Laps"><span className="inline-flex rounded-md border border-ink-700 p-0.5">{[1, 2, 3, 4, 5].map((n) => <button key={n} aria-pressed={c.laps === n} onClick={() => setC({ ...c, laps: n })} className={cx('h-7 w-8 rounded text-sm font-medium', c.laps === n ? 'bg-accent-500 text-onaccent' : 'text-ink-300 hover:bg-ink-800')}>{n}</button>)}</span></Field>
           <Field label="Leave marks to"><select className="input !h-9 !py-0" value={c.rounding ?? ''} onChange={(e) => setC({ ...c, rounding: (e.target.value || null) as CourseBuild['rounding'] })}><option value="">Either side</option><option value="port">Port</option><option value="starboard">Starboard</option></select></Field>
           {t?.options.finishAfterGate && <label className="flex h-9 items-center gap-2 text-sm text-ink-300"><input type="checkbox" checked={!!c.finishAfterGate} onChange={(e) => setC({ ...c, finishAfterGate: e.target.checked })} />Through the gate before the finish</label>}
         </div>

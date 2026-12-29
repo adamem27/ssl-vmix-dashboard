@@ -421,7 +421,7 @@ function CompanionSetup({ data, onSaved }: { data: ShowData; onSaved: () => void
       <div className="mt-4"><Help title="First time: put the keys on the Stream Decks">
       <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-ink-300">
         <li>Download the preset (from the dashboard opened at the address Companion will call). It holds every page in one file: deck 1 on pages 1–2, deck 2 on pages 3–6 (TEAMS, BUGS OFTEN, BUGS RARE, TICKERS), the fallback on page 8, a page per place of the stage's groups on pages 9–24 in group order (A1–A4, B1…; a place with no team yet is named by the place), then COMPARE (25) and PEOPLE (26) ({teams.length} places: {teams.map((p) => p.name).join(', ') || 'none yet'}).
-          <div className="mt-2"><a className="rounded bg-accent-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-accent-600" href={`/api/show/preset.companionconfig?base=${encodeURIComponent(origin)}`} download>Download Companion preset</a></div>
+          <div className="mt-2"><a className="rounded bg-accent-500 px-3 py-1.5 text-xs font-semibold text-onaccent hover:bg-accent-600" href={`/api/show/preset.companionconfig?base=${encodeURIComponent(origin)}`} download>Download Companion preset</a></div>
         </li>
         <li>In Companion: <b>Import / Export → Import</b>, pick the file and import it as a full configuration (buttons and connections). It replaces the pages that were there. Then press <b>Push to Companion now</b> once.</li>
         <li>In Companion → Surfaces, put each Stream Deck XL in its own group, with deck 1 starting on page 1 and deck 2 on page 3.</li>

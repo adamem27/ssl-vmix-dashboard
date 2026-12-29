@@ -113,7 +113,7 @@ export function Search({ value, onChange, placeholder, className }: { value: str
 
 export type PillTone = 'live' | 'blue' | 'green' | 'amber' | 'grey';
 const PILL: Record<PillTone, string> = {
-  live: 'bg-red-600 text-white [.theme-light_&]:bg-red-500',
+  live: 'bg-[#FF7058] text-[#22040E]',
   blue: 'bg-accent-500/15 text-accent-300',
   green: 'bg-emerald-500/15 text-emerald-300',
   amber: 'bg-amber-500/20 text-amber-300',
@@ -190,7 +190,7 @@ export function Seg({ on, onClick, children, wide, title }: { on: boolean; onCli
   return (
     <button type="button" role="radio" aria-checked={on} onClick={onClick} title={title}
       className={cx('min-h-8 rounded-md border px-2.5 py-1 text-[13px] font-semibold tabular-nums transition-colors', wide && 'flex-1',
-        on ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-850 text-ink-300 hover:border-ink-600 hover:text-ink-50')}>
+        on ? 'border-accent-500 bg-accent-500 text-onaccent' : 'border-ink-700 bg-ink-850 text-ink-300 hover:border-ink-600 hover:text-ink-50')}>
       {children}
     </button>
   );
@@ -224,7 +224,7 @@ export function SidePage({ items, children, label }: { items: readonly SideItem[
             <li key={i.key} className="shrink-0">
               <button type="button" aria-current={i.key === key ? 'page' : undefined} onClick={() => nav(`#${i.key}`, { replace: true })}
                 className={cx('flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left', i.key === key ? 'bg-accent-500/15' : 'hover:bg-ink-800')}>
-                <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-lg', i.key === key ? 'bg-accent-500 text-white' : 'bg-ink-800 text-ink-400')}><Icon name={i.icon} size={16} /></span>
+                <span className={cx('grid h-7 w-7 shrink-0 place-items-center rounded-lg', i.key === key ? 'bg-accent-500 text-onaccent' : 'bg-ink-800 text-ink-400')}><Icon name={i.icon} size={16} /></span>
                 <span className="min-w-0 flex-1"><span className={cx('block truncate text-sm font-medium', i.key === key ? 'text-accent-300' : 'text-ink-100')}>{i.label}</span>{i.sub != null && <span className="block truncate text-xs text-ink-500">{i.sub}</span>}</span>
                 {i.warn && <span className="led warn" />}
               </button>

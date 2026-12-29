@@ -129,7 +129,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
   const link = (it: Item) => (
     <li key={it.to}>
       <NavLink to={it.to} end={it.end} title={small ? it.label : it.keys && `${it.label} (key ${it.keys})`} className={({ isActive }) => cx('flex h-8 items-center gap-2.5 rounded-md text-sm', small ? 'justify-center' : 'px-2',
-        isActive ? 'bg-accent-500/15 font-medium text-accent-300 shadow-[inset_3px_0_0_rgb(var(--accent-500))]' : 'text-ink-300 hover:bg-ink-800 hover:text-ink-50')}>
+        isActive ? 'bg-accent-500 font-semibold text-onaccent' : 'text-ink-300 hover:bg-ink-800 hover:text-ink-50')}>
         <Icon name={it.icon} size={17} />
         {!small && <span className="min-w-0 flex-1 truncate">{it.label}</span>}
         {it.to === '/3d' && !small && <span className="text-xs text-ink-500">{three.output ? 'Output on' : three.state === 'off' ? 'Off' : three.state === 'on' ? 'On' : '…'}</span>}
@@ -141,7 +141,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
     </li>
   );
   return (
-    <aside className={cx('z-50 flex h-screen shrink-0 flex-col border-r border-ink-800 bg-ink-900', small ? 'w-14' : 'w-60', drawer ? 'fixed inset-y-0 left-0 shadow-2xl' : 'sticky top-0 hidden md:flex')} aria-label="Menu">
+    <aside className={cx('side theme-dark z-50 flex h-screen shrink-0 flex-col bg-ink-900 text-ink-100', small ? 'w-14' : 'w-60', drawer ? 'fixed inset-y-0 left-0 shadow-2xl' : 'sticky top-0 hidden md:flex')} aria-label="Menu">
       <div className={cx('flex h-12 shrink-0 items-center gap-2.5', small ? 'justify-center' : 'pl-4 pr-2')}>
         {small ? <button onClick={() => setSmall(false)} title="Open the menu" aria-label="Open the menu" className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink-800"><Eye className="h-7 w-7" /></button> : <>
           <span className="flex-1"><Logo className="h-[23px] w-auto" /></span>

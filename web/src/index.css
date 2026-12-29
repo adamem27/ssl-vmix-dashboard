@@ -6,8 +6,9 @@
    way round (300 = text on dark becomes the readable dark tone on white, 800-950 = the tints). */
 :root, .theme-dark {
   --lift: inset 0 1px 0 rgb(255 255 255 / .035), 0 1px 3px rgb(0 0 0 / .28);
-  --ink-50: 246 248 251; --ink-100: 231 236 242; --ink-200: 213 221 230; --ink-300: 187 199 212; --ink-400: 155 171 188; --ink-500: 126 144 164; --ink-600: 82 101 123; --ink-700: 52 67 86; --ink-800: 36 48 63; --ink-850: 28 38 50; --ink-900: 21 29 39; --ink-950: 13 18 25;
-  --accent-50: 238 244 255; --accent-100: 220 231 255; --accent-200: 188 209 255; --accent-300: 141 178 255; --accent-400: 92 141 251; --accent-500: 58 111 242; --accent-600: 42 91 215; --accent-700: 35 73 173; --accent-800: 32 63 138; --accent-900: 30 55 111; --accent-950: 21 35 71;
+  --ink-50: 245 248 250; --ink-100: 230 238 243; --ink-200: 211 221 228; --ink-300: 198 198 207; --ink-400: 179 166 177; --ink-500: 158 138 150; --ink-600: 116 80 95; --ink-700: 85 48 64; --ink-800: 60 29 42; --ink-850: 47 21 32; --ink-900: 36 13 23; --ink-950: 23 6 13;
+  --accent-50: 242 249 252; --accent-100: 230 243 249; --accent-200: 220 239 247; --accent-300: 205 231 243; --accent-400: 180 217 234; --accent-500: 205 231 243; --accent-600: 233 245 250; --accent-700: 127 169 188; --accent-800: 78 116 134; --accent-900: 47 74 87; --accent-950: 28 43 52;
+  --onaccent: 75 10 32; --brand: #CDE7F3;
   --red-50: 254 242 242; --red-100: 254 226 226; --red-200: 254 202 202; --red-300: 252 165 165; --red-400: 248 113 113; --red-500: 239 68 68; --red-600: 220 38 38; --red-700: 185 28 28; --red-800: 153 27 27; --red-900: 127 29 29; --red-950: 69 10 10;
   --amber-50: 255 251 235; --amber-100: 254 243 199; --amber-200: 253 230 138; --amber-300: 252 211 77; --amber-400: 251 191 36; --amber-500: 245 158 11; --amber-600: 217 119 6; --amber-700: 180 83 9; --amber-800: 146 64 14; --amber-900: 120 53 15; --amber-950: 69 26 3;
   --emerald-50: 236 253 245; --emerald-100: 209 250 229; --emerald-200: 167 243 208; --emerald-300: 110 231 183; --emerald-400: 52 211 153; --emerald-500: 16 185 129; --emerald-600: 5 150 105; --emerald-700: 4 120 87; --emerald-800: 6 95 70; --emerald-900: 6 78 59; --emerald-950: 2 44 34;
@@ -18,9 +19,10 @@
   --teal-50: 240 253 250; --teal-100: 204 251 241; --teal-200: 153 246 228; --teal-300: 94 234 212; --teal-400: 45 212 191; --teal-500: 20 184 166; --teal-600: 13 148 136; --teal-700: 15 118 110; --teal-800: 17 94 89; --teal-900: 19 78 74; --teal-950: 4 47 46;
 }
 html.theme-light {
-  --lift: 0 1px 2px rgb(18 24 33 / .06);
-  --ink-50: 18 24 33; --ink-100: 29 37 49; --ink-200: 45 55 70; --ink-300: 65 77 94; --ink-400: 84 97 116; --ink-500: 101 114 133; --ink-600: 154 166 183; --ink-700: 203 211 222; --ink-800: 222 228 236; --ink-850: 235 239 245; --ink-900: 255 255 255; --ink-950: 240 243 248;
-  --accent-50: 21 35 71; --accent-100: 30 55 111; --accent-200: 32 63 138; --accent-300: 35 73 173; --accent-400: 42 91 215; --accent-500: 58 111 242; --accent-600: 42 91 215; --accent-700: 141 178 255; --accent-800: 141 178 255; --accent-900: 188 209 255; --accent-950: 220 231 255;
+  --lift: 0 1px 2px rgb(75 10 32 / .07);
+  --ink-50: 34 4 14; --ink-100: 56 16 30; --ink-200: 75 28 44; --ink-300: 96 57 74; --ink-400: 111 79 92; --ink-500: 123 96 107; --ink-600: 171 152 161; --ink-700: 211 200 206; --ink-800: 227 219 223; --ink-850: 237 243 246; --ink-900: 255 255 255; --ink-950: 245 248 250;
+  --accent-50: 34 4 14; --accent-100: 52 7 26; --accent-200: 66 9 29; --accent-300: 75 10 32; --accent-400: 122 28 61; --accent-500: 75 10 32; --accent-600: 107 21 50; --accent-700: 203 143 162; --accent-800: 221 163 178; --accent-900: 235 201 210; --accent-950: 246 230 234;
+  --onaccent: 255 255 255; --brand: #4B0A20;
   --red-50: 69 10 10; --red-100: 127 29 29; --red-200: 153 27 27; --red-300: 185 28 28; --red-400: 220 38 38; --red-500: 239 68 68; --red-600: 248 113 113; --red-700: 252 165 165; --red-800: 252 165 165; --red-900: 254 202 202; --red-950: 254 226 226;
   --amber-50: 69 26 3; --amber-100: 120 53 15; --amber-200: 146 64 14; --amber-300: 180 83 9; --amber-400: 217 119 6; --amber-500: 245 158 11; --amber-600: 251 191 36; --amber-700: 252 211 77; --amber-800: 252 211 77; --amber-900: 253 230 138; --amber-950: 254 243 199;
   --emerald-50: 2 44 34; --emerald-100: 6 78 59; --emerald-200: 6 95 70; --emerald-300: 4 120 87; --emerald-400: 5 150 105; --emerald-500: 16 185 129; --emerald-600: 52 211 153; --emerald-700: 110 231 183; --emerald-800: 110 231 183; --emerald-900: 167 243 208; --emerald-950: 209 250 229;
@@ -32,11 +34,23 @@ html.theme-light {
   color-scheme: light;
 }
 
+/* The menu is bordeaux in both themes, with everything on it in ice: next to .theme-dark, which gives it the signal colours. */
+.side {
+  --ink-50: 255 255 255; --ink-100: 245 248 250; --ink-200: 232 238 242; --ink-300: 227 211 218; --ink-400: 213 183 193; --ink-500: 205 166 179; --ink-600: 155 91 112; --ink-700: 123 58 80; --ink-800: 100 31 55; --ink-850: 90 22 45; --ink-900: 75 10 32; --ink-950: 58 6 24;
+  --accent-50: 242 249 252; --accent-100: 230 243 249; --accent-200: 220 239 247; --accent-300: 205 231 243; --accent-400: 180 217 234; --accent-500: 205 231 243; --accent-600: 233 245 250; --accent-700: 127 169 188; --accent-800: 78 116 134; --accent-900: 47 74 87; --accent-950: 28 43 52;
+  --onaccent: 75 10 32; --brand: #CDE7F3; color-scheme: dark;
+}
+.side nav { scrollbar-width: thin; scrollbar-color: rgb(155 91 112 / .55) transparent; }
+
 @layer base {
   html { color-scheme: dark; }
   /* Windows draws native dropdown lists white unless the options get their own colours. */
   option, optgroup { @apply bg-ink-900 text-ink-50; }
-  body { @apply bg-ink-950 text-ink-100; font-feature-settings: 'tnum' 1, 'cv11' 1; }
+  body { @apply bg-ink-950 text-ink-100; font-variant-numeric: tabular-nums; }
+  /* headlines as in the brand guide: Archivo ExtraBold, wide, set tight */
+  h1 { font-weight: 800; font-stretch: 114%; letter-spacing: -.022em; }
+  h2 { font-stretch: 106%; }
+  ::selection { background: rgb(255 112 88 / .35); }
   :focus-visible { @apply outline-none ring-2 ring-accent-400 ring-offset-2 ring-offset-ink-950; }
 }
 
@@ -50,12 +64,10 @@ html.theme-light {
   .label { @apply mb-1 block text-xs font-medium text-ink-400; }
   .card { @apply rounded-xl border border-ink-800 bg-ink-900; box-shadow: var(--lift); }
 
-  /* The states mean the same in the dashboard and in SSL 3D: red = on air, green = ready / PREVIEW, blue = switched on
-     or chosen, amber = look here. The keys keep these classes so the two apps cannot drift apart. */
-  .tally { @apply bg-red-600 text-white; box-shadow: 0 0 0 1px rgb(var(--red-500)), 0 0 18px -4px rgb(var(--red-500) / .7); }
-  .theme-light .tally { @apply bg-red-500; }
-  .brand { color: #E3EE4C; }
-  html.theme-light .brand { color: #1A2160; }
+  /* The states mean the same in the dashboard and in the 3D panel: Vanto's signal coral = on air (nothing else is filled
+     with it), green = ready / PREVIEW, ice (bordeaux on light) = switched on or chosen, amber = look here. The keys keep these classes so the two apps cannot drift apart. */
+  .tally { background-color: #FF7058; color: #22040E; box-shadow: 0 0 0 1px #FF7058, 0 0 18px -4px rgb(255 112 88 / .75); }
+  .brand { color: var(--brand); }
   .led { @apply inline-block h-2 w-2 shrink-0 rounded-full bg-ink-600; }
   .led.ok { @apply bg-emerald-400; box-shadow: 0 0 8px rgb(var(--emerald-400) / .65); }
   .led.warn { @apply bg-amber-400; box-shadow: 0 0 8px rgb(var(--amber-400) / .65); }

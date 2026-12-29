@@ -116,7 +116,7 @@ function OverlayPick({ graphic, overlay }: { graphic: { id: string; label: strin
           <button key={n} role="radio" aria-checked={overlay.value === n} onClick={() => { if (n !== overlay.value) void set(n); }}
             title={`${graphic.label} on overlay ${n}${n === overlay.default ? ' (default)' : ''}`}
             className={cx('w-6 rounded border py-0.5 text-xs font-bold tabular-nums transition',
-              overlay.value === n ? 'border-accent-500 bg-accent-500 text-white' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500 hover:text-ink-100',
+              overlay.value === n ? 'border-accent-500 bg-accent-500 text-onaccent' : 'border-ink-700 bg-ink-950 text-ink-300 hover:border-ink-500 hover:text-ink-100',
               n === overlay.default && overlay.value !== n && 'underline')}>
             {n}
           </button>
