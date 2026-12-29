@@ -8,7 +8,7 @@ import { SignalTable } from './Signals';
 import { ProfileDialog } from './TrackerProfile';
 import { TrackerList } from './Trackers';
 import { eventDates, NotCurrent, PlanDay } from './Events';
-import { dayKey, dayName, eventDays, fmtAge, fmtTime, allRaces, Mark, Overview, Participant, RaceItem, Relay, underWay, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { dayKey, dayName, eventDays, fmtAge, fmtTime, allRaces, Mark, Overview, Participant, RaceItem, Relay, underWay, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, testPath, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
 import { copyText } from '../../copy';
 import { parsePosition } from './position';
 
@@ -50,6 +50,7 @@ export function RaceBoardPage() {
   const [by, setBy] = useState<By>('day');
   const [q, setQ] = useState('');
   const [rehearse, setRehearse] = useState(false);
+  const nav = useNavigate();
   const act = useAct();
   if (!ov) return <>{fallback}</>;
   const tz = ov.event.timezone, today = dayKey(Date.now(), tz);
@@ -96,6 +97,7 @@ export function RaceBoardPage() {
         { label: 'Rehearsal with simulated boats…', onClick: () => setRehearse(true) },
         { label: ov.autoResults ? 'Stop sending results by itself' : 'Send results to vMix by itself', onClick: () => void act(() => api.put('/api/racing/auto-results', { on: !ov.autoResults }), ov.autoResults ? 'Results are sent by hand.' : 'Every finished race sends its points to Results.') },
       ]} />}
+      <Button className="!h-8 !py-0" title="Lay buoys on the map and let boats sail by themselves: for a demonstration or to try the 3D" onClick={() => nav(testPath(ov.event.id))}>Test race</Button>
       <Button className="!h-8 !py-0" onClick={() => setPlan(ov.event.startsOn && ov.event.startsOn > today ? ov.event.startsOn : today)}>Plan a day</Button>
       <NewRace ov={ov} />
     </>}>

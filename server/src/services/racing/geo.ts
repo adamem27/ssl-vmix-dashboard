@@ -18,6 +18,9 @@ export function project(p: LatLon, ref: LatLon): XY {
   return { x: rad(dLon) * Math.cos(rad(ref.lat)) * R, y: rad(p.lat - ref.lat) * R };
 }
 
+/** The other way round: metres from the reference point to latitude and longitude. */
+export const unproject = (q: XY, ref: LatLon): LatLon => ({ lat: ref.lat + q.y / rad(1) / R, lon: ref.lon + q.x / (rad(1) * R * Math.cos(rad(ref.lat))) });
+
 export const dist = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Signed side of point p relative to the directed line a->b: >0 left, <0 right. */

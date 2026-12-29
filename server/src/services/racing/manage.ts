@@ -3,6 +3,7 @@
 import { activeEvent, nowIso, type DB } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
 import { getTrackingConfig } from '../tracking/engine.js';
+import { areaOf, testCourseOf } from './area.js';
 import { kindOf, lowPoints, scoringOf } from './formats.js';
 import { saveResults, getResults, sortResults, MAX_RACES } from '../results.js';
 import { BOAT_STATUS } from '../tracking/calc.js';
@@ -295,7 +296,11 @@ export function setHidden(db: DB, raceId: number, layers: unknown, all = false) 
   else db.prepare('UPDATE trk_races SET hidden = ?, updated_at = ? WHERE id = ?').run(v, nowIso(), raceId);
 }
 
-export function deleteRace(db: DB, raceId: number) { db.prepare('DELETE FROM trk_races WHERE id = ?').run(raceId); }
+export function deleteRace(db: DB, raceId: number) {
+  db.prepare('DELETE FROM trk_races WHERE id = ?').run(raceId);
+  // the boats of a test race, with their positions
+  for (const t of db.prepare("SELECT id FROM trk_trackers WHERE kind = 'sim' AND key LIKE ?").all(`test:${raceId}:%`) as { id: number }[]) { db.prepare('DELETE FROM trk_positions WHERE tracker_id = ?').run(t.id); db.prepare('DELETE FROM trk_trackers WHERE id = ?').run(t.id); }
+}
 
 // ---------- boats ----------
 
@@ -460,7 +465,7 @@ export function overview(db: DB, live: LiveRaces, eventId?: string) {
   const tt = db.prepare('SELECT team_id, slot, tracker_id FROM trk_team_trackers WHERE event_id = ?').all(ev.id) as { team_id: string; slot: number; tracker_id: number }[];
   const own = new Map((db.prepare('SELECT * FROM event_teams WHERE event_id = ?').all(ev.id) as { team_id: string; boat: string; color: string | null; out: number; note: string; country: string }[]).map((x) => [x.team_id, x]));
   return {
-    event: { id: ev.id, name: ev.name, timezone: ev.timezone, startsOn: ev.starts_on as string | null, days: ev.days as number, active: !!ev.is_active, course: eventCourse(db, ev.id), ...kindOf(ev) },
+    event: { id: ev.id, name: ev.name, timezone: ev.timezone, startsOn: ev.starts_on as string | null, days: ev.days as number, active: !!ev.is_active, course: eventCourse(db, ev.id), area: areaOf(ev), testCourse: testCourseOf(ev), ...kindOf(ev) },
     stages: sets.map((s) => ({
       id: s.id, name: s.name,
       groups: fleets.filter((f) => f.setId === s.id).map((f) => ({ id: f.id, name: f.name, size: f.size, teams: slots.filter((x) => x.fleet_id === f.id).map((x) => ({ id: x.id, code: x.code, name: x.name })), races: races.filter((r) => r.fleet_id === f.id).map(raceDto) })),

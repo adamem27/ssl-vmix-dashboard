@@ -15,6 +15,12 @@ export interface TeamRef { id: string; code: string; name: string }
 export interface Group { id: string; name: string; /** places */ size: number; teams: TeamRef[]; races: RaceItem[] }
 /** A team in the event; boat, own colour, note and `out` (left the event) are set for this event only. */
 export interface Participant extends TeamRef { color: string; ownColor: string | null; boat: string; /** 3 letters, when the code is not a country's */ country: string; out: boolean; note: string; trackers: (number | null)[] }
+/** Where an event is sailed, in degrees. */
+export interface Area { w: number; s: number; e: number; n: number }
+export interface LatLon { lat: number; lon: number }
+export interface TestPoint { kind: 'mark' | 'gate'; name: string; a: LatLon; b: LatLon | null; side: 'port' | 'starboard' | null }
+/** The course of a test race (server: services/racing/testRace.ts). */
+export interface TestCourse { start: [LatLon, LatLon]; points: TestPoint[]; finish: [LatLon, LatLon] | null; laps: number; windFrom: number; windKn: number }
 export interface CourseBuild { template: string; laps: number; finishAfterGate?: boolean; rounding?: 'port' | 'starboard' | null; elements: Record<string, number | [number, number]> }
 export interface Stage { id: string; name: string; groups: Group[] }
 export interface Tracker {
@@ -25,7 +31,7 @@ export interface Mark { id: number; name: string; role: string; tracker1_id: num
 /** The trackers received by a dashboard in the cloud (server: services/racing/relay.ts). */
 export interface Relay { on: boolean; url: string; hasPassword: boolean; state: 'off' | 'connecting' | 'connected' | 'error'; error: string; messages: number; lastAt: number | null; /** the races for the public player there; null = that dashboard is not a copy of this one */ copy: { at: number | null; error: string } | null }
 export interface Overview {
-  event: { id: string; name: string; timezone: string; startsOn: string | null; days: number; active: boolean; /** what new races get */ course: CourseBuild | null } & EventKind;
+  event: { id: string; name: string; timezone: string; startsOn: string | null; days: number; active: boolean; /** what new races get */ course: CourseBuild | null; area: Area | null; testCourse: TestCourse | null } & EventKind;
   stages: Stage[];
   otherRaces: RaceItem[];
   teams: Participant[];
@@ -84,7 +90,7 @@ export const useOverview = (eventId = '') =>
 export interface EventKind { boatClass: { id: string; name: string; sport: 'sailing' | 'motorboat' | 'other'; lengthM: number }; format: 'groups' | 'fleet'; scoring: 'places' | 'rrs' | 'tp52' }
 export interface EventItem extends EventKind {
   id: string; name: string; timezone: string; year: number; /** the one the dashboard works on */ active: boolean; startsOn: string | null; days: number;
-  races: number; live: number; upcoming: number; over: number; /** no races, no groups */ empty: boolean; from: number | null; to: number | null;
+  races: number; live: number; upcoming: number; over: number; /** no races, no groups */ empty: boolean; /** the race area marked on the map */ area: Area | null; from: number | null; to: number | null;
 }
 export const useEvents = () => useQuery({ queryKey: ['racing', 'events'], queryFn: () => api.get<EventItem[]>('/api/racing/events'), refetchInterval: 5000 });
 
@@ -178,6 +184,7 @@ export function parseDur(v: string): number | null {
 // ---------- setup of an event ----------
 
 export type StepKey = 'event' | 'participants' | 'groups' | 'trackers' | 'buoys' | 'course' | 'races';
+export const testPath = (eventId: string) => `/racing/test/${eventId}`;
 export const setupPath = (eventId: string, step?: StepKey) => `/racing/setup/${eventId}${step ? `/${step}` : ''}`;
 /** Buoys to look after; those of a rehearsal look after themselves. */
 export const ownMarks = (ov: Overview) => ov.marks.filter((m) => !m.name.startsWith('SIM '));
