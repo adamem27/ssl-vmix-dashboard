@@ -40,6 +40,7 @@ html.theme-light {
   --accent-50: 242 249 252; --accent-100: 230 243 249; --accent-200: 220 239 247; --accent-300: 205 231 243; --accent-400: 180 217 234; --accent-500: 205 231 243; --accent-600: 233 245 250; --accent-700: 127 169 188; --accent-800: 78 116 134; --accent-900: 47 74 87; --accent-950: 28 43 52;
   --onaccent: 75 10 32; --brand: #CDE7F3; color-scheme: dark;
 }
+.side nav { scrollbar-width: thin; scrollbar-color: rgb(155 91 112 / .55) transparent; }
 
 @layer base {
   html { color-scheme: dark; }
