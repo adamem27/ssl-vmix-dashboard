@@ -89,7 +89,8 @@ function Generator({ state }: { state: GenState }) {
   const qc = useQueryClient();
   const toast = useToast();
   const debounce = useDebouncer(350);
-  const [teamId, setTeamId] = useState(() => state.teams.find((t) => t.gradients[1])?.teamId ?? state.teams[0]?.teamId ?? '');
+  const asked = useSearchParams()[0].get('team'); // Event setup → Colours opens one team here
+  const [teamId, setTeamId] = useState(() => state.teams.find((t) => t.teamId === asked)?.teamId ?? state.teams.find((t) => t.gradients[1])?.teamId ?? state.teams[0]?.teamId ?? '');
   const [variant, setVariant] = useState(1);
   const [bg, setBg] = useState<Bg>('checker');
   const [view, setView] = useState<'team' | string>('team');

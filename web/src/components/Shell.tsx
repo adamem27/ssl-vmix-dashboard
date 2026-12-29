@@ -17,22 +17,10 @@ import { cx } from './ui';
 interface Item { to: string; label: string; icon: IconName; end?: boolean; keys?: string }
 /** The whole dashboard in one menu. */
 const NAV: { label: string; items: Item[] }[] = [
-  { label: 'Tracking', items: [
+  // in the order of the work: set the event up, its teams and graphics, then the races and the show
+  { label: 'Event', items: [
     { to: '/racing/events', label: 'Events', icon: 'calendar', keys: 'E' },
-    { to: '/racing', label: 'Races', icon: 'races', end: true, keys: 'B' },
     { to: '/racing/setup', label: 'Event setup', icon: 'sliders', keys: 'C' },
-    { to: '/racing/signals', label: 'Live signals', icon: 'signal', keys: 'S' },
-    { to: '/racing/teams', label: 'Trackers', icon: 'tracker', keys: 'T' },
-    { to: '/racing/marks', label: 'Buoys & committee boat', icon: 'buoy', keys: 'M' },
-    { to: '/racing/import', label: 'Import & outputs', icon: 'exchange', keys: 'I' },
-  ] },
-  { label: 'On air', items: [
-    { to: '/vmix/show', label: 'Show control', icon: 'live' },
-    { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'general' },
-    { to: '/vmix/tracking-map', label: 'Tracking map', icon: 'map' },
-    ...(desktop ? [{ to: '/3d', label: '3D', icon: 'cube' as const }] : []),
-    { to: '/commentator', label: 'Commentator', icon: 'mic' },
-    { to: '/draw', label: 'Draw', icon: 'draw', end: true },
   ] },
   { label: 'Teams & results', items: [
     { to: '/vmix/overview', label: 'Teams & crews', icon: 'teams' },
@@ -47,9 +35,25 @@ const NAV: { label: string; items: Item[] }[] = [
     { to: '/vmix/editor', label: 'Graphics editor', icon: 'editor' },
     { to: '/vmix/json', label: 'Data for vMix', icon: 'json' },
   ] },
+  { label: 'Tracking', items: [
+    { to: '/racing', label: 'Races', icon: 'races', end: true, keys: 'B' },
+    { to: '/racing/signals', label: 'Live signals', icon: 'signal', keys: 'S' },
+    { to: '/racing/teams', label: 'Trackers', icon: 'tracker', keys: 'T' },
+    { to: '/racing/marks', label: 'Buoys & committee boat', icon: 'buoy', keys: 'M' },
+    { to: '/racing/import', label: 'Import & outputs', icon: 'exchange', keys: 'I' },
+  ] },
+  { label: 'On air', items: [
+    { to: '/vmix/show', label: 'Show control', icon: 'live' },
+    { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'general' },
+    { to: '/vmix/tracking-map', label: 'Tracking map', icon: 'map' },
+    ...(desktop ? [{ to: '/3d', label: '3D', icon: 'cube' as const }] : []),
+    { to: '/commentator', label: 'Commentator', icon: 'mic' },
+    { to: '/draw', label: 'Draw', icon: 'draw', end: true },
+  ] },
 ];
-/** With the tracking module off only its list of events stays: every graphic works on the current event. */
-const NAV_PLAIN = NAV.map((g) => g.label === 'Tracking' ? { ...g, label: 'Event', items: g.items.filter((i) => i.to === '/racing/events') } : { ...g, items: g.items.filter((i) => !i.to.startsWith('/vmix/tracking')) });
+/** With the tracking module off its pages go: the event, its setup and every other graphic stay. */
+const NAV_PLAIN = NAV.filter((g) => g.label !== 'Tracking').map((g) => ({ ...g, items: g.items.filter((i) => !i.to.startsWith('/vmix/tracking')) }));
+const KEYED = NAV.flatMap((g) => g.items).filter((i) => i.keys);
 const SETTINGS: Item = { to: '/vmix/settings', label: 'Settings', icon: 'settings' };
 
 const store = {
@@ -101,7 +105,7 @@ function useShortcuts(find: () => void) {
       const t = e.target as HTMLElement;
       if (!racing || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || t.isContentEditable) return;
       if (e.key === '/') { e.preventDefault(); find(); return; }
-      const to = NAV[0].items.find((i) => i.keys === e.key.toUpperCase());
+      const to = KEYED.find((i) => i.keys === e.key.toUpperCase());
       if (to) nav(to.to);
     };
     window.addEventListener('keydown', onKey);

@@ -8,7 +8,8 @@ import { SignalTable } from './Signals';
 import { ProfileDialog } from './TrackerProfile';
 import { TrackerList } from './Trackers';
 import { eventDates, NotCurrent, PlanDay } from './Events';
-import { dayKey, dayName, eventDays, fmtAge, fmtTime, allRaces, Mark, Overview, Participant, RaceItem, Relay, underWay, raceShow, RaceShow, ownMarks, realTrackers, setupPath, setupSteps, testPath, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { dayKey, dayName, eventDays, fmtAge, fmtTime, allRaces, Mark, Overview, Participant, RaceItem, Relay, underWay, raceShow, RaceShow, ownMarks, realTrackers, setupPath, testPath, showLabel, Stage, toZonedInput, zonedMs, Tracker, trackerFresh, trackerName, useAct, useOverview } from './data';
+import { useSetupSteps } from './SetupGraphics';
 import { copyText } from '../../copy';
 import { parsePosition } from './position';
 
@@ -25,9 +26,9 @@ function useOv(eventId?: string): [Overview | undefined, React.ReactNode] {
 
 /** How far the setup is, and the way into it. */
 function SetupButton({ ov }: { ov: Overview }) {
-  const steps = setupSteps(ov), done = steps.filter((x) => x.ok).length, next = steps.find((x) => !x.ok);
+  const { steps } = useSetupSteps(ov), done = steps.filter((x) => x.ok).length, next = steps.find((x) => !x.ok);
   return (
-    <Link to={setupPath(ov.event.id)} title={next ? `Next: ${next.label}, ${next.note.toLowerCase()}` : 'Participants, groups, trackers, buoys, course and races'} className="flex h-8 items-center gap-2 rounded-md border border-ink-700 px-2.5 text-sm font-medium text-ink-200 hover:bg-ink-800">
+    <Link to={setupPath(ov.event.id)} title={next ? `Next: ${next.label}, ${next.note.toLowerCase()}` : 'Teams, groups, crews, graphics, vMix, trackers, buoys, course and races'} className="flex h-8 items-center gap-2 rounded-md border border-ink-700 px-2.5 text-sm font-medium text-ink-200 hover:bg-ink-800">
       <span className="h-1.5 w-12 overflow-hidden rounded-full bg-ink-700"><span className="block h-full rounded-full bg-emerald-500" style={{ width: `${(done / steps.length) * 100}%` }} /></span>Setup {done}/{steps.length}
     </Link>
   );
