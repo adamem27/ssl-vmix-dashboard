@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { badRequest, notFound } from '../errors.js';
+import { isTrackingSheet } from '../tracking/sheets.js';
 import type { GfxDataSource } from './data.js';
 import type { ChannelDef, GfxStore, LayerDef } from './store.js';
 
@@ -359,6 +360,8 @@ export class GfxLive {
   playlistChanged() { return this.recue(); }
 
   // ---------- time ----------
+  /** something on air or cued shows the race: read every second, as the tracking is */
+  private racing() { return [...this.s.program, ...this.cueAirs].some((l) => l.state === 'in' && (l.template.sources ?? []).some((x: any) => isTrackingSheet(x.sheet))); }
   private async tick() {
     const t = this.now();
     let dirty = false;
@@ -380,7 +383,7 @@ export class GfxLive {
       this.note(`OUT ${l.name} (time)`);
     }
     if (dirty) this.changed();
-    if (t - this.lastRefresh > 2000) { this.lastRefresh = t; await this.refresh(); }
+    if (t - this.lastRefresh > (this.racing() ? 900 : 2000)) { this.lastRefresh = t; await this.refresh(); }
   }
   /** The data of what is on air, read again: a new result or a new name moves on air by itself. */
   async refresh() {

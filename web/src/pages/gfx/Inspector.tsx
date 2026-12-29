@@ -120,10 +120,10 @@ export function ElementInspector({ tpl, e, parent, onChange, textRef }: { tpl: G
             <textarea ref={textRef} className="input min-h-[64px] font-mono text-xs" value={e.text ?? ''} onChange={(ev) => set('text')(ev.target.value)} spellCheck={false} />
           </>}
           {e.type === 'clock' && <>
-            <Row label="Shows"><Sel value={e.clock ?? 'time'} onChange={set('clock')} options={[['time', 'Time of day'], ['countdown', 'Countdown'], ['stopwatch', 'Time since the take']] as const} /></Row>
+            <Row label="Shows"><Sel value={e.clock ?? 'time'} onChange={set('clock')} options={[['time', 'Time of day'], ['countdown', 'Countdown'], ['race', 'Race clock: to the start, then since it'], ['stopwatch', 'Time since the take']] as const} /></Row>
             <Row label="Format"><input className="input !h-7 !py-0 font-mono text-xs" value={e.clockFormat ?? ''} placeholder={e.clock === 'time' ? 'HH:mm' : 'mm:ss'} onChange={(ev) => set('clockFormat')(ev.target.value)} /></Row>
             {e.clock !== 'stopwatch' && <Row label="Time zone"><input className="input !h-7 !py-0 text-xs" value={e.timezone ?? ''} placeholder="this computer's (e.g. Europe/Zurich)" onChange={(ev) => set('timezone')(ev.target.value)} /></Row>}
-            {e.clock === 'countdown' && <Row label="Until"><div className="flex gap-1"><input className="input !h-7 !py-0 font-mono text-xs" value={e.target ?? ''} placeholder="14:30, +300 or {{start}}" onChange={(ev) => set('target')(ev.target.value)} /><DataPicker tpl={tpl} onPick={(t) => set('target')(t)} /></div></Row>}
+            {(e.clock === 'countdown' || e.clock === 'race') && <Row label={e.clock === 'race' ? 'Start' : 'Until'}><div className="flex gap-1"><input className="input !h-7 !py-0 font-mono text-xs" value={e.target ?? ''} placeholder="14:30, +300 or {{start}}" onChange={(ev) => set('target')(ev.target.value)} /><DataPicker tpl={tpl} onPick={(t) => set('target')(t)} /></div></Row>}
           </>}
           <Row label="Font"><select className="input !h-7 !py-0 !pl-2 text-xs" value={e.font ?? 'Inter Variable'} onChange={(ev) => set('font')(ev.target.value)}>{[...new Set([e.font ?? 'Inter Variable', ...fonts])].map((f) => <option key={f} value={f}>{f}</option>)}</select></Row>
           <Pair>
@@ -298,7 +298,7 @@ export function GraphicInspector({ tpl, onChange, values, setValues }: { tpl: Gf
             </div>
           );
         })}
-        {!tpl.sources.length && <p className="text-xs text-ink-500">Take a team's flag and name, or the rows of a group's results, straight from the dashboard. On air, a change in the data moves the graphic by itself.</p>}
+        {!tpl.sources.length && <p className="text-xs text-ink-500">Take a team's flag and name, or the rows of a group's results, straight from the dashboard. The sheets named Tracking are the race shown in Tracking GFX, live. On air, a change in the data moves the graphic by itself.</p>}
       </Section>
 
       <Section title="Try it with">

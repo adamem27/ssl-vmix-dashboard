@@ -100,6 +100,8 @@ export function clockText(e: Pick<GfxElement, 'clock' | 'clockFormat' | 'timezon
     end = now + (tSec - nowSec) * 1000 - (now % 1000);
   } else if (target) end = Date.parse(target);
   if (!Number.isFinite(end)) return fmtSpan(0, f);
+  // race: -04:59 before the start, then the time since it
+  if (mode === 'race') return end > now ? fmtSpan(-Math.ceil((end - now) / 1000), f) : fmtSpan(Math.floor((now - end) / 1000), f);
   return fmtSpan(Math.max(0, Math.ceil((end - now) / 1000)), f);
 }
 

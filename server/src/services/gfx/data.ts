@@ -4,6 +4,7 @@ import path from 'node:path';
 import { getSetting } from '../../db/db.js';
 import type { AssetCtx } from '../assets.js';
 import { localCandidate } from '../paths.js';
+import { isTrackingSheet, type LiveSheet } from '../tracking/sheets.js';
 import { allSheets } from '../workbook.js';
 
 export interface Source { key: string; kind: 'sheet' | 'url'; sheet?: string; column?: string; value?: string; many?: boolean; sortBy?: string; limit?: number; url?: string; path?: string }
@@ -18,6 +19,8 @@ const looksLikePath = (v: string) => /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(v) && /\.(
 export class GfxDataSource {
   private cache: { sig: string; at: number; sheets: Map<string, Row[]> } | null = null;
   private urls = new Map<string, { at: number; data: unknown; pending?: Promise<unknown> }>();
+  /** sheets that change by the second (the race of TRACKING GFX): asked for only by name, never kept */
+  extra: (() => LiveSheet[]) | null = null;
   constructor(private ctx: AssetCtx, private fetcher: typeof fetch = fetch) {}
 
   /** A picture path of a sheet → /gfx/asset/… (only inside the assets folder). */
@@ -37,14 +40,19 @@ export class GfxDataSource {
     if (this.cache && this.cache.sig === sig && Date.now() - this.cache.at < 60_000) return this.cache.sheets;
     const m = new Map<string, Row[]>();
     try {
-      for (const s of allSheets(this.ctx)) m.set(s.name, s.rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => { const t = String(v ?? ''); return [k, looksLikePath(t) ? this.assetUrl(t) : t]; }))));
+      for (const s of allSheets(this.ctx)) m.set(s.name, this.pictures(s.rows));
     } catch { /* no event yet: no sheets */ }
     this.cache = { sig, at: Date.now(), sheets: m };
     return m;
   }
+  private pictures(rows: Record<string, unknown>[]): Row[] {
+    return rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => { const t = String(v ?? ''); return [k, looksLikePath(t) ? this.assetUrl(t) : t]; })));
+  }
+  private live(): LiveSheet[] { try { return (this.extra?.() ?? []).map((s) => ({ ...s, rows: this.pictures(s.rows) })); } catch { return []; } }
   /** What a template can pick from: each sheet's columns and a few rows. */
   catalog() {
-    return [...this.sheets().entries()].map(([name, rows]) => ({ name, columns: rows[0] ? Object.keys(rows[0]) : [], count: rows.length, sample: rows.slice(0, 3) }));
+    return [...this.sheets().entries()].map(([name, rows]) => ({ name, columns: rows[0] ? Object.keys(rows[0]) : [], count: rows.length, sample: rows.slice(0, 3) }))
+      .concat(this.live().map((s) => ({ name: s.name, columns: s.columns, count: s.rows.length, sample: s.rows.slice(0, 3) })));
   }
   teams() { return (this.sheets().get('Teams') ?? []).map((r) => ({ code: r.Code, name: r.Name })).filter((t) => t.code); }
   groups() { return [...new Set((this.sheets().get('Results') ?? []).map((r) => r.Group).filter(Boolean))]; }
@@ -68,6 +76,7 @@ export class GfxDataSource {
   /** The values typed in, and each source's row (or rows) found with them. */
   async resolve(sources: Source[] | undefined, values: Record<string, string>): Promise<Record<string, unknown>> {
     const out: Record<string, unknown> = { ...values };
+    const race = (sources ?? []).some((s) => s.kind === 'sheet' && isTrackingSheet(s.sheet)) ? new Map(this.live().map((s) => [s.name, s.rows])) : null;
     for (const s of sources ?? []) {
       if (s.kind === 'url') {
         const u = fillValues(s.url, values).trim();
@@ -77,7 +86,7 @@ export class GfxDataSource {
         out[s.key] = s.many ? (Array.isArray(d) ? d.slice(0, s.limit || 1000) : []) : (Array.isArray(d) ? d[0] ?? {} : d ?? {});
         continue;
       }
-      let rows = this.sheets().get(s.sheet ?? '') ?? [];
+      let rows = race?.get(s.sheet ?? '') ?? this.sheets().get(s.sheet ?? '') ?? [];
       const want = fillValues(s.value, values).trim().toLowerCase();
       if (s.column) rows = rows.filter((r) => String(r[s.column!] ?? '').trim().toLowerCase() === want);
       if (s.sortBy) {

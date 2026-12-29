@@ -85,7 +85,7 @@ export interface GfxElement {
   flipSeconds?: number;
 
   // clock
-  clock?: 'time' | 'countdown' | 'stopwatch';
+  clock?: 'time' | 'countdown' | 'race' | 'stopwatch';
   clockFormat?: string;
   timezone?: string;
   /** countdown: to this time (HH:MM, HH:MM:SS or an ISO date) or these many seconds after the take ("+300") */

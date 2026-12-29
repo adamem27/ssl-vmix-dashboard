@@ -26,7 +26,7 @@ export function useResolved(tpl: Pick<GfxTemplate, 'sources'> | null | undefined
   const key = JSON.stringify([tpl?.sources ?? [], values]);
   const [k, setK] = useState(key);
   useEffect(() => { const t = setTimeout(() => setK(key), 250); return () => clearTimeout(t); }, [key]);
-  const q = useQuery({ queryKey: ['gfx-resolve', k], queryFn: () => { const [sources, vals] = JSON.parse(k); return api.post<GfxData>('/api/gfx/resolve', { sources, values: vals }); }, staleTime: 3000, placeholderData: (p) => p, enabled: !!tpl });
+  const q = useQuery({ queryKey: ['gfx-resolve', k], queryFn: () => { const [sources, vals] = JSON.parse(k); return api.post<GfxData>('/api/gfx/resolve', { sources, values: vals }); }, staleTime: 3000, refetchInterval: tpl?.sources.some((s) => s.sheet?.startsWith('Tracking ')) ? 2000 : false, placeholderData: (p) => p, enabled: !!tpl });
   return q.data ?? values;
 }
 

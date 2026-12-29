@@ -593,6 +593,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   (app as unknown as { racing: Racing }).racing = racing;
   // HTML graphics: graphics, playlists and the transparent output page for vMix, OBS or key & fill
   const gfx = deps.gfx ?? createGfx(ctx, { stateFile: path.join(path.dirname(deps.assetsDir), 'gfx-live.json'), enabled: () => graphicsOn(db) });
+  gfx.data.extra = () => (trackingOn(db) ? tracking.sheets() : []);
   gfx.live.start();
   app.addHook('onClose', async () => gfx.live.stop());
   registerGfxRoutes(app, ctx, gfx, deps.webDist);

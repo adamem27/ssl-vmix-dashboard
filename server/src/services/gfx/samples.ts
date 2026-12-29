@@ -131,7 +131,44 @@ export function starterTemplates() {
     ],
     timing: { in: 700, out: 400 },
   };
-  return [lt, comms, results, ticker, clock, countdown];
+  const small = { in: none, out: none };
+  const race = {
+    id: 'starter-race-board', name: 'Live race board', category: 'Tracking', width: 1920, height: 1080, layer: 4, duration: 0, replace: 'sequential',
+    notes: 'The race shown in Tracking GFX, live: places, flags and the gap to the leader. Nothing to fill in.',
+    fields: [],
+    sources: [{ key: 'race', kind: 'sheet', sheet: 'Tracking race' }, { key: 'rows', kind: 'sheet', sheet: 'Tracking board', many: true }],
+    elements: [
+      el('rect', { name: 'Header', x: 60, y: 60, w: 420, h: 60, fill: grad(NAVY, NAVY2), radius: 6, in: anim('wipe', { dir: 'right', dur: 500, ease: 'expo' }), out: anim('fade', { dur: 250, delay: 150 }) }),
+      el('text', { name: 'Group and race', x: 80, y: 60, w: 270, h: 60, text: '{{race.Group|upper}}{{race.Race no|prefix:" · RACE "}}', size: 24, weight: 800, in: anim('fade', { delay: 250, dur: 300 }), out: anim('fade', { dur: 150 }) }),
+      el('text', { name: 'Leg', x: 350, y: 60, w: 112, h: 60, text: '{{race.Leg|prefix:"LEG "}}', size: 22, weight: 800, color: LIME, align: 'right', in: anim('fade', { delay: 300, dur: 300 }), out: anim('fade', { dur: 150 }) }),
+      el('list', {
+        name: 'Boats', x: 60, y: 126, w: 420, h: 500, source: 'rows', max: 8, gap: 4, vertical: true, rowSize: 56,
+        in: anim('slideFade', { dir: 'right', dist: 40, delay: 200, dur: 400, stagger: 60 }), out: anim('fade', { dur: 220, ease: 'in', stagger: 25 }),
+        children: [
+          el('rect', { name: 'Row', x: 0, y: 0, w: 420, h: 56, fill: solid('rgba(26,33,96,.92)'), radius: 6, ...small }),
+          el('text', { name: 'Place', x: 0, y: 0, w: 56, h: 56, text: '{{row.Place}}', size: 28, weight: 900, color: LIME, align: 'center', ...small, change: { preset: 'flip', dur: 400 } }),
+          el('image', { name: 'Flag', x: 60, y: 12, w: 48, h: 32, src: '{{row.Flag}}', objectFit: 'cover', radius: 3, ...small }),
+          el('text', { name: 'Team', x: 122, y: 0, w: 130, h: 56, text: '{{row.Code}}', size: 28, weight: 800, ...small }),
+          el('text', { name: 'Gap', x: 250, y: 0, w: 156, h: 56, text: '{{row.Gap}}', size: 26, weight: 700, align: 'right', ...small, change: { preset: 'none', dur: 0 } }),
+        ],
+      }),
+    ],
+    timing: { in: 1020, out: 450 },
+  };
+  const raceClock = {
+    id: 'starter-race-clock', name: 'Race clock', category: 'Tracking', width: 1920, height: 1080, layer: 10, duration: 0, replace: 'sequential',
+    notes: 'Counts to the start of the race shown in Tracking GFX, then the race time. It stops at the end by itself.',
+    fields: [],
+    sources: [{ key: 'race', kind: 'sheet', sheet: 'Tracking race' }],
+    elements: [
+      el('rect', { name: 'Box', x: 1600, y: 920, w: 260, h: 96, fill: solid('rgba(26,33,96,.92)'), radius: 8, in: anim('slideFade', { dir: 'left', dist: 40, dur: 450, ease: 'expo' }), out: anim('slideFade', { dir: 'right', dist: 40, dur: 300, ease: 'in' }) }),
+      el('text', { name: 'Label', x: 1600, y: 928, w: 260, h: 28, text: '{{race.Clock label}}', size: 18, weight: 700, color: LIME, align: 'center', spacing: 2, in: anim('fade', { delay: 250, dur: 300 }), out: anim('fade', { dur: 150 }) }),
+      el('clock', { name: 'Clock', x: 1600, y: 954, w: 260, h: 54, size: 44, weight: 800, align: 'center', clock: 'race', clockFormat: '', target: '{{race.Start}}', showIf: '!{{race.Final time}}', in: anim('fade', { delay: 200, dur: 300 }), out: anim('fade', { dur: 150 }) }),
+      el('text', { name: 'Final time', x: 1600, y: 954, w: 260, h: 54, text: '{{race.Final time}}', size: 44, weight: 800, align: 'center', showIf: '{{race.Final time}}', in: anim('fade', { delay: 200, dur: 300 }), out: anim('fade', { dur: 150 }) }),
+    ],
+    timing: { in: 600, out: 300 },
+  };
+  return [lt, comms, results, ticker, clock, countdown, race, raceClock];
 }
 
 export function starterPlaylist() {
@@ -143,6 +180,8 @@ export function starterPlaylist() {
       { id: 'i3', templateId: 'starter-ticker', name: 'Ticker', values: {}, layer: null, duration: null, hotkey: 'F3' },
       { id: 'i4', templateId: 'starter-clock', name: 'Clock', values: { label: 'SSL GOLD CUP' }, layer: null, duration: null, hotkey: 'F4' },
       { id: 'i5', templateId: 'starter-countdown', name: 'Start in 5 minutes', values: { label: 'Start in', start: '+300' }, layer: null, duration: null, hotkey: 'F5' },
+      { id: 'i6', templateId: 'starter-race-board', name: 'Live race board', values: {}, layer: null, duration: null, hotkey: 'F6' },
+      { id: 'i7', templateId: 'starter-race-clock', name: 'Race clock', values: {}, layer: null, duration: null, hotkey: 'F7' },
     ],
   };
 }
