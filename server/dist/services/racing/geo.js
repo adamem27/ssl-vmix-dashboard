@@ -9,6 +9,8 @@ export function project(p, ref) {
         dLon += 360; // across the date line
     return { x: rad(dLon) * Math.cos(rad(ref.lat)) * R, y: rad(p.lat - ref.lat) * R };
 }
+/** The other way round: metres from the reference point to latitude and longitude. */
+export const unproject = (q, ref) => ({ lat: ref.lat + q.y / rad(1) / R, lon: ref.lon + q.x / (rad(1) * R * Math.cos(rad(ref.lat))) });
 export const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 /** Signed side of point p relative to the directed line a->b: >0 left, <0 right. */
 export const side = (a, b, p) => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);

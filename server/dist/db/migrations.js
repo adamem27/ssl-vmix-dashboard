@@ -702,4 +702,12 @@ CREATE TABLE trk_swaps (
 CREATE INDEX trk_swaps_race_idx ON trk_swaps(race_id, until);
 `,
     },
+    {
+        version: 22,
+        name: 'events: where the race is sailed, and the course of the test race',
+        sql: `
+ALTER TABLE events ADD COLUMN area TEXT;         -- { w, s, e, n } in degrees: the 3D makes its shore from it
+ALTER TABLE events ADD COLUMN test_course TEXT;  -- marks, wind and laps of the test race (racing/testRace.ts)
+`,
+    },
 ];

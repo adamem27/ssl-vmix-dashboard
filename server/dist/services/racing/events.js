@@ -2,6 +2,7 @@
 // them (SSL 3D). The current event is the one the whole dashboard works on: groups, line-ups, vMix graphics, trackers.
 import { newId, nowIso } from '../../db/db.js';
 import { badRequest, notFound } from '../errors.js';
+import { areaOf, cleanArea } from './area.js';
 import { cleanKind, DEFAULT_KIND, kindOf } from './formats.js';
 import { syncFleet } from './setup.js';
 import { raceStartMs, raceState } from './live.js';
@@ -15,7 +16,7 @@ export function eventList(db, now = Date.now()) {
     return events.map((e) => {
         const own = races.filter((r) => r.event_id === e.id), starts = own.map(raceStartMs).filter((t) => t != null), is = (s) => own.filter((r) => raceState(r, now) === s).length;
         return {
-            id: e.id, name: e.name, timezone: e.timezone, year: e.year, active: !!e.is_active, startsOn: e.starts_on, days: e.days, ...kindOf(e),
+            id: e.id, name: e.name, timezone: e.timezone, year: e.year, active: !!e.is_active, startsOn: e.starts_on, days: e.days, area: areaOf(e), ...kindOf(e),
             races: own.length, live: is('live'), upcoming: is('upcoming'), over: is('replay'), empty: !own.length && !groups.get(e.id) && !joined.has(e.id),
             from: starts.length ? Math.min(...starts) : null, to: starts.length ? Math.max(...starts) : null,
         };
@@ -38,20 +39,21 @@ function clean(v, cur) {
     const days = v.days === undefined ? cur.days : Number(v.days);
     if (!Number.isInteger(days) || days < 1 || days > 60)
         throw badRequest('Days: 1 to 60.');
-    return { name, timezone, starts_on, days, year: starts_on ? Number(starts_on.slice(0, 4)) : cur.year };
+    const area = v.area === undefined ? cur.area : v.area ? JSON.stringify(cleanArea(v.area)) : null;
+    return { name, timezone, starts_on, days, area, year: starts_on ? Number(starts_on.slice(0, 4)) : cur.year };
 }
 const find = (db, id) => { const e = db.prepare('SELECT * FROM events WHERE id = ?').get(id); if (!e)
     throw notFound('Event'); return e; };
 export function createEvent(db, v) {
-    const n = clean(v, { name: '', timezone: 'Europe/Warsaw', starts_on: null, days: 5, year: new Date().getFullYear() }), k = cleanKind(v, DEFAULT_KIND), id = newId();
-    db.prepare('INSERT INTO events (id, name, timezone, year, starts_on, days, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)').run(id, n.name, n.timezone, n.year, n.starts_on, n.days, nowIso(), nowIso());
+    const n = clean(v, { name: '', timezone: 'Europe/Warsaw', starts_on: null, days: 5, year: new Date().getFullYear(), area: null }), k = cleanKind(v, DEFAULT_KIND), id = newId();
+    db.prepare('INSERT INTO events (id, name, timezone, year, starts_on, days, area, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)').run(id, n.name, n.timezone, n.year, n.starts_on, n.days, n.area, nowIso(), nowIso());
     setKind(db, id, k);
     return id;
 }
 const setKind = (db, id, k) => db.prepare('UPDATE events SET class_id = ?, class_name = ?, class_length = ?, format = ?, scoring = ? WHERE id = ?').run(k.class_id, k.class_name, k.class_length, k.format, k.scoring, id);
 export function updateEvent(db, id, v) {
     const cur = find(db, id), n = clean(v, cur), k = cleanKind(v, cur);
-    db.prepare('UPDATE events SET name = ?, timezone = ?, year = ?, starts_on = ?, days = ?, updated_at = ? WHERE id = ?').run(n.name, n.timezone, n.year, n.starts_on, n.days, nowIso(), id);
+    db.prepare('UPDATE events SET name = ?, timezone = ?, year = ?, starts_on = ?, days = ?, area = ?, updated_at = ? WHERE id = ?').run(n.name, n.timezone, n.year, n.starts_on, n.days, n.area, nowIso(), id);
     setKind(db, id, k);
     syncFleet(db, id);
 }

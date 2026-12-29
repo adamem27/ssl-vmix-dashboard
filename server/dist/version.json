@@ -1,8 +1,14 @@
 {
-  "version": "1.0.428",
-  "commit": "5c7a8a5",
-  "date": "2026-12-29T21:50:00Z",
+  "version": "1.0.429",
+  "commit": "a95d3b7",
+  "date": "2026-12-29T22:27:28Z",
   "changes": [
+    {
+      "version": "1.0.429",
+      "commit": "a95d3b7",
+      "date": "2026-12-29T22:27:28Z",
+      "text": "Race area of an event on the map, test races from buoys laid by hand (#108)"
+    },
     {
       "version": "1.0.428",
       "commit": "5c7a8a5",
@@ -476,12 +482,6 @@
       "commit": "c900cdc",
       "date": "2026-12-07T22:23:02Z",
       "text": "Tracking: team gradients on the rows of the small boards too, switchable in the panel (#52)"
-    },
-    {
-      "version": "1.0.337",
-      "commit": "92e7fa9",
-      "date": "2026-12-07T21:57:07Z",
-      "text": "Tracking: pick the mark for timing at mark; row swaps on separate out/in storyboards (#51)"
     }
   ]
 }

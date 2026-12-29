@@ -31,7 +31,7 @@ export function raceState(r, now = Date.now()) {
 }
 export function teamColour(db, code) { return nationColours(db, code)[0] ?? '#8e8e93'; }
 function loadRace(db, raceId, hist) {
-    const race = db.prepare(`SELECT r.*, e.name AS event_name, e.timezone AS event_timezone, e.class_id, e.class_name, e.class_length, f.name AS "group", s.name AS stage
+    const race = db.prepare(`SELECT r.*, e.name AS event_name, e.timezone AS event_timezone, e.area AS event_area, e.class_id, e.class_name, e.class_length, f.name AS "group", s.name AS stage
     FROM trk_races r JOIN events e ON e.id = r.event_id LEFT JOIN fleets f ON f.id = r.fleet_id LEFT JOIN fleet_sets s ON s.id = f.fleet_set_id
     WHERE r.id = ?`).get(raceId);
     if (!race)
@@ -101,7 +101,7 @@ function loadRace(db, raceId, hist) {
         overrides.get(o.team_id).set(o.waypoint_no - 1, o.at);
     }
     const cfg = { startAt: raceStartMs(race), held: race.status === 'postponed' || race.status === 'general_recall', circleM: race.circle_m ?? 45, waypoints, overrides };
-    const hash = JSON.stringify([race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, race.class_id, race.class_name, race.class_length, race.event_timezone, raceStartMs(race), race.status === 'postponed' || race.status === 'general_recall', allRows, [...markKeys], [...fixedMarks], [...markPast], actors.map((a) => [a.id, a.keys, a.past, a.color, a.flag, a.status, a.penaltyS, a.penaltyNote]), ovRows, silent]);
+    const hash = JSON.stringify([race.event_area, race.actual_start, race.scheduled_start, race.circle_m, race.available_from, race.ends_at, race.name, race.class_id, race.class_name, race.class_length, race.event_timezone, raceStartMs(race), race.status === 'postponed' || race.status === 'general_recall', allRows, [...markKeys], [...fixedMarks], [...markPast], actors.map((a) => [a.id, a.keys, a.past, a.color, a.flag, a.status, a.penaltyS, a.penaltyNote]), ovRows, silent]);
     return { race, cfg, wpRows, extraRows, markPos: pos, actors, markKeys, markPast, fixedMarks, markNames, silent, hash };
 }
 /** Committee decisions on top of the live ranking: DNS/DNF/DSQ/DNC/RET leave the ranking, penalties are added to finished times. */
