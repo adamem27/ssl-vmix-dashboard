@@ -4,7 +4,7 @@
 import { nowIso, type DB } from '../../db/db.js';
 import { activeEvent } from '../../db/db.js';
 import { badRequest } from '../errors.js';
-import { addWind, createRace, ensureTracker, insertFixes, REHEARSAL, saveMark, setBoat, setCourse } from './manage.js';
+import { addWind, createRace, ensureTracker, insertFixes, REHEARSAL, type FixIn, saveMark, setBoat, setCourse } from './manage.js';
 
 const KN = 0.514444;
 const M_PER_DEG = 111_195;
@@ -94,14 +94,17 @@ export class SimRun {
   over(t: number) { return this.boats.every((b) => b.doneAt != null && t - b.doneAt > 20_000); }
 }
 
+/** Boats that sail by themselves: their positions at a moment, and whether everybody has been in for a while. */
+export interface Sailing { step(t: number): { trackerId: number; fix: FixIn }[]; over(t: number): boolean }
+
 export class Simulator {
-  private runs = new Map<number, { run: SimRun; timer: NodeJS.Timeout }>();
+  private runs = new Map<number, { timer: NodeJS.Timeout; buoys: string }>();
   constructor(private db: DB) {}
 
   /** Creates the rehearsal race and sets its boats going. Returns the race id. */
   start(opts: SimOptions = {}): number {
     const db = this.db;
-    if (this.runs.size >= 2) throw badRequest('Two rehearsals are running already. Stop one first.');
+    this.room();
     const laps = Math.max(1, Math.min(3, Math.round(opts.laps ?? 1)));
     const startInS = Math.max(20, Math.min(900, opts.startInS ?? 60));
     const ev = activeEvent(db) as { id: string };
@@ -137,19 +140,29 @@ export class Simulator {
       addWind(db, id, { direction: wind, speedKn: 13, note: 'simulated', at: now });
       return id;
     })();
+    this.go(raceId, run, 'SIM');
+    return raceId;
+  }
+
+  room() { if (this.runs.size >= 2) throw badRequest('Two rehearsals are running already. Stop one first.'); }
+  /** The buoys of the races under way: another one lays its own. */
+  buoys() { return [...this.runs.values()].map((r) => r.buoys); }
+  /** Sets the boats of a race going, once a second until everybody is in. */
+  go(raceId: number, run: Sailing, buoys: string) {
+    const db = this.db;
     const tick = () => {
       const t = Date.now();
       try {
         const r = db.prepare('SELECT status FROM trk_races WHERE id = ?').get(raceId) as { status: string } | undefined;
-        if (!r || r.status === 'abandoned' || run.over(t)) return this.stop(raceId);
+        if (!r || r.status === 'abandoned') return this.stop(raceId);
+        if (run.over(t)) { db.prepare("UPDATE trk_races SET status = 'finished', ends_at = COALESCE(ends_at, ?), updated_at = ? WHERE id = ?").run(t, nowIso(), raceId); return this.stop(raceId); }
         for (const { trackerId, fix } of run.step(t)) insertFixes(db, trackerId, [fix], t);
       } catch { this.stop(raceId); }
     };
     const timer = setInterval(tick, 1000);
     timer.unref();
-    this.runs.set(raceId, { run, timer });
+    this.runs.set(raceId, { timer, buoys });
     tick();
-    return raceId;
   }
 
   running() { return [...this.runs.keys()]; }

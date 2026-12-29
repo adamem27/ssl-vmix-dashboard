@@ -1,12 +1,13 @@
 // Events: the list of all of them, adding and changing one, and planning a day of races.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api';
 import { ALL_TIMEZONES, COMMON_TIMEZONES, tzLabel } from '../../timezones';
 import { Button, cx, ErrorBox, Field, Loading, Modal, useConfirm } from '../../components/ui';
 import { Icon, Menu, PageHead, Pill } from '../../components/kit';
-import { dayName, eventDays, EventItem, EventKind, fmtTime, Overview, setupPath, useAct, useEvents, zonedMs } from './data';
+import { AreaMap, middle } from './raceMap';
+import { Area, dayName, eventDays, EventItem, EventKind, fmtTime, Overview, setupPath, useAct, useEvents, zonedMs } from './data';
 
 const dayMonth = (d: string, year = false) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', ...(year ? { year: 'numeric' } : {}) }).format(Date.parse(d));
 export function eventDates(e: Pick<EventItem, 'startsOn' | 'days' | 'from' | 'to' | 'timezone' | 'year'>) {
@@ -63,7 +64,7 @@ export function EventsPage() {
 /** The current event keeps the short address, so old links still work. */
 export const eventPath = (e: { id: string; active: boolean }) => (e.active ? '/racing' : `/racing/event/${e.id}`);
 
-type EventFieldsV = { name: string; startsOn: string; days: string; timezone: string; classId: string; className: string; classLengthM: string; format: EventKind['format']; scoring: EventKind['scoring'] };
+type EventFieldsV = { name: string; startsOn: string; days: string; timezone: string; classId: string; className: string; classLengthM: string; format: EventKind['format']; scoring: EventKind['scoring']; area: Area | null };
 /** Classes with a name and length of their own. */
 const OWN = ['sailboat', 'motorboat', 'other'];
 const CLASS: [string, [string, string][]][] = [['Sailing', [['ssl47', 'SSL47'], ['tp52', 'TP52 (52 Super Series)'], ['sailboat', 'Another sailing boat']]], ['Other', [['motorboat', 'Motorboat'], ['other', 'Another sport']]]];
@@ -74,12 +75,15 @@ const POINTS: Record<EventKind['scoring'], [string, string]> = {
   tp52: ['Low points, 52 Super Series', '1st = 1, 2nd = 2. DNF, RET and DNS: finishers + 2. DSQ: starters + 1. No race is dropped.'],
   rrs: ['Low points, Racing Rules', '1st = 1, 2nd = 2. Out of the race: boats entered + 1. No race is dropped.'],
 };
-export const eventFields = (e: Pick<EventItem, 'name' | 'timezone' | 'startsOn' | 'days' | keyof EventKind> | null, tz?: string): EventFieldsV => ({ name: e?.name ?? '', startsOn: e?.startsOn ?? '', days: String(e?.days ?? 5), timezone: e?.timezone ?? tz ?? 'Europe/Warsaw', classId: e?.boatClass.id ?? 'ssl47', className: OWN.includes(e?.boatClass.id ?? '') ? e!.boatClass.name : '', classLengthM: OWN.includes(e?.boatClass.id ?? '') ? String(e!.boatClass.lengthM) : '', format: e?.format ?? 'groups', scoring: e?.scoring ?? 'places' });
-export const eventBody = (f: EventFieldsV) => ({ name: f.name, startsOn: f.startsOn || null, days: Number(f.days), timezone: f.timezone, classId: f.classId, className: f.className, classLengthM: f.classLengthM ? Number(f.classLengthM) : null, format: f.format, scoring: f.scoring });
+export const eventFields = (e: Pick<EventItem, 'name' | 'timezone' | 'startsOn' | 'days' | 'area' | keyof EventKind> | null, tz?: string): EventFieldsV => ({ name: e?.name ?? '', startsOn: e?.startsOn ?? '', days: String(e?.days ?? 5), timezone: e?.timezone ?? tz ?? 'Europe/Warsaw', classId: e?.boatClass.id ?? 'ssl47', className: OWN.includes(e?.boatClass.id ?? '') ? e!.boatClass.name : '', classLengthM: OWN.includes(e?.boatClass.id ?? '') ? String(e!.boatClass.lengthM) : '', format: e?.format ?? 'groups', scoring: e?.scoring ?? 'places', area: e?.area ?? null });
+export const eventBody = (f: EventFieldsV) => ({ name: f.name, startsOn: f.startsOn || null, days: Number(f.days), timezone: f.timezone, classId: f.classId, className: f.className, classLengthM: f.classLengthM ? Number(f.classLengthM) : null, format: f.format, scoring: f.scoring, area: f.area });
 export const eventOk = (f: EventFieldsV) => !!f.name.trim() && Number.isInteger(Number(f.days)) && Number(f.days) >= 1 && Number(f.days) <= 60 && (!OWN.includes(f.classId) || !f.classLengthM || (Number(f.classLengthM) >= 1 && Number(f.classLengthM) <= 100));
-export function EventFields({ f, setF }: { f: EventFieldsV; setF: (f: EventFieldsV) => void }) {
+export function EventFields({ f, setF, mapClass }: { mapClass?: string; f: EventFieldsV; setF: (f: EventFieldsV) => void }) {
+  const events = useEvents().data, near = useMemo(() => { const a = events?.find((e) => e.active && e.area)?.area ?? events?.find((e) => e.area)?.area; return a ? middle(a) : null; }, [events]);
+  const now = useRef(f), setArea = useRef(setF); now.current = f; setArea.current = setF; // the map keeps its handles for as long as it is open
   return (
     <>
+      <div className="space-y-4">
       <Field label="Name"><input className="input" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} /></Field>
       <div className="grid grid-cols-[1fr_120px] gap-3">
         <Field label="First day"><input className="input tabular-nums" type="date" value={f.startsOn} onChange={(x) => setF({ ...f, startsOn: x.target.value })} /></Field>
@@ -104,6 +108,9 @@ export function EventFields({ f, setF }: { f: EventFieldsV; setF: (f: EventField
       <Field label="Points" hint={POINTS[f.scoring][1]}><select className="input" value={f.scoring} onChange={(x) => setF({ ...f, scoring: x.target.value as EventKind['scoring'] })}>
         {(Object.keys(POINTS) as EventKind['scoring'][]).map((k) => <option key={k} value={k}>{POINTS[k][0]}</option>)}
       </select></Field>
+      </div>
+      <div><span className="label">Race area</span><AreaMap className={mapClass} value={f.area} onChange={(area) => setArea.current({ ...now.current, area })} near={near} />
+        <p className="text-xs text-ink-500">Where the boats sail. The 3D makes its shore, hills and buildings from it; it can be marked later too.</p></div>
     </>
   );
 }
@@ -113,8 +120,8 @@ export function NewEvent({ tz, onClose }: { tz?: string; onClose: () => void }) 
   const act = useAct(), nav = useNavigate(), [f, setF] = useState(() => eventFields(null, tz)), ok = eventOk(f) && !!f.startsOn;
   const save = async () => { const r: any = await act(() => api.post('/api/racing/events', eventBody(f)), 'Event added.'); if (r) { onClose(); nav(setupPath(r.id, 'event')); } };
   return (
-    <Modal open onClose={onClose} title="New event" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => void save()}>Add event</Button></>}>
-      <form className="space-y-4" onSubmit={(x) => { x.preventDefault(); if (ok) void save(); }}><EventFields f={f} setF={setF} /><button type="submit" hidden /></form>
+    <Modal wide open onClose={onClose} title="New event" footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => void save()}>Add event</Button></>}>
+      <form className="grid gap-x-6 gap-y-4 md:grid-cols-2" onSubmit={(x) => { x.preventDefault(); if (ok) void save(); }}><EventFields f={f} setF={setF} mapClass="h-72 md:h-[26rem]" /><button type="submit" hidden /></form>
     </Modal>
   );
 }

@@ -28,6 +28,7 @@ import { NeedsGraphics, NeedsTracking } from './components/Modules';
 import { GfxEditorPage } from './pages/gfx/Editor';
 import { GfxLivePage } from './pages/gfx/Live';
 import { GfxPreparePage } from './pages/gfx/Prepare';
+import { TestRacePage } from './pages/racing/TestRace';
 import { RacePage } from './pages/racing/RacePage';
 
 export function useMeta() {
@@ -83,6 +84,7 @@ function MainApp() {
           <Route element={<NeedsTracking />}>
             <Route index element={<RaceBoardPage />} />
             <Route path="event/:eventId" element={<RaceBoardPage key="other" />} />
+            <Route path="test/:eventId" element={<TestRacePage />} />
             <Route path="signals" element={<SignalsPage />} />
             <Route path="teams" element={<TeamsTrackersPage />} />
             <Route path="marks" element={<MarksPage />} />
