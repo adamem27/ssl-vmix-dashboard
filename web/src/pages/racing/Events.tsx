@@ -67,7 +67,11 @@ export const eventPath = (e: { id: string; active: boolean }) => (e.active ? '/r
 type EventFieldsV = { name: string; startsOn: string; days: string; timezone: string; classId: string; className: string; classLengthM: string; format: EventKind['format']; scoring: EventKind['scoring']; area: Area | null };
 /** Classes with a name and length of their own. */
 const OWN = ['sailboat', 'motorboat', 'other'];
-const CLASS: [string, [string, string][]][] = [['Sailing', [['ssl47', 'SSL47'], ['tp52', 'TP52 (52 Super Series)'], ['sailboat', 'Another sailing boat']]], ['Other', [['motorboat', 'Motorboat'], ['other', 'Another sport']]]];
+const CLASS: [string, [string, string][]][] = [
+  ['Yachts', [['ssl47', 'SSL47'], ['tp52', 'TP52 (52 Super Series)'], ['j70', 'J/70']]],
+  ['Dinghies, skiffs and catamarans', [['optimist', 'Optimist'], ['ilca6', 'ILCA 6'], ['ilca7', 'ILCA 7'], ['470', '470'], ['49er', '49er'], ['49erfx', '49erFX'], ['nacra17', 'Nacra 17']]],
+  ['Other', [['sailboat', 'Another sailing boat'], ['motorboat', 'Motorboat'], ['other', 'Another sport']]],
+];
 /** What usually goes with a class; it can still be changed. */
 const usual = (id: string): Pick<EventFieldsV, 'format' | 'scoring'> => (id === 'ssl47' ? { format: 'groups', scoring: 'places' } : { format: 'fleet', scoring: id === 'tp52' ? 'tp52' : 'rrs' });
 const POINTS: Record<EventKind['scoring'], [string, string]> = {
