@@ -94,7 +94,7 @@ export class GfxLive {
   private need() { if (!this.enabled()) throw badRequest('The HTML graphics module is off. Switch it on in Settings → Modules.'); }
 
   // ---------- outputs and layers ----------
-  private channels(): ChannelDef[] { return this.store.config().channels; }
+  private channels(): ChannelDef[] { return this.store.config().channels.filter((c) => !c.off); }
   private layerDef(id: number): LayerDef | undefined { return this.store.config().layers.find((l) => l.id === id); }
   /** On this output? Its own outputs and those of its layer both have to say so. */
   private on(a: OnAir, ch: string) {
@@ -148,7 +148,7 @@ export class GfxLive {
     const pv = /^preview(?:-(.+))?$/.exec(channel), id = pv ? pv[1] ?? 'program' : channel;
     const cfg = this.store.config();
     const ch: ChannelDef = cfg.channels.find((c) => c.id === id) ?? { id, name: id, width: 1920, height: 1080 };
-    const off = !this.enabled(), muted = this.s.muted.includes(ch.id);
+    const off = !this.enabled(), muted = this.s.muted.includes(ch.id) || !!ch.off;
     let all = this.s.program;
     if (pv && this.cueAirs.length) { all = all.map((l) => ({ ...l })); for (const c of this.cueAirs) { const outputs = this.meet(c.outputs, this.s.to); if (!outputs || outputs.length) all = this.place(all, { ...c, outputs }); } }
     // one graphic a layer: the one on air wins over one still going out

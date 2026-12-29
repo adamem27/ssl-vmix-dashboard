@@ -2,10 +2,62 @@
 // the parts that fill them in: the outputs picker, the form with a tab per language, and the table of every text.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
-import { cx, Empty, useToast } from '../../components/ui';
+import { Switch } from '../../components/kit';
+import { Button, cx, Empty, useConfirm, useToast } from '../../components/ui';
 import type { ChannelDef, GfxField, GfxTemplate, LangValues, Playlist } from '../../gfx/types';
 import { useGfx, useGfxActions } from './data';
 import { FieldInput } from './parts';
+
+/** The outputs used today. */
+export const inUse = (channels: ChannelDef[]) => channels.filter((c) => !c.off);
+const READY: [string, string][] = [['eng', 'ENG'], ['esp', 'ESP'], ['por', 'PT'], ['pol', 'POL'], ['fra', 'FRA'], ['ger', 'GER'], ['ita', 'ITA']];
+
+/** The languages of the event: add any, switch off the ones not used today, put them in order. */
+export function LanguagesSetup() {
+  const gfx = useGfx(), acts = useGfxActions(), toast = useToast(), { ask, dialog } = useConfirm();
+  const chs = gfx.data!.config.channels;
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const put = async (channels: ChannelDef[]) => { setBusy(true); try { await api.put('/api/gfx/config', { channels }); } catch (e) { toast.error(e); } finally { await acts.refresh(); setBusy(false); } };
+  const set = (id: string, p: Partial<ChannelDef>) => void put(chs.map((c) => (c.id === id ? { ...c, ...p } : c)));
+  const add = (label: string, ready?: string) => {
+    const n = label.trim();
+    if (!n) return;
+    if (chs.some((c) => c.name.toLowerCase() === n.toLowerCase())) { toast.error(new Error(`${n} is already in the list.`)); return; }
+    // the address is short and stays the same when the name changes
+    const base = ready ?? (n.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').toLowerCase().slice(0, 8) || 'lang');
+    let id = base;
+    for (let i = 2; /^preview/.test(id) || chs.some((c) => c.id === id || c.lang === id); i++) id = `${/^preview/.test(base) ? 'lang' : base}${i}`;
+    setName('');
+    void put([...chs, { id, name: n, lang: id, width: 1920, height: 1080 }]);
+  };
+  const del = async (c: ChannelDef) => { if (await ask(`Remove ${c.name}?`, 'Its address then shows the main texts. To leave it out only for today, switch it off instead.', 'Remove')) void put(chs.filter((x) => x.id !== c.id)); };
+  const free = READY.filter(([id, n]) => !chs.some((c) => c.id === id || c.name.toUpperCase() === n));
+  return (
+    <div className="card p-4">
+      {dialog}
+      <h2 className="font-semibold text-ink-50">Languages</h2>
+      <p className="mt-0.5 text-sm text-ink-400">{chs.length < 2 ? 'One language: nothing to set. Add another one only when a second stream needs its own texts.' : 'The others show the main text where they have none of their own. Switched off, a language is gone from Live, but its texts and address are kept.'}</p>
+      <ul className="mt-3 max-w-2xl divide-y divide-ink-800">
+        {chs.map((c) => (
+          <li key={c.id} className="flex h-11 items-center gap-2 text-sm">
+            <input key={c.name} className={cx('input !h-8 !w-40 !py-0 font-semibold', c.off && 'opacity-50')} defaultValue={c.name} maxLength={40} aria-label={`Name of ${c.id}`} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c.name) set(c.id, { name: v }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+            <code className="min-w-0 flex-1 truncate text-xs text-ink-500">/gfx/output?ch={c.id}</code>
+            {c.id === 'program' ? <span className="text-xs text-ink-500">main language</span> : <>
+              <span className="w-44 shrink-0"><Switch on={!c.off} onChange={(on) => !busy && set(c.id, { off: on ? undefined : true })}><span className={c.off ? 'text-ink-500' : ''}>{c.name} used today</span></Switch></span>
+              <button className="px-1.5 text-ink-500 hover:text-red-300" onClick={() => void del(c)} aria-label={`Remove ${c.name}`}>✕</button></>}
+          </li>
+        ))}
+      </ul>
+      <form className="mt-3 flex flex-wrap items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); add(name); }}>
+        <input className="input !h-8 !w-52 !py-0" placeholder="Any language, e.g. NOR" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} aria-label="New language" />
+        <Button size="sm" type="submit" disabled={!name.trim() || busy}>Add</Button>
+        {free.length > 0 && <span className="ml-2 text-xs text-ink-500">or</span>}
+        {free.map(([id, n]) => <Button key={id} size="sm" type="button" variant="ghost" disabled={busy} onClick={() => add(n, id)}>+ {n}</Button>)}
+      </form>
+    </div>
+  );
+}
 
 export interface Language { id: string; name: string }
 /** The languages of the outputs, without the main one. */
@@ -20,7 +72,7 @@ const chip = (on: boolean) => cx('h-6 rounded border px-1.5 text-[11px] font-bol
 
 /** Which outputs: all of them (null) or a few. */
 export function OutputsPick({ value, onChange }: { value: string[] | null | undefined; onChange: (v: string[] | null) => void }) {
-  const chs = useGfx().data!.config.channels;
+  const chs = inUse(useGfx().data!.config.channels);
   if (chs.length < 2) return <span className="text-xs text-ink-500">Every output</span>;
   const toggle = (id: string) => {
     const now = value?.length ? value : [];
@@ -54,7 +106,7 @@ export function LangForm({ fields, values, lang, onChange, compact, tab, setTab 
   fields: GfxField[]; values: Record<string, string>; lang: LangValues | undefined; compact?: boolean;
   onChange: (values: Record<string, string>, lang: LangValues) => void; tab: string; setTab: (l: string) => void;
 }) {
-  const chs = useGfx().data!.config.channels, langs = languagesOf(chs);
+  const chs = inUse(useGfx().data!.config.channels), langs = languagesOf(chs);
   const cur = langs.some((l) => l.id === tab) ? tab : '';
   if (!fields.length) return <p className="text-xs text-ink-500">This graphic has no values to fill in.</p>;
   return (
@@ -93,7 +145,7 @@ const TEXTS = ['text', 'longtext', 'list'];
 export function LanguagesTable() {
   const gfx = useGfx(), acts = useGfxActions(), toast = useToast();
   const { playlists, templates, config } = gfx.data!;
-  const langs = languagesOf(config.channels), cols = ['', ...langs.map((l) => l.id)];
+  const langs = languagesOf(inUse(config.channels)), cols = ['', ...langs.map((l) => l.id)];
   const [pick, setPick] = useState(() => localStorage.getItem('gfx-lang-pl') ?? '');
   const src = pick === '*' ? '*' : playlists.find((p) => p.id === pick)?.id ?? playlists[0]?.id ?? '*';
   // edited here first, saved a moment later; nothing typed waits for the server
@@ -148,7 +200,7 @@ export function LanguagesTable() {
   const box = useRef<HTMLDivElement>(null);
   const move = (row: number, col: number) => box.current?.querySelector<HTMLElement>(`[data-cell="${row}-${col}"]`)?.focus();
 
-  if (!langs.length) return <Empty title="One language so far">Add the other languages under “Outputs & layers”: each gets a web address of its own. Then every text has a column per language here.</Empty>;
+  if (!langs.length) return <Empty title="One language so far">Add another one above: it gets a web address of its own, and every text gets a column for it here.</Empty>;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
@@ -163,7 +215,7 @@ export function LanguagesTable() {
         <table className="w-full border-collapse text-sm">
           <thead><tr className="border-b border-ink-800 text-left text-xs text-ink-400">
             <th className="w-44 px-3 py-2 font-semibold">Text</th>
-            <th className="min-w-[190px] px-2 py-2 font-semibold text-ink-100">{mainName(config.channels)} (main)</th>
+            <th className="min-w-[190px] px-2 py-2 font-semibold text-ink-100">{mainName(inUse(config.channels))} (main)</th>
             {langs.map((l) => <th key={l.id} className="min-w-[190px] px-2 py-2 font-semibold text-ink-100">{l.name}<span className="ml-1.5 font-normal text-ink-500">{lines.filter((x) => x.own(l.id) !== undefined).length}/{lines.length}</span></th>)}
           </tr></thead>
           <tbody>

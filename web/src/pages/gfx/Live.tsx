@@ -1,12 +1,13 @@
 // HTML graphics → Live: the operator's page. Preview and program as vMix gets them, the playlist with the cued item,
 // big keys for TAKE and OUT, the layers on air with their times, and the values of what is on air to change.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../../components/kit';
 import { Button, cx, ErrorBox, Loading, useToast } from '../../components/ui';
 import type { ChannelDef, LangValues, OnAir, Playlist, PlaylistItem } from '../../gfx/types';
 import { GfxStatus, outputUrl, useGfx, useGfxActions, useLive } from './data';
-import { LangForm, OutputsPick } from './languages';
+import { type Command, KeysWindow, keyName, norm, useCommands, useKeys } from './keys';
+import { inUse, LangForm, OutputsPick } from './languages';
 import { fmtMs, Monitor, useGfxFonts } from './parts';
 
 export function GfxLivePage() {
@@ -37,7 +38,7 @@ function Live({ st }: { st: GfxStatus }) {
   const layerOf = (it: PlaylistItem) => it.layer ?? tplOf(it.templateId)?.layer ?? 6;
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const chs = config.channels, many = chs.length > 1;
+  const chs = inUse(config.channels), many = chs.length > 1;
   // which language the two monitors show; every one of them side by side is the start
   const [seen, setSeen] = useState(() => localStorage.getItem('gfx-live-out') ?? '*');
   const show = !many ? 'program' : seen === '*' || chs.some((c) => c.id === seen) ? seen : '*';
@@ -45,8 +46,15 @@ function Live({ st }: { st: GfxStatus }) {
   const label = (c: ChannelDef) => (st.muted.includes(c.id) ? `${c.name} · HIDDEN` : c.name);
   const kept = (l: OnAir) => !!config.layers.find((c) => c.id === l.layer)?.keep;
   const onlyKept = onAir.length > 0 && onAir.every(kept);
-  const run = async (f: () => Promise<unknown>) => { if (busy) return; setBusy(true); try { await f(); } catch (e) { toast.error(e); } finally { setBusy(false); } };
+  // one after another, none lost: two keys pressed quickly are two actions, in their order
+  const queue = useRef<Promise<void>>(Promise.resolve()), waiting = useRef(0);
+  const run = (f: () => Promise<unknown>): Promise<void> => {
+    waiting.current++; setBusy(true);
+    return (queue.current = queue.current.then(async () => { try { await f(); } catch (e) { toast.error(e); } finally { if (!--waiting.current) setBusy(false); } }));
+  };
   const take = () => run(() => acts.take());
+  /** Nothing cued yet: the first graphic of the playlist. */
+  const step = (n: 1 | -1) => void run(() => (cuedItem || !pl?.items[0] ? acts.next(n) : acts.cue({ playlistId: pl.id, itemId: pl.items[0].id })));
   const cue = (it: PlaylistItem) => run(() => acts.cue({ playlistId: pl!.id, itemId: it.id }));
   const clearAll = () => { if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 2500); return; } setArmed(false); void run(() => acts.clear(onlyKept)); };
   const outCued = () => { const l = cuedItem ? layerOf(cuedItem) : onAir[onAir.length - 1]?.layer; if (l != null) void run(() => acts.out(l)); };
@@ -54,22 +62,57 @@ function Live({ st }: { st: GfxStatus }) {
   const names = (ids: string[]) => ids.map((o) => chs.find((c) => c.id === o)?.name ?? o).join(' + ');
   const toText = st.to ? names(st.to) : '';
 
-  // the keys of the operator
-  const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
-  keyRef.current = (e: KeyboardEvent) => {
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName);
-    if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-    const digit = e.shiftKey && many ? /^Digit(\d)$/.exec(e.code)?.[1] : undefined;
-    if (digit) { e.preventDefault(); const c = chs[Number(digit) - 1]; if (digit === '0') void run(() => acts.send(null)); else if (c) void run(() => acts.send([c.id])); return; }
-    const hk = pl?.items.find((i) => i.hotkey && i.hotkey.toLowerCase() === e.key.toLowerCase());
-    if (hk && !(e.key.length === 1 && e.shiftKey)) { e.preventDefault(); void run(() => acts.toggle(pl!.id, hk.id)); return; }
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); void take(); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); void run(() => acts.next(1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); void run(() => acts.next(-1)); }
-    else if (e.key.toLowerCase() === 'o') { e.preventDefault(); outCued(); }
-    else if (e.key === 'Escape' && e.shiftKey) { e.preventDefault(); clearAll(); }
+  // the keys of the operator, all of them editable
+  const nav = useNavigate(), { keyOf } = useKeys();
+  const [help, setHelp] = useState(false);
+  const [target, setTarget] = useState('cue');
+  const values = useRef<{ focus: () => void; apply: () => void }>({ focus: () => undefined, apply: () => undefined });
+  const goPlaylist = (step: number) => {
+    const i = playlists.findIndex((p) => p.id === pl?.id), p = playlists[(i + step + playlists.length) % playlists.length];
+    if (!p || p.id === pl?.id) return;
+    setPid(p.id); localStorage.setItem('gfx-live-pl', p.id);
+    if (p.items[0]) void run(() => acts.cue({ playlistId: p.id, itemId: p.items[0].id }));
   };
-  useEffect(() => { const f = (e: KeyboardEvent) => keyRef.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  const views = ['*', ...chs.map((c) => c.id)];
+  const cmd = (id: string, group: string, label: string, def: string, f: () => void, repeat = false): Command => ({ id: `live.${id}`, group, label, def, run: f, repeat });
+  const LAYER_KEYS = [...'QWERTYUIOPASDFG'].map((k) => `S+Key${k}`);
+  const nth = (i: number) => (i < 9 ? i + 1 : 0);
+  const commands: Command[] = [
+    cmd('take', 'On air', 'TAKE the cued graphic', 'Enter', () => void take()),
+    cmd('take2', 'On air', 'TAKE, a second key', 'Space', () => void take()),
+    cmd('next', 'On air', 'Cue the next one', 'ArrowDown', () => step(1), true),
+    cmd('prev', 'On air', 'Cue the one before', 'ArrowUp', () => step(-1), true),
+    cmd('out', 'On air', 'OUT: the layer of the cued graphic', 'KeyO', () => outCued()),
+    cmd('allout', 'On air', 'ALL OUT (press twice)', 'S+Escape', () => clearAll()),
+    cmd('edit', 'Texts', 'Type in the cued graphic', 'KeyE', () => { setTarget('cue'); setTimeout(() => values.current.focus(), 60); }),
+    cmd('editair', 'Texts', 'Type in the next graphic on air', 'S+KeyX', () => { if (!onAir.length) return; const i = onAir.findIndex((l) => l.token === target); setTarget(onAir[(i + 1) % onAir.length].token); setTimeout(() => values.current.focus(), 60); }),
+    cmd('update', 'Texts', 'UPDATE on air, or save the texts', 'KeyU', () => values.current.apply()),
+    cmd('plnext', 'Pages', 'Next playlist', 'PageDown', () => goPlaylist(1)),
+    cmd('plprev', 'Pages', 'Playlist before', 'PageUp', () => goPlaylist(-1)),
+    cmd('prepare', 'Pages', 'Open Prepare', 'KeyP', () => nav('/gfx/prepare#playlists')),
+    ...(many ? [
+      cmd('view', 'Pages', 'Monitors: next language', 'KeyV', () => pick(views[(views.indexOf(show) + 1) % views.length])),
+      cmd('viewall', 'Pages', 'Monitors: all languages', 'S+KeyV', () => pick('*')),
+      cmd('send.all', 'Languages', 'Send to ALL', 'S+Digit0', () => void run(() => acts.send(null, false))),
+      ...chs.map((c, i) => cmd(`send.${c.id}`, 'Languages', `Send the next key only to ${c.name}`, nth(i) ? `S+Digit${nth(i)}` : '', () => void run(() => acts.send(st.to?.length === 1 && st.to[0] === c.id ? null : [c.id])))),
+      cmd('hold', 'Languages', 'Keep the picked languages, on / off', 'KeyK', () => void (st.to && run(() => acts.send(st.to, !st.hold)))),
+      ...chs.map((c, i) => cmd(`hide.${c.id}`, 'Languages', `Hide / show ${c.name}`, nth(i) ? `S+F${nth(i)}` : '', () => void run(() => acts.mute(st.muted.includes(c.id) ? st.muted.filter((x) => x !== c.id) : [...st.muted, c.id])))),
+      ...(chs.length > 2 ? chs : []).map((c, i) => cmd(`only.${c.id}`, 'Languages', `Show only ${c.name}`, nth(i) ? `Numpad${nth(i)}` : '', () => void run(() => acts.mute(chs.map((x) => x.id).filter((x) => x !== c.id))))),
+      cmd('show.all', 'Languages', 'Show all languages', 'Numpad0', () => void run(() => acts.mute([]))),
+    ] : []),
+    ...Array.from({ length: 9 }, (_, i) => cmd(`item.${i + 1}`, 'By place in the playlist', `Graphic ${i + 1} in / out`, `Digit${i + 1}`, () => { const it = pl?.items[i]; if (it) void run(() => acts.toggle(pl!.id, it.id)); })),
+    ...[...config.layers].sort((a, b) => a.id - b.id).map((l, i) => cmd(`layer.${l.id}`, 'Take out a layer', `OUT ${l.id} · ${l.name}`, LAYER_KEYS[i] ?? '', () => void run(() => acts.out(l.id)))),
+  ];
+  const k = (id: string) => { const c = commands.find((x) => x.id === `live.${id}`); return c ? keyName(keyOf(c)) : ''; };
+  useCommands(commands, {
+    help: () => setHelp(true),
+    first: (key) => { const it = pl?.items.find((i) => norm(i.hotkey) === key); return it && (() => void run(() => acts.toggle(pl!.id, it.id))); },
+    fixed: (e, typing) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { values.current.apply(); return true; }
+      if (typing && e.key === 'Escape' && !e.shiftKey) { (document.activeElement as HTMLElement | null)?.blur(); return true; }
+      return false;
+    },
+  });
 
   if (!st.enabled) return (
     <div className="card mx-auto mt-[12vh] max-w-md p-6 text-center">
@@ -80,22 +123,26 @@ function Live({ st }: { st: GfxStatus }) {
 
   return (
     <div className="flex h-[calc(100vh-3.5rem)] min-h-[600px] flex-col gap-3 p-3">
-      {many && <LanguageBar chs={chs} st={st} run={run} />}
+      <KeysWindow open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts · Live" commands={commands} itemsTitle={`Playlist “${pl?.name ?? ''}”`}
+        items={pl?.items.map((i) => ({ id: i.id, label: `${i.name} in / out`, key: i.hotkey ?? '' }))}
+        saveItems={(ks) => acts.savePlaylist({ ...pl!, items: pl!.items.map((i) => (i.id in ks ? { ...i, hotkey: ks[i.id] || undefined } : i)) })}
+        fixed={[['Ctrl+Enter', 'UPDATE while typing'], ['Esc', 'Leave the text box, so the keys work again'], ['?', 'This list']]} />
+      {many && <LanguageBar chs={chs} st={st} run={run} k={k} />}
       {/* top: the outputs and the keys */}
       <div className="grid shrink-0 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_260px]">
         <Monitor channel={show === 'program' ? 'preview' : `preview-${show}`} channels={show === '*' ? chs.map((c) => ({ id: `preview-${c.id}`, name: label(c) })) : undefined} label={<>Preview {cuedItem ? <span className="ml-1 normal-case text-ink-200">· {cuedItem.name}</span> : <span className="ml-1 normal-case">· nothing cued</span>}</>} />
         <Monitor channel={show} channels={show === '*' ? chs.map((c) => ({ id: c.id, name: label(c) })) : undefined} tally={onAir.length > 0} label={<>Program {onAir.length > 0 ? <span className="ml-1 normal-case">· {onAir.length} on air</span> : <span className="ml-1 normal-case">· clear</span>}</>}
           right={<>{many && <select className="h-6 rounded border border-current bg-transparent px-1 text-[11px] normal-case [&>option]:text-black" value={show} onChange={(e) => { e.target.blur(); pick(e.target.value); }} aria-label="Language on the monitors"><option value="*">All languages</option>{chs.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}{show !== '*' && <button onClick={() => window.open(outputUrl(show, '&bg=checker'), '_blank')} className="normal-case opacity-80 hover:opacity-100" title="Open this output in a window">open ↗</button>}</>} />
         <div className="flex flex-col gap-2">
-          <button disabled={!st.cue || busy} onClick={() => void take()} className="flex flex-1 flex-col items-center justify-center rounded-xl bg-emerald-600 px-2 py-3 text-2xl font-black tracking-wide text-white shadow-lg transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40" title="Take the cued graphic on air (Space)">
-            {toText ? `TAKE ${toText}` : 'TAKE'}<span className="text-xs font-semibold opacity-80">Space · {cuedItem ? cuedItem.name : 'nothing cued'}</span>
+          <button disabled={!st.cue || busy} onClick={() => void take()} className="flex flex-1 flex-col items-center justify-center rounded-xl bg-emerald-600 px-2 py-3 text-2xl font-black tracking-wide text-white shadow-lg transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-40" title={`Take the cued graphic on air (${[k('take'), k('take2')].filter(Boolean).join(' or ') || 'no key'})`}>
+            {toText ? `TAKE ${toText}` : 'TAKE'}<span className="text-xs font-semibold opacity-80">{[k('take2') || k('take'), ''].filter(Boolean).map((x) => `${x} · `)}{cuedItem ? cuedItem.name : 'nothing cued'}</span>
           </button>
           <div className="grid grid-cols-2 gap-2">
-            <Button onClick={() => void run(() => acts.next(-1))} title="Cue the one before (↑)">↑ Back</Button>
-            <Button onClick={() => void run(() => acts.next(1))} title="Cue the next one (↓)">↓ Next</Button>
+            <Button onClick={() => step(-1)} title={`Cue the one before (${k('prev') || 'no key'})`}>{k('prev')} Back</Button>
+            <Button onClick={() => step(1)} title={`Cue the next one (${k('next') || 'no key'})`}>{k('next')} Next</Button>
           </div>
-          <Button onClick={outCued} disabled={!onAir.length} title="Take out the layer of the cued graphic (O)">OUT {cuedItem ? `layer ${layerOf(cuedItem)}` : ''}{toText && ` ${toText}`} · O</Button>
-          <button onClick={clearAll} disabled={!onAir.length} className={cx('h-10 rounded-md border text-sm font-bold transition-colors disabled:opacity-40', armed ? 'tally border-red-500' : 'border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/50')} title="Everything out, with its animations (Shift+Esc). Press twice.">
+          <Button onClick={outCued} disabled={!onAir.length} title="Take out the layer of the cued graphic">OUT {cuedItem ? `layer ${layerOf(cuedItem)}` : ''}{toText && ` ${toText}`}{k('out') && ` · ${k('out')}`}</Button>
+          <button onClick={clearAll} disabled={!onAir.length} className={cx('h-10 rounded-md border text-sm font-bold transition-colors disabled:opacity-40', armed ? 'tally border-red-500' : 'border-red-900/70 bg-red-950/40 text-red-300 hover:bg-red-900/50')} title={`Everything out, with its animations (${k('allout') || 'no key'}). Press twice.`}>
             {armed ? 'Press again: ' : ''}{onlyKept ? 'ALL OUT (the ones that stay too)' : 'ALL OUT'}{toText && ` ${toText}`}
           </button>
         </div>
@@ -108,8 +155,9 @@ function Live({ st }: { st: GfxStatus }) {
             <select className="input !h-8 !w-auto !py-0 font-semibold" value={pl?.id ?? ''} onChange={(e) => { e.target.blur(); setPid(e.target.value); localStorage.setItem('gfx-live-pl', e.target.value); const p = playlists.find((x) => x.id === e.target.value); if (p?.items[0]) void run(() => acts.cue({ playlistId: p.id, itemId: p.items[0].id })); }} aria-label="Playlist">
               {playlists.map((p) => <option key={p.id} value={p.id}>{p.name}{p.mode === 'auto' ? ' (automatic)' : ''}</option>)}
             </select>
-            <span className="text-xs text-ink-500">click: cue · double click: take · ↑ ↓ Space</span>
-            <Link to="/gfx/prepare#playlists" className="ml-auto text-xs text-ink-400 hover:text-ink-100">Edit ↗</Link>
+            <span className="text-xs text-ink-500">click: cue · double click: take</span>
+            <button className="ml-auto text-xs text-ink-400 hover:text-ink-100" onClick={() => setHelp(true)} title="See and change the keyboard shortcuts (?)">⌨ Shortcuts</button>
+            <Link to="/gfx/prepare#playlists" className="text-xs text-ink-400 hover:text-ink-100">Edit ↗</Link>
           </div>
           <ul className="min-h-0 flex-1 overflow-y-auto">
             {pl?.items.map((it, i) => {
@@ -133,7 +181,7 @@ function Live({ st }: { st: GfxStatus }) {
                   {air && <span className="tally rounded px-1.5 py-0.5 text-[10px] font-bold">ON AIR{where.length < chs.length && ` ${where.map((c) => c.name).join(' ')}`}</span>}
                   {cued && !air && <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">CUED</span>}
                   {withCue && !air && <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">WITH IT</span>}
-                  {it.hotkey && <kbd className="rounded border border-ink-700 bg-ink-850 px-1.5 text-[11px] text-ink-300">{it.hotkey}</kbd>}
+                  {it.hotkey && <kbd className="rounded border border-ink-700 bg-ink-850 px-1.5 text-[11px] text-ink-300">{keyName(it.hotkey)}</kbd>}
                   <button onClick={(e) => { e.stopPropagation(); void run(() => isIn ? acts.toggle(pl.id, it.id) : acts.take({ playlistId: pl.id, itemId: it.id })); }}
                     className={cx('h-7 w-12 rounded text-xs font-bold', isIn ? 'border border-red-500/60 text-red-300 hover:bg-red-500/20' : 'border border-emerald-600/60 text-emerald-300 hover:bg-emerald-500/20')}>{isIn ? 'OUT' : 'IN'}</button>
                 </li>
@@ -161,35 +209,37 @@ function Live({ st }: { st: GfxStatus }) {
           </details>
         </div>
 
-        <ValuesPanel st={st} pl={pl} cuedItem={cuedItem} />
+        <ValuesPanel st={st} pl={pl} cuedItem={cuedItem} target={target} setTarget={setTarget} handle={values} />
       </div>
     </div>
   );
 }
 
 /** Which languages the next key goes to, and which are shown at all. */
-function LanguageBar({ chs, st, run }: { chs: ChannelDef[]; st: GfxStatus; run: (f: () => Promise<unknown>) => Promise<void> }) {
+function LanguageBar({ chs, st, run, k }: { chs: ChannelDef[]; st: GfxStatus; k: (id: string) => string; run: (f: () => Promise<unknown>) => Promise<void> }) {
   const acts = useGfxActions();
   const others = (id: string) => chs.map((c) => c.id).filter((x) => x !== id);
   const pick = (id: string, add: boolean) => { const now = st.to ?? []; void run(() => acts.send(add && st.to ? (now.includes(id) ? now.filter((x) => x !== id) : [...now, id]) : now.length === 1 && now[0] === id ? null : [id])); };
   return (
     <div className="flex shrink-0 flex-wrap items-stretch gap-1.5" role="group" aria-label="Languages">
-      <button aria-pressed={!st.to} onClick={() => void run(() => acts.send(null, false))} title="Every key goes to all languages (Shift+0)"
+      <button aria-pressed={!st.to} onClick={() => void run(() => acts.send(null, false))} title={`Every key goes to all languages (${k('send.all') || 'no key'})`}
         className={cx('rounded-lg border px-3 text-sm font-bold', !st.to ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300' : 'border-ink-700 text-ink-300 hover:text-ink-50')}>Send to ALL</button>
-      {chs.map((c, i) => {
+      {chs.map((c) => {
         const to = !!st.to?.includes(c.id), off = st.muted.includes(c.id), only = !off && chs.length > 1 && others(c.id).every((x) => st.muted.includes(x));
         return (
           <div key={c.id} className={cx('flex items-stretch overflow-hidden rounded-lg border', to ? 'border-emerald-500' : off ? 'border-amber-600' : 'border-ink-700')}>
-            <button aria-pressed={to} onClick={(e) => pick(c.id, e.ctrlKey || e.metaKey || e.shiftKey)} title={`The next key only to ${c.name} (Shift+${i + 1}). With Ctrl or Shift: several languages`}
+            <button aria-pressed={to} onClick={(e) => pick(c.id, e.ctrlKey || e.metaKey || e.shiftKey)} title={`The next key only to ${c.name} (${k(`send.${c.id}`) || 'no key'}). With Ctrl or Shift: several languages`}
               className={cx('h-10 px-3 text-sm font-bold', to ? 'bg-emerald-500/20 text-emerald-300' : off ? 'text-ink-500 line-through' : 'text-ink-100 hover:bg-ink-800')}>{c.name}</button>
-            <button aria-pressed={off} onClick={() => void run(() => acts.mute(off ? st.muted.filter((x) => x !== c.id) : [...st.muted, c.id]))} title={off ? `Show ${c.name} again, with what is on air` : `Hide every graphic on ${c.name} at once`}
+            <button aria-pressed={off} onClick={() => void run(() => acts.mute(off ? st.muted.filter((x) => x !== c.id) : [...st.muted, c.id]))} title={off ? `Show ${c.name} again, with what is on air (${k(`hide.${c.id}`) || 'no key'})` : `Hide every graphic on ${c.name} at once (${k(`hide.${c.id}`) || 'no key'})`}
               className={cx('border-l border-ink-700 px-2 text-xs font-semibold', off ? 'bg-amber-500/25 text-amber-200' : 'text-ink-400 hover:text-ink-100')}>{off ? 'HIDDEN' : 'Hide'}</button>
-            <button aria-pressed={only} onClick={() => void run(() => acts.mute(only ? [] : others(c.id)))} title={only ? 'Show every language again' : `Show only ${c.name}: hide all the others`}
-              className={cx('border-l border-ink-700 px-2 text-xs font-semibold', only ? 'bg-amber-500/25 text-amber-200' : 'text-ink-400 hover:text-ink-100')}>Only</button>
+            {/* with two languages, hiding the other one is the same */}
+            {chs.length > 2 && <button aria-pressed={only} onClick={() => void run(() => acts.mute(only ? [] : others(c.id)))} title={only ? 'Show every language again' : `Show only ${c.name}: hide all the others (${k(`only.${c.id}`) || 'no key'})`}
+              className={cx('border-l border-ink-700 px-2 text-xs font-semibold', only ? 'bg-amber-500/25 text-amber-200' : 'text-ink-400 hover:text-ink-100')}>Only</button>}
           </div>
         );
       })}
       {st.to && <label className="flex items-center gap-1.5 text-xs text-ink-300" title="Off: after one take or out, the keys go to all languages again"><input type="checkbox" checked={st.hold} onChange={(e) => { e.target.blur(); void run(() => acts.send(st.to, e.target.checked)); }} /> Keep this choice</label>}
+      <Link to="/gfx/prepare#outputs" className="self-center px-1 text-xs text-ink-400 hover:text-ink-100" title="Add a language, or switch one off for today">⚙ Languages</Link>
       {st.muted.length > 0 && <button className="rounded-lg border border-amber-600 px-3 text-xs font-bold text-amber-200 hover:bg-amber-500/20" onClick={() => void run(() => acts.mute([]))}>Show all languages</button>}
     </div>
   );
@@ -220,10 +270,9 @@ function LayerRow({ id, name, air, now, chs, muted, layerOutputs, onOut, onRoute
 }
 
 /** The values of the cued item (kept in the playlist) or of a graphic on air (UPDATE changes it on air). */
-function ValuesPanel({ st, pl, cuedItem }: { st: GfxStatus; pl?: Playlist; cuedItem: PlaylistItem | null }) {
+function ValuesPanel({ st, pl, cuedItem, target, setTarget, handle }: { st: GfxStatus; pl?: Playlist; cuedItem: PlaylistItem | null; target: string; setTarget: (t: string) => void; handle: React.RefObject<{ focus: () => void; apply: () => void }> }) {
   const gfx = useGfx(), acts = useGfxActions(), toast = useToast();
   const onAir = st.program.filter((l) => l.state === 'in');
-  const [target, setTarget] = useState<string>('cue');
   const air = target !== 'cue' ? onAir.find((l) => l.token === target) : undefined;
   useEffect(() => { if (target !== 'cue' && !air) setTarget('cue'); }, [air, target]);
   const tpl = air ? air.template : cuedItem ? gfx.data!.templates.find((t) => t.id === cuedItem.templateId) : undefined;
@@ -244,9 +293,11 @@ function ValuesPanel({ st, pl, cuedItem }: { st: GfxStatus; pl?: Playlist; cuedI
       else await saveItem({ values: vals, lang });
     } catch (e) { toast.error(e); } finally { setBusy(false); }
   };
-  const keyRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
-  keyRef.current = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && dirty) { e.preventDefault(); void apply(); } };
-  useEffect(() => { const f = (e: KeyboardEvent) => keyRef.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
+  const form = useRef<HTMLDivElement>(null);
+  handle.current = {
+    apply: () => { if (dirty && !busy) void apply(); },
+    focus: () => { const f = form.current?.querySelector<HTMLInputElement>('[data-values] input, [data-values] textarea, [data-values] select'); f?.focus(); f?.select?.(); },
+  };
   return (
     <div className="card flex min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b border-ink-800 p-2">
@@ -255,14 +306,14 @@ function ValuesPanel({ st, pl, cuedItem }: { st: GfxStatus; pl?: Playlist; cuedI
           {onAir.map((l) => <option key={l.token} value={l.token}>On air · layer {l.layer}: {l.name}</option>)}
         </select>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-1 overflow-y-auto p-3" ref={form}>
         {!air && cuedItem && tpl && (
           <div className="mb-3 space-y-2 border-b border-ink-800 pb-3">
             <label className="flex items-center gap-2 text-xs text-ink-400"><span className="w-14 shrink-0">Layer</span><select className="input !h-7 !py-0 text-xs" value={cuedItem.layer ?? ''} onChange={(e) => { e.target.blur(); void saveItem({ layer: e.target.value ? Number(e.target.value) : null }).catch(toast.error); }}><option value="">{gfx.data!.config.layers.find((l) => l.id === tpl.layer)?.name ?? 'layer'} · {tpl.layer} (of the graphic)</option>{gfx.data!.config.layers.map((l) => <option key={l.id} value={l.id}>{l.id} · {l.name}</option>)}</select></label>
-            {gfx.data!.config.channels.length > 1 && <div className="flex items-start gap-2 text-xs text-ink-400"><span className="mt-1 w-14 shrink-0">Goes to</span><OutputsPick value={cuedItem.outputs} onChange={(outputs) => void saveItem({ outputs }).catch(toast.error)} /></div>}
+            {inUse(gfx.data!.config.channels).length > 1 && <div className="flex items-start gap-2 text-xs text-ink-400"><span className="mt-1 w-14 shrink-0">Goes to</span><OutputsPick value={cuedItem.outputs} onChange={(outputs) => void saveItem({ outputs }).catch(toast.error)} /></div>}
           </div>
         )}
-        {tpl ? <LangForm fields={tpl.fields} values={vals} lang={lang} onChange={(v, l) => { setVals(v); setLangs(l); }} tab={tab} setTab={setTab} compact /> : <p className="text-sm text-ink-500">Cue a graphic to see its values here.</p>}
+        {tpl ? <div data-values><LangForm fields={tpl.fields} values={vals} lang={lang} onChange={(v, l) => { setVals(v); setLangs(l); }} tab={tab} setTab={setTab} compact /></div> : <p className="text-sm text-ink-500">Cue a graphic to see its values here.</p>}
       </div>
       {tpl && tpl.fields.length > 0 && (
         <div className="flex items-center gap-2 border-t border-ink-800 p-2">

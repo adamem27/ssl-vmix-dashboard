@@ -163,7 +163,7 @@ export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx,
       }
       throw notFound(`Playlist item "${x}"`);
     };
-    const output = (id: string) => { if (!store.config().channels.some((c) => c.id === id)) throw notFound(`Output "${id}"`); return id; };
+    const output = (id: string) => { if (!store.config().channels.some((c) => c.id === id && !c.off)) throw notFound(`Output "${id}"`); return id; };
     switch (verb) {
       case 'take': await live.take(); break;
       case 'next': await live.next(1); break;
@@ -173,7 +173,7 @@ export function registerGfxRoutes(app: FastifyInstance, ctx: AssetCtx, gfx: Gfx,
       case 'to': live.sendTo(arg === 'all' || !arg ? null : arg.split(/[+, ]+/).map(output)); break;
       case 'hide': output(arg); live.mute([...st.muted, arg]); break;
       case 'show': if (arg === 'all' || !arg) live.mute([]); else { output(arg); live.mute(st.muted.filter((x) => x !== arg)); } break;
-      case 'only': { const keep = arg.split(/[+, ]+/).map(output); live.mute(store.config().channels.map((c) => c.id).filter((x) => !keep.includes(x))); break; }
+      case 'only': { const keep = arg.split(/[+, ]+/).map(output); live.mute(store.config().channels.filter((c) => !c.off).map((c) => c.id).filter((x) => !keep.includes(x))); break; }
       case 'toggle': { const r = itemOf(arg); await live.toggle(r.playlistId, r.itemId); break; }
       case 'in': await live.take(itemOf(arg)); break;
       case 'cue': await live.cue(itemOf(arg)); break;

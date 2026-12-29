@@ -9,6 +9,7 @@ import { absBox, flat, freshIds, indent, insertEl, locate, mapEl, moveEl, outden
 import type { Anim, ElementType, GfxElement, GfxTemplate } from '../../gfx/types';
 import { Canvas, type CanvasBg, type Move } from './Canvas';
 import { useGfx, useGfxActions } from './data';
+import { type Command, KeysWindow, keyName, useCommands, useKeys } from './keys';
 import { ElementInspector, GraphicInspector } from './Inspector';
 import { useGfxFonts, useResolved } from './parts';
 import { Timeline } from './Timeline';
@@ -145,42 +146,86 @@ function Editor({ initial }: { initial: GfxTemplate }) {
     return () => cancelAnimationFrame(id);
   }, [playing, play?.n]);
 
-  // ---------- keys ----------
-  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
-  keys.current = (e: KeyboardEvent) => {
-    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement)?.tagName) || (e.target as HTMLElement)?.isContentEditable;
-    const mod = e.metaKey || e.ctrlKey;
-    if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); return; }
-    if (typing) return;
-    if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
-    if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
-    if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); return; }
-    if (mod && e.key.toLowerCase() === 'c') { copy(); return; }
-    if (mod && e.key.toLowerCase() === 'v') { e.preventDefault(); paste(); return; }
-    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSel(); return; }
-    if (e.key === 'Escape') { setSel([]); return; }
-    if (e.key === ' ') { e.preventDefault(); startPlay(); return; }
-    const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
-    if (arrows[e.key] && sel.length) {
-      e.preventDefault();
-      const [dx, dy] = arrows[e.key], s = e.shiftKey ? 10 : 1;
-      setEls((els) => sel.reduce((acc, id) => mapEl(acc, id, (x) => ({ ...x, x: x.x + dx * s, y: x.y + dy * s })), els), 'nudge');
-    }
-  };
-  useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
-
-  const tm = useMemo(() => timing(doc), [doc]);
-  const docT = useMemo(() => ({ ...doc, timing: tm }), [doc, tm]);
-  const seek = time === null ? null : { phase, ms: time };
-
   const takeTest = async () => {
     try { await acts.take({ templateId: doc.id, values, name: `${doc.name} (test)` }); toast.ok(dirty ? 'On air as last saved. Save to send these changes.' : 'On air on the program output.'); }
     catch (e) { toast.error(e); }
   };
 
+  // ---------- keys ----------
+  const { keyOf } = useKeys();
+  const [help, setHelp] = useState(false);
+  const cmd = (id: string, group: string, label: string, def: string, run: () => void, repeat = false): Command => ({ id: `edit.${id}`, group, label, def, run, repeat });
+  const order = flat(doc.elements).map((x) => x.e.id).reverse();
+  const step = (n: number) => { if (order.length) setSel([order[(Math.max(order.indexOf(sel[0]), n > 0 ? -1 : 0) + n + order.length) % order.length]]); };
+  const flip = (k: 'hidden' | 'locked') => { const on = sel.some((id) => !locate(doc.elements, id)?.list.find((e) => e.id === id)?.[k]); setEls((els) => sel.reduce((acc, id) => mapEl(acc, id, (e) => ({ ...e, [k]: on })), els)); };
+  const BGS: CanvasBg[] = ['checker', 'black', 'grey', 'white'], ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3];
+  const zoomBy = (n: number) => setZoom((z) => ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, ZOOMS.indexOf(z) + n))]);
+  const ADD_KEYS: Record<ElementType, string> = { rect: 'KeyB', text: 'KeyT', image: 'KeyP', list: 'KeyL', ticker: 'KeyK', clock: 'KeyC', group: 'KeyG', video: 'KeyV' };
+  const commands: Command[] = [
+    cmd('play', 'Animation', 'Play / stop', 'Space', startPlay),
+    cmd('phase', 'Animation', 'In or Out', 'KeyI', () => { setPhase(phase === 'in' ? 'out' : 'in'); setTime(null); setPlaying(false); }),
+    cmd('end', 'Animation', 'Back to the end picture', 'KeyR', () => { setTime(null); setPlaying(false); setPlay(null); }),
+    cmd('air', 'Animation', 'Try on air', 'S+Enter', () => void takeTest()),
+    ...ADD.map((a) => cmd(`add.${a.type}`, 'Add', a.label, ADD_KEYS[a.type], () => add(a.type))),
+    cmd('text', 'Elements', 'Type the text of the element', 'Enter', () => textRef.current?.focus()),
+    cmd('delete', 'Elements', 'Delete', 'Delete', removeSel),
+    cmd('down', 'Elements', 'Pick the next one in the list', 'PageDown', () => step(1), true),
+    cmd('up', 'Elements', 'Pick the one before', 'PageUp', () => step(-1), true),
+    cmd('front', 'Elements', 'Forward', 'BracketRight', () => one && setEls((els) => moveEl(els, one.e.id, 1))),
+    cmd('back', 'Elements', 'Back', 'BracketLeft', () => one && setEls((els) => moveEl(els, one.e.id, -1))),
+    cmd('top', 'Elements', 'To the very front', 'S+BracketRight', () => one && setEls((els) => moveEl(els, one.e.id, 'top'))),
+    cmd('bottom', 'Elements', 'To the very back', 'S+BracketLeft', () => one && setEls((els) => moveEl(els, one.e.id, 'bottom'))),
+    cmd('into', 'Elements', 'Into the group or list below it', 'Period', () => one && setEls((els) => indent(els, one.e.id))),
+    cmd('outof', 'Elements', 'Out of its group', 'Comma', () => one && setEls((els) => outdent(els, one.e.id))),
+    cmd('hide', 'Elements', 'Hide / show', 'KeyH', () => flip('hidden')),
+    cmd('lock', 'Elements', 'Lock / unlock', 'KeyX', () => flip('locked')),
+    cmd('a.left', 'Line up', 'Left', 'Numpad4', () => align('left')),
+    cmd('a.right', 'Line up', 'Right', 'Numpad6', () => align('right')),
+    cmd('a.top', 'Line up', 'Top', 'Numpad8', () => align('top')),
+    cmd('a.bottom', 'Line up', 'Bottom', 'Numpad2', () => align('bottom')),
+    cmd('a.h', 'Line up', 'Centre, left to right', 'Numpad5', () => align('hcenter')),
+    cmd('a.v', 'Line up', 'Centre, top to bottom', 'Numpad0', () => align('vcenter')),
+    cmd('safe', 'View', 'Safe areas', 'KeyS', () => setSafe(!safe)),
+    cmd('bg', 'View', 'Next background', 'KeyD', () => setBg(BGS[(BGS.indexOf(bg) + 1) % BGS.length])),
+    cmd('zoomin', 'View', 'Zoom in', 'Equal', () => zoomBy(1)),
+    cmd('zoomout', 'View', 'Zoom out', 'Minus', () => zoomBy(-1)),
+    cmd('fit', 'View', 'Fit', 'Digit0', () => setZoom(1)),
+  ];
+  const k = (id: string) => { const c = commands.find((x) => x.id === `edit.${id}`)!; return keyName(keyOf(c)) || 'no key'; };
+  useCommands(commands, {
+    help: () => setHelp(true),
+    fixed: (e, typing) => {
+      const mod = e.metaKey || e.ctrlKey, l = e.key.toLowerCase();
+      if (mod && !e.altKey && l === 's') { void save(); return true; }
+      if (typing) return false;
+      if (mod && !e.altKey) {
+        if (l === 'z') { if (e.shiftKey) redo(); else undo(); return true; }
+        if (l === 'y') { redo(); return true; }
+        if (l === 'd') { duplicate(); return true; }
+        if (l === 'c' && sel.length) { copy(); return true; }
+        if (l === 'v') { paste(); return true; }
+        if (l === 'a') { setSel(doc.elements.filter((x) => !x.locked).map((x) => x.id)); return true; }
+        return false;
+      }
+      if (e.key === 'Escape' && !e.shiftKey) { setSel([]); return true; }
+      if (e.key === 'Backspace') { removeSel(); return true; }
+      const arrows: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      if (!arrows[e.key] || !sel.length || e.altKey) return false;
+      const [dx, dy] = arrows[e.key], n = e.shiftKey ? 10 : 1;
+      setEls((els) => sel.reduce((acc, id) => mapEl(acc, id, (x) => ({ ...x, x: x.x + dx * n, y: x.y + dy * n })), els), 'nudge');
+      return true;
+    },
+  });
+
+  const tm = useMemo(() => timing(doc), [doc]);
+  const docT = useMemo(() => ({ ...doc, timing: tm }), [doc, tm]);
+  const seek = time === null ? null : { phase, ms: time };
+
   return (
     <div className="flex h-[calc(100vh-3.5rem)] min-h-[560px] flex-col">
       {dialog}
+      <KeysWindow open={help} onClose={() => setHelp(false)} title="Keyboard shortcuts · Editor" commands={commands}
+        fixed={[['Ctrl+S', 'Save'], ['Ctrl+Z · Ctrl+Shift+Z', 'Undo · redo'], ['Ctrl+C · Ctrl+V · Ctrl+D', 'Copy · paste · duplicate'], ['Ctrl+A', 'Pick everything'], ['Arrows · with Shift', 'Move 1 px · 10 px'], ['Esc', 'Pick nothing'], ['Shift · Alt while dragging', 'Straight · no snapping'], ['?', 'This list']]} />
       {/* the bar */}
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-ink-800 bg-ink-900 px-3">
         <Button variant="ghost" size="sm" onClick={() => void leave()}><Icon name="chevron" size={14} className="rotate-180" /> Graphics</Button>
@@ -200,6 +245,7 @@ function Editor({ initial }: { initial: GfxTemplate }) {
           {bg === 'image' && <input className="input !h-8 !w-48 !py-0 text-xs" placeholder="Address of a camera still" value={bgImage} onChange={(e) => setBgImage(e.target.value)} />}
           <button onClick={() => setSafe(!safe)} className={cx('h-8 rounded-md border px-2 text-xs', safe ? 'border-amber-500 text-amber-300' : 'border-ink-700 text-ink-400')} title="Title-safe and action-safe areas">Safe areas</button>
           <select className="input !h-8 !w-auto !py-0 text-xs" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} aria-label="Zoom">{[0.5, 0.75, 1, 1.5, 2, 3].map((z) => <option key={z} value={z}>{z === 1 ? 'Fit' : `${z * 100}%`}</option>)}</select>
+          <Button size="sm" variant="ghost" onClick={() => setHelp(true)} title="See and change the keyboard shortcuts (?)">⌨ Shortcuts</Button>
           <Button size="sm" onClick={() => void takeTest()} title="Put it on the program output with the values on the right">Try on air</Button>
           <Button size="sm" variant="primary" busy={busy} disabled={!dirty} onClick={() => void save()}>Save</Button>
         </div>
@@ -209,12 +255,12 @@ function Editor({ initial }: { initial: GfxTemplate }) {
         {/* layers */}
         <aside className="flex w-60 shrink-0 flex-col border-r border-ink-800 bg-ink-900">
           <div className="grid grid-cols-4 gap-1 border-b border-ink-800 p-2">
-            {ADD.map((a) => <button key={a.type} onClick={() => add(a.type)} className="flex flex-col items-center gap-0.5 rounded-md border border-ink-800 bg-ink-850 py-1.5 text-[11px] text-ink-300 hover:border-accent-500 hover:text-ink-50" title={`Add a ${a.label.toLowerCase()}${one && (one.e.type === 'group' || one.e.type === 'list') ? ` into ${one.e.name}` : ''}`}><span className="text-base leading-none">{a.icon}</span>{a.label}</button>)}
+            {ADD.map((a) => <button key={a.type} onClick={() => add(a.type)} className="flex flex-col items-center gap-0.5 rounded-md border border-ink-800 bg-ink-850 py-1.5 text-[11px] text-ink-300 hover:border-accent-500 hover:text-ink-50" title={`Add a ${a.label.toLowerCase()} (${k(`add.${a.type}`)})${one && (one.e.type === 'group' || one.e.type === 'list') ? ` into ${one.e.name}` : ''}`}><span className="text-base leading-none">{a.icon}</span>{a.label}</button>)}
           </div>
           <div className="flex items-center gap-1 border-b border-ink-800 px-2 py-1 text-xs text-ink-400">
             <span className="flex-1">Layers <span className="text-ink-600">(top is in front)</span></span>
-            <button disabled={!one} onClick={() => one && setEls((els) => moveEl(els, one.e.id, 1))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title="Forward">▲</button>
-            <button disabled={!one} onClick={() => one && setEls((els) => moveEl(els, one.e.id, -1))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title="Back">▼</button>
+            <button disabled={!one} onClick={() => one && setEls((els) => moveEl(els, one.e.id, 1))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title={`Forward (${k('front')})`}>▲</button>
+            <button disabled={!one} onClick={() => one && setEls((els) => moveEl(els, one.e.id, -1))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title={`Back (${k('back')})`}>▼</button>
             <button disabled={!one} onClick={() => one && setEls((els) => indent(els, one.e.id))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title="Into the group or list below it">→</button>
             <button disabled={!one?.parent} onClick={() => one && setEls((els) => outdent(els, one.e.id))} className="rounded px-1 hover:bg-ink-800 disabled:opacity-30" title="Out of its group">←</button>
           </div>
@@ -222,7 +268,7 @@ function Editor({ initial }: { initial: GfxTemplate }) {
             <LayerTree els={doc.elements} depth={0} sel={sel} onSelect={(id, addSel) => setSel(addSel ? (sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id]) : [id])} onPatch={(id, p) => patchEl(id, p)} />
             {!doc.elements.length && <p className="px-3 py-4 text-xs text-ink-500">Empty. Add a box and a text above, or open a starter graphic and copy from it (Ctrl+C, Ctrl+V).</p>}
           </div>
-          <div className="border-t border-ink-800 p-2 text-[11px] leading-relaxed text-ink-500">Drag to move · Shift: straight / same shape · Alt: no snapping · Arrows: 1 px (Shift 10) · Ctrl+D copy · Del · Space plays</div>
+          <div className="border-t border-ink-800 p-2 text-[11px] leading-relaxed text-ink-500">Drag to move · Shift: straight / same shape · Alt: no snapping · Arrows: 1 px (Shift 10) · {k('play')} plays · ? all shortcuts</div>
         </aside>
 
         {/* stage and timeline */}

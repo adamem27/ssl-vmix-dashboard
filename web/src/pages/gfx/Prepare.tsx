@@ -11,7 +11,8 @@ import { Button, cx, Empty, ErrorBox, fmtBytes, Loading, Modal, useConfirm, useT
 import { defaultValues, langValues, newTemplate, uid } from '../../gfx/model';
 import type { ChannelDef, GfxTemplate, LangValues, LayerDef, Playlist, PlaylistItem } from '../../gfx/types';
 import { GfxFile, outputUrl, useGfx, useGfxActions } from './data';
-import { LangForm, LanguagesTable, languagesOf, OutputsPick } from './languages';
+import { KeyButton, keyName, norm } from './keys';
+import { inUse, LangForm, LanguagesSetup, LanguagesTable, languagesOf, OutputsPick } from './languages';
 import { GraphicView, NumberField, useGfxFonts, useResolved } from './parts';
 
 type Tab = 'graphics' | 'playlists' | 'languages' | 'files' | 'outputs';
@@ -24,14 +25,14 @@ export function GfxPreparePage() {
   const go = (t: Tab) => { setTab(t); history.replaceState(null, '', `#${t}`); };
   if (gfx.isLoading) return <Loading />;
   if (gfx.error || !gfx.data) return <ErrorBox error={gfx.error} onRetry={() => void gfx.refetch()} />;
-  const d = gfx.data;
+  const d = gfx.data, many = languagesOf(inUse(d.config.channels)).length > 0; // one language: nothing about languages is in the way
   return (
     <div className="space-y-4">
       <PageHead title="HTML graphics · Prepare" sub="Make the graphics and the playlists of the show. What you change here goes on air only when it is taken on the Live page." actions={<Button variant="primary" onClick={() => nav('/gfx/live')}><Icon name="live" size={15} /> Go live</Button>} />
-      <Tabs label="Prepare" value={tab} onChange={go} items={[
+      <Tabs label="Prepare" value={tab === 'languages' && many && !many ? 'outputs' : tab} onChange={go} items={[
         { key: 'graphics', label: 'Graphics', count: d.templates.length },
         { key: 'playlists', label: 'Playlists', count: d.playlists.length },
-        { key: 'languages', label: 'Languages', count: languagesOf(d.config.channels).length + 1 },
+        ...(many ? [{ key: 'languages' as const, label: 'Languages', count: languagesOf(inUse(d.config.channels)).length + 1 }] : []),
         { key: 'files', label: 'Files', count: d.files.length },
         { key: 'outputs', label: 'Outputs & layers' },
       ]} />
@@ -39,7 +40,7 @@ export function GfxPreparePage() {
       {tab === 'playlists' && <Playlists />}
       {tab === 'languages' && <LanguagesTable />}
       {tab === 'files' && <Files />}
-      {tab === 'outputs' && <Outputs />}
+      {(tab === 'outputs' || (tab === 'languages' && !many)) && <Outputs />}
     </div>
   );
 }
@@ -127,6 +128,13 @@ function Playlists() {
   const create = async () => { const p: Playlist = { id: uid('p'), name: `Playlist ${pls.length + 1}`, items: [], mode: 'manual', loop: false }; await save(p); pick(p.id); };
   const del = async () => { if (pl && (await ask(`Delete "${pl.name}"?`, 'The playlist and its items are deleted. On air stays as it is.', 'Delete'))) { await api.del(`/api/gfx/playlists/${pl.id}`); await acts.refresh(); pick(''); } };
   const setItem = (p: Partial<PlaylistItem>) => pl && item && void save({ ...pl, items: pl.items.map((i) => (i.id === item.id ? { ...i, ...p } : i)) });
+  /** The item takes the key; another item of this playlist that had it is left without one. (Over a Live command an item's key wins.) */
+  const setKey = (k: string) => {
+    if (!pl || !item) return;
+    const had = k ? pl.items.find((i) => i.id !== item.id && norm(i.hotkey) === k) : undefined;
+    void save({ ...pl, items: pl.items.map((i) => (i.id === item.id ? { ...i, hotkey: k || undefined } : i === had ? { ...i, hotkey: undefined } : i)) });
+    if (had) toast.ok(`${keyName(k)} was “${had.name}”, which has no key now.`);
+  };
   const addItem = (t: GfxTemplate) => {
     if (!pl) return;
     const it: PlaylistItem = { id: uid('i'), templateId: t.id, name: t.name, values: defaultValues(t), layer: null, duration: null };
@@ -176,7 +184,7 @@ function Playlists() {
         </div>
       )}
 
-      <div>{item && pl ? <ItemPanel key={item.id} item={item} first={pl.items[0].id === item.id} tpl={tplOf(item.templateId)} onChange={setItem} /> : <div className="card p-4 text-sm text-ink-500">Pick an item to fill in its values, its layer, its time and its key.</div>}</div>
+      <div>{item && pl ? <ItemPanel key={item.id} item={item} first={pl.items[0].id === item.id} onKey={setKey} tpl={tplOf(item.templateId)} onChange={setItem} /> : <div className="card p-4 text-sm text-ink-500">Pick an item to fill in its values, its layer, its time and its key.</div>}</div>
 
       <Modal open={adding} onClose={() => setAdding(false)} title="Add a graphic" wide>
         <div className="grid max-h-[60vh] grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3 overflow-y-auto">
@@ -199,15 +207,14 @@ function SortItem({ it, n, tpl, on, onClick, onRemove, onCopy }: { it: PlaylistI
         <span className="block truncate font-medium text-ink-100">{it.name || tpl?.name}</span>
         <span className="block truncate text-xs text-ink-500">{tpl ? tpl.name : <span className="text-red-300">graphic deleted</span>} · layer {it.layer ?? tpl?.layer}{(it.duration ?? tpl?.duration) ? ` · ${it.duration ?? tpl?.duration} s` : ''}{it.outputs?.length ? ` · only ${it.outputs.join(', ')}` : ''}</span>
       </button>
-      {it.hotkey && <kbd className="rounded border border-ink-700 bg-ink-850 px-1.5 text-[11px] text-ink-300">{it.hotkey}</kbd>}
+      {it.hotkey && <kbd className="rounded border border-ink-700 bg-ink-850 px-1.5 text-[11px] text-ink-300">{keyName(it.hotkey)}</kbd>}
       <Menu items={[{ label: 'Duplicate', onClick: onCopy }, { label: 'Remove from the playlist', danger: true, onClick: onRemove }]} />
     </li>
   );
 }
 
-const HOTKEYS = ['', 'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'F9', 'F10', 'F11', 'F12', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 const COLOURS = ['', '#ef4444', '#f59e0b', '#10b981', '#0ea5e9', '#8b5cf6', '#ec4899'];
-function ItemPanel({ item, tpl, first, onChange }: { item: PlaylistItem; first: boolean; tpl?: GfxTemplate; onChange: (p: Partial<PlaylistItem>) => void }) {
+function ItemPanel({ item, tpl, first, onKey, onChange }: { item: PlaylistItem; first: boolean; onKey: (k: string) => void; tpl?: GfxTemplate; onChange: (p: Partial<PlaylistItem>) => void }) {
   const gfx = useGfx();
   const [vals, setVals] = useState(item.values);
   const [lang, setLangs] = useState<LangValues>(item.lang ?? {});
@@ -224,10 +231,10 @@ function ItemPanel({ item, tpl, first, onChange }: { item: PlaylistItem; first: 
       <div className="grid grid-cols-3 gap-2 border-t border-ink-800 pt-3">
         <label><span className="label">Layer</span><select className="input !h-8 !py-0" value={item.layer ?? ''} onChange={(e) => onChange({ layer: e.target.value ? Number(e.target.value) : null })}><option value="">{tpl.layer} · own</option>{gfx.data!.config.layers.map((l) => <option key={l.id} value={l.id}>{l.id} · {l.name}</option>)}</select></label>
         <label><span className="label">Seconds</span><input className="input !h-8 !py-0" inputMode="numeric" placeholder={tpl.duration ? String(tpl.duration) : 'stays'} value={item.duration ?? ''} onChange={(e) => onChange({ duration: e.target.value.trim() === '' ? null : Math.max(0, Number(e.target.value) || 0) })} /></label>
-        <label><span className="label">Key</span><select className="input !h-8 !py-0" value={item.hotkey ?? ''} onChange={(e) => onChange({ hotkey: e.target.value || undefined })}>{HOTKEYS.map((h) => <option key={h} value={h}>{h || '—'}</option>)}</select></label>
+        <div><span className="label">Key</span><KeyButton value={norm(item.hotkey)} label={item.name} onKey={onKey} /></div>
       </div>
-      {gfx.data!.config.channels.length > 1 && <div className="flex items-start gap-2"><span className="label !mb-0 mt-1">Outputs</span><OutputsPick value={item.outputs} onChange={(outputs) => onChange({ outputs })} /></div>}
-      {languagesOf(gfx.data!.config.channels).length > 0 && <label className="flex items-center gap-2 text-sm text-ink-300"><input type="checkbox" checked={!!item.ownOnly} onChange={(e) => onChange({ ownOnly: e.target.checked })} /> A language without its own text does not show it</label>}
+      {inUse(gfx.data!.config.channels).length > 1 && <div className="flex items-start gap-2"><span className="label !mb-0 mt-1">Outputs</span><OutputsPick value={item.outputs} onChange={(outputs) => onChange({ outputs })} /></div>}
+      {languagesOf(inUse(gfx.data!.config.channels)).length > 0 && <label className="flex items-center gap-2 text-sm text-ink-300"><input type="checkbox" checked={!!item.ownOnly} onChange={(e) => onChange({ ownOnly: e.target.checked })} /> A language without its own text does not show it</label>}
       {!first && <label className="flex items-center gap-2 text-sm text-ink-300"><input type="checkbox" checked={!!item.together} onChange={(e) => onChange({ together: e.target.checked })} /> On air together with the item above</label>}
       <div className="flex items-center gap-1.5"><span className="label !mb-0 mr-1">Colour</span>{COLOURS.map((c) => <button key={c} onClick={() => onChange({ color: c || undefined })} className={cx('h-5 w-5 rounded-full border', (item.color ?? '') === c ? 'border-white' : 'border-ink-700')} style={{ background: c || 'transparent' }} aria-label={c || 'No colour'} />)}</div>
     </div>
@@ -275,9 +282,8 @@ function Files() {
 }
 
 // ---------- outputs ----------
-const LANGS: [string, string][] = [['esp', 'ESP'], ['por', 'PT'], ['pol', 'POL'], ['fra', 'FRA'], ['ger', 'GER'], ['ita', 'ITA'], ['eng', 'ENG']];
 function Outputs() {
-  const gfx = useGfx(), acts = useGfxActions(), toast = useToast(), { ask, dialog } = useConfirm();
+  const gfx = useGfx(), acts = useGfxActions(), toast = useToast();
   const cfg = gfx.data!.config;
   const [busy, setBusy] = useState('');
   const put = async (p: Partial<typeof cfg>) => { try { await api.put('/api/gfx/config', p); await acts.refresh(); } catch (e) { toast.error(e); await acts.refresh(); } };
@@ -288,22 +294,19 @@ function Outputs() {
   };
   const copy = (t: string) => { void navigator.clipboard?.writeText(t); toast.ok('Address copied.'); };
   const setCh = (id: string, p: Partial<ChannelDef>) => void put({ channels: cfg.channels.map((c) => (c.id === id ? { ...c, ...p } : c)) });
-  const add = (id: string, name: string, lang: string) => void put({ channels: [...cfg.channels, { id, name, lang, width: 1920, height: 1080 }] });
-  const other = () => { let n = 2; while (cfg.channels.some((c) => c.id === `out${n}`)) n++; add(`out${n}`, `Output ${n}`, ''); };
-  const del = async (c: ChannelDef) => { if (await ask(`Remove ${c.name}?`, 'Its address then shows the main texts. The texts typed in for this language are kept, in case you add it again.', 'Remove')) await put({ channels: cfg.channels.filter((x) => x.id !== c.id) }); };
-  const free = LANGS.filter(([id, name]) => !cfg.channels.some((c) => c.id === id || c.name.toUpperCase() === name));
+  const other = () => { let n = 2; while (cfg.channels.some((c) => c.id === `out${n}`)) n++; void put({ channels: [...cfg.channels, { id: `out${n}`, name: `Output ${n}`, lang: '', width: 1920, height: 1080 }] }); };
   return (
+    <div className="space-y-4">
+    <LanguagesSetup />
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      {dialog}
       <div className="card space-y-3 p-4">
-        <h2 className="font-semibold text-ink-50">Outputs and languages</h2>
-        <p className="text-sm text-ink-400">Each language is an output with its own web address, transparent, 1920 × 1080. One TAKE goes to all of them, and each shows its own texts. In vMix it is a Browser input on an overlay, on the stream of that language.</p>
-        {cfg.channels.map((c) => (
+        <h2 className="font-semibold text-ink-50">Outputs</h2>
+        <p className="text-sm text-ink-400">A web address with a transparent background, 1920 × 1080. In vMix it is a Browser input on an overlay.{cfg.channels.length > 1 && ' Each language has its own address, for the stream of that language.'}</p>
+        {inUse(cfg.channels).map((c) => (
           <div key={c.id} className="space-y-2 rounded-lg border border-ink-800 bg-ink-850 p-3">
             <div className="flex items-center gap-2">
               <input key={c.name} className="input !h-8 !w-32 !py-0 font-semibold" defaultValue={c.name} aria-label={`Name of output ${c.id}`} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== c.name) setCh(c.id, { name: v }); }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
               <span className="text-xs text-ink-500">{c.lang ? 'own texts' : 'main texts'}</span>
-              {c.id !== 'program' && <button className="ml-auto px-1 text-ink-500 hover:text-red-300" onClick={() => void del(c)} aria-label={`Remove ${c.name}`}>✕</button>}
             </div>
             <div className="flex gap-2">
               <input readOnly className="input !h-8 min-w-0 !py-0 font-mono text-xs" value={outputUrl(c.id)} onFocus={(e) => e.target.select()} aria-label={`Address of ${c.name}`} />
@@ -314,8 +317,7 @@ function Outputs() {
             <label className="flex items-center gap-2 text-xs text-ink-500"><span className="shrink-0">vMix of this output</span><input key={c.vmix} className="input !h-7 min-w-0 !py-0 font-mono text-xs" defaultValue={c.vmix ?? ''} placeholder="the one in Settings; another computer: http://192.168.1.21:8088" onBlur={(e) => { const v = e.target.value.trim(); if (v !== (c.vmix ?? '')) setCh(c.id, { vmix: v }); }} /></label>
           </div>
         ))}
-        <div className="flex flex-wrap items-center gap-1.5 text-sm text-ink-400">Add a language:
-          {free.map(([id, name]) => <Button key={id} size="sm" onClick={() => add(id, name, id)}>+ {name}</Button>)}
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" variant="ghost" onClick={other}>+ Output with the main texts</Button>
         </div>
         <label className="block border-t border-ink-800 pt-3"><span className="label">Name of the vMix input (a language adds its own ending)</span><input className="input !h-8 !py-0" defaultValue={cfg.vmixInput} onBlur={(e) => e.target.value.trim() && e.target.value.trim() !== cfg.vmixInput && void put({ vmixInput: e.target.value.trim() })} /></label>
@@ -327,6 +329,7 @@ function Outputs() {
         <LayersEditor key={JSON.stringify(cfg.layers)} layers={cfg.layers} onSave={(layers) => void put({ layers })} />
         <label className="flex items-center gap-2 border-t border-ink-800 pt-3 text-sm text-ink-200"><input type="checkbox" checked={cfg.autoNext} onChange={(e) => void put({ autoNext: e.target.checked })} /> After a take, the next item of the playlist is ready (cued)</label>
       </div>
+    </div>
     </div>
   );
 }

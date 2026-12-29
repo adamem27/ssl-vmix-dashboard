@@ -56,7 +56,7 @@ export const itemSchema = z.object({
   /** on air in one step with the item before it */
   together: z.boolean().optional(),
   layer: z.number().int().min(1).max(999).nullable().catch(null), duration: z.number().min(0).max(86400).nullable().catch(null),
-  hotkey: z.string().max(20).optional(), color: z.string().max(20).optional(), 
+  hotkey: z.string().max(30).optional(), color: z.string().max(20).optional(), 
 });
 export const playlistSchema = z.object({
   id: z.string().regex(idRe), name: z.string().trim().min(1).max(120),
@@ -153,16 +153,20 @@ const channelSchema = z.object({
   id: chId.refine((x) => !/^preview(-|$)/.test(x), 'An output cannot be called preview.'), name: z.string().trim().min(1).max(40), width: z.number().int().min(16).max(8192), height: z.number().int().min(16).max(8192),
   /** its language: the texts it shows instead of the main ones; none = the main ones */
   lang: z.string().regex(/^[\w-]{0,12}$/).optional(),
+  /** not used today: shows nothing and is not offered on Live; its texts and address are kept */
+  off: z.boolean().optional(),
   /** the vMix that streams it, when it is another computer: http://192.168.1.21:8088 */
   vmix: z.string().trim().transform((v) => v.replace(/\/+$/, '')).pipe(z.string().regex(/^(https?:\/\/[^\s/]+)?$/i, 'vMix address must look like http://192.168.1.20:8088')).optional(),
 });
 const unique = (l: { id: unknown }[]) => new Set(l.map((x) => x.id)).size === l.length;
 const configSchema = z.object({
   layers: z.array(layerSchema).min(1).max(40).refine(unique, 'Two layers have the same number.'),
-  channels: z.array(channelSchema).min(1).max(20).refine(unique, 'Two outputs have the same address.').refine((l) => l.some((c) => c.id === 'program'), 'The program output stays.'),
+  channels: z.array(channelSchema).min(1).max(20).refine(unique, 'Two outputs have the same address.').refine((l) => l.some((c) => c.id === 'program' && !c.off), 'The program output stays.'),
   /** after a take, the next item of the playlist is ready */
   autoNext: z.boolean(),
   vmixInput: z.string().max(60),
+  /** the operator's own keyboard shortcuts: command → key (KeyboardEvent.code, "S+" with Shift; "" = none) */
+  keys: z.record(z.string().max(80), z.string().regex(/^((S\+)?[A-Za-z0-9]{1,24})?$/)).optional(),
 });
 export type GfxConfig = z.infer<typeof configSchema>;
 export type LayerDef = GfxConfig['layers'][number];

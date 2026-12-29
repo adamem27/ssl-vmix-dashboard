@@ -215,4 +215,4 @@ export interface LayerDef {
   outputs?: string[] | null; keep?: boolean; takesOut?: number[]; duration?: number; replace?: 'sequential' | 'overlap';
   x?: number; y?: number; scale?: number; opacity?: number;
 }
-export interface ChannelDef { id: string; name: string; width: number; height: number; lang?: string; vmix?: string }
+export interface ChannelDef { id: string; name: string; width: number; height: number; lang?: string; vmix?: string; off?: boolean }

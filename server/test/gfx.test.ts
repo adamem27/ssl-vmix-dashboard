@@ -175,6 +175,15 @@ describe('HTML graphics', () => {
     expect((await doIt('in:missing')).statusCode).toBe(404);
   });
 
+  it('keeps the shortcuts of the operator with the settings', async () => {
+    const { app } = await make();
+    const put = (payload: any) => app.inject({ method: 'PUT', url: '/api/gfx/config', payload });
+    expect((await put({ keys: { 'live.take': 'S+KeyR', 'live.out': '' } })).json().keys).toEqual({ 'live.take': 'S+KeyR', 'live.out': '' });
+    expect((await put({ autoNext: false })).json().keys['live.take']).toBe('S+KeyR'); // other settings leave them
+    expect((await put({ keys: { 'live.take': 'Ctrl+R' } })).statusCode).toBe(400);
+    expect((await put({ keys: {} })).json().keys).toEqual({});
+  });
+
   it('goes out by itself, and an automatic playlist goes on by itself', async () => {
     let t = 1_000_000;
     const { gfx } = await make({ now: () => t });
@@ -343,6 +352,19 @@ describe('HTML graphics in many languages', () => {
     await doIt('next'); await doIt('next'); expect(gfx.live.status().cue!.itemId).toBe('c'); // the end of the list
     await doIt('toggle:a');
     expect(gfx.live.status().program.every((l) => l.state === 'out')).toBe(true);
+  });
+
+  it('a language switched off for today shows nothing and keeps its texts', async () => {
+    const { app, names, strap, doIt, gfx } = await world();
+    const put = (channels: any[]) => app.inject({ method: 'PUT', url: '/api/gfx/config', payload: { channels } });
+    await strap('A', { lang: { esp: { name: 'Á' } } });
+    await doIt('to:esp');
+    await put([ch('program', ''), { ...ch('esp'), off: true }, ch('pol')]);
+    expect([await names('esp'), await names('pol'), gfx.live.status().to]).toEqual([[], ['6:A'], null]);
+    expect((await doIt('to:esp')).statusCode).toBe(404);
+    await put([ch('program', ''), ch('esp'), ch('pol')]);
+    expect(await names('esp')).toEqual(['6:Á']);
+    expect((await put([{ ...ch('program', ''), off: true }])).statusCode).toBe(400);
   });
 
   it('puts a language into its own vMix', async () => {
