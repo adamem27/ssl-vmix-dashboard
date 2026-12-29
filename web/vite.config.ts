@@ -24,11 +24,14 @@ export default defineConfig({
       '/tiles': { target: `http://127.0.0.1:${process.env.PORT ?? 4310}`, changeOrigin: false },
       '/live': { target: `http://127.0.0.1:${process.env.PORT ?? 4310}`, changeOrigin: false },
       '/json': { target: `http://127.0.0.1:${process.env.PORT ?? 4310}`, changeOrigin: false },
+      // HTML graphics: the output page's data, files and pictures (its page itself is gfx-output.html here)
+      '^/gfx/(api|files|asset|output)': { target: `http://127.0.0.1:${process.env.PORT ?? 4310}`, changeOrigin: false },
     },
   },
   build: {
     outDir: 'dist', emptyOutDir: true,
     // commentator.html: the commentator screen as a static page (exported to a folder and uploaded by the venue PC)
-    rollupOptions: { input: { main: 'index.html', commentator: 'commentator.html' } },
+    // gfx-output.html: the transparent output of the HTML graphics (/gfx/output), without the dashboard around it
+    rollupOptions: { input: { main: 'index.html', commentator: 'commentator.html', 'gfx-output': 'gfx-output.html' } },
   },
 });

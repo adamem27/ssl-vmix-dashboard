@@ -19,7 +19,7 @@ function Section({ title, children, desc }: { id: string; title: string; desc?: 
 }
 
 const PARTS: SideItem[] = [
-  { key: 'modules', label: 'Modules', icon: 'layers', sub: 'tracking and 3D, on or off' },
+  { key: 'modules', label: 'Modules', icon: 'layers', sub: 'tracking, 3D and graphics, on or off' },
   { key: 'event', label: 'Event', icon: 'calendar', sub: 'name, time zone, year' }, { key: 'paths', label: 'vMix & files', icon: 'live', sub: 'address, folders' }, { key: 'sync', label: 'Declaration sync', icon: 'exchange', sub: 'crews from the web page' },
   { key: 'commentator-online', label: 'Commentator online', icon: 'mic', sub: 'read-only web page' }, { key: 'commentator-tracking', label: 'Commentator tracking', icon: 'map', sub: 'live map in a tab' },
   { key: 'presets', label: 'Matchboard', icon: 'groups', sub: 'ready-made data' }, { key: 'demo', label: 'Demo data', icon: 'flask', sub: 'for trying things out' }, { key: 'backup', label: 'Backup', icon: 'save', sub: 'copy and restore' },

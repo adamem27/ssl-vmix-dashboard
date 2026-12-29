@@ -5,7 +5,7 @@ import { api, Meta } from '../api';
 import { setTheme, Theme, useTheme } from '../theme';
 import { beforeGun, fmtAge, Overview, useOverview } from '../pages/racing/data';
 import { desktop, useModule3d } from '../desktop';
-import { useTrackingOn } from '../modules';
+import { useGraphicsOn, useTrackingOn } from '../modules';
 import { ThreeDControls } from '../pages/ThreeD';
 import { Eye, Logo } from './Brand';
 import { CommentatorLinkButton } from './CommentatorLink';
@@ -28,6 +28,7 @@ const NAV: { label: string; items: Item[] }[] = [
   ] },
   { label: 'On air', items: [
     { to: '/vmix/show', label: 'Show control', icon: 'live' },
+    { to: '/gfx/live', label: 'HTML graphics live', icon: 'layers' },
     { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'general' },
     { to: '/vmix/tracking-map', label: 'Tracking map', icon: 'map' },
     ...(desktop ? [{ to: '/3d', label: '3D', icon: 'cube' as const }] : []),
@@ -41,6 +42,7 @@ const NAV: { label: string; items: Item[] }[] = [
     { to: '/vmix/results', label: 'Results', icon: 'results' },
   ] },
   { label: 'Graphics', items: [
+    { to: '/gfx/prepare', label: 'HTML graphics', icon: 'layers' },
     { to: '/vmix/general', label: 'General graphics', icon: 'general' },
     { to: '/vmix/generator', label: 'PNG generator', icon: 'png' },
     { to: '/vmix/gtzip', label: 'GTZIP generator', icon: 'gtzip' },
@@ -65,7 +67,7 @@ export function Shell() {
   const [find, setFind] = useState(false);
   const { pathname } = useLocation();
   // the commentator screen and the 3D panel need the width: the menu starts as icons there and the choice elsewhere is kept
-  const roomy = pathname.startsWith('/commentator') || pathname === '/3d';
+  const roomy = pathname.startsWith('/commentator') || pathname === '/3d' || pathname.startsWith('/gfx/edit') || pathname === '/gfx/live';
   const small = roomy ? !wide : smallState;
   const setSmall = (v: boolean) => {
     if (roomy) return setWide(!v);
@@ -116,7 +118,7 @@ const liveNow = (ov: Overview | undefined) => {
 };
 
 function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall: (v: boolean) => void; drawer: boolean; onFind: () => void }) {
-  const trackingOn = useTrackingOn();
+  const trackingOn = useTrackingOn(), graphicsOn = useGraphicsOn();
   const meta = useQuery({ queryKey: ['meta'], queryFn: () => api.get<Meta>('/api/meta'), staleTime: 60_000 });
   const ov = useOverview();
   const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return JSON.parse(store.get('nav-shut') || '{}'); } catch { return {}; } });
@@ -155,7 +157,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
         </button>
       </div>
       <nav className={cx('min-h-0 flex-1 overflow-y-auto pb-3', small ? 'px-2' : 'px-2.5')} aria-label="Pages">
-        {(trackingOn ? NAV : NAV_PLAIN).map((g, i) => (
+        {(trackingOn ? NAV : NAV_PLAIN).map((g) => graphicsOn ? g : { ...g, items: g.items.filter((i) => !i.to.startsWith('/gfx/')) }).map((g, i) => (
           <section key={g.label} className={cx(small ? i > 0 && 'mt-2 border-t border-ink-800 pt-2' : 'mt-2')}>
             {!small && <h2><button onClick={() => fold(g.label)} aria-expanded={!shut[g.label]} className="group flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-500 hover:text-ink-200">{g.label}<Icon name="chevron" size={12} className={cx('transition-transform', shut[g.label] ? '' : 'rotate-90 opacity-0 group-hover:opacity-100')} /></button></h2>}
             {(small || !shut[g.label]) && <ul className="space-y-px">{g.items.map(link)}</ul>}

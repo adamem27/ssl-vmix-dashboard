@@ -24,7 +24,10 @@ import { ImportOutputsPage, MarksPage, RaceBoardPage, SignalsPage, TeamsTrackers
 import { EventsPage } from './pages/racing/Events';
 import { SetupPage } from './pages/racing/Setup';
 import { ThreeDPage } from './pages/ThreeD';
-import { NeedsTracking } from './components/Modules';
+import { NeedsGraphics, NeedsTracking } from './components/Modules';
+import { GfxEditorPage } from './pages/gfx/Editor';
+import { GfxLivePage } from './pages/gfx/Live';
+import { GfxPreparePage } from './pages/gfx/Prepare';
 import { RacePage } from './pages/racing/RacePage';
 
 export function useMeta() {
@@ -87,6 +90,14 @@ function MainApp() {
             <Route path="race/:raceId" element={<RacePage />} />
             <Route path="race/:raceId/:tab" element={<RacePage />} />
           </Route>
+        </Route>
+        <Route element={<NeedsGraphics />}>
+          <Route path="/gfx" element={<Padded />}>
+            <Route index element={<Navigate to="prepare" replace />} />
+            <Route path="prepare" element={<GfxPreparePage />} />
+          </Route>
+          <Route path="/gfx/edit/:id" element={<GfxEditorPage />} />
+          <Route path="/gfx/live" element={<GfxLivePage />} />
         </Route>
         <Route path="/3d" element={<ThreeDPage />} />
         <Route path="/commentator" element={<CommentatorPage />} />
