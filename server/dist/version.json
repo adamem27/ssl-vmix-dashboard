@@ -1,8 +1,14 @@
 {
-  "version": "1.0.432",
-  "commit": "e2879f5",
-  "date": "2026-12-30T13:21:16Z",
+  "version": "1.0.433",
+  "commit": "26e0e47",
+  "date": "2026-12-30T13:29:05Z",
   "changes": [
+    {
+      "version": "1.0.433",
+      "commit": "26e0e47",
+      "date": "2026-12-30T13:29:05Z",
+      "text": "Menu: sections clearly apart, and every section folds, also as icons (#111)"
+    },
     {
       "version": "1.0.432",
       "commit": "e2879f5",
@@ -476,12 +482,6 @@
       "commit": "c45531d",
       "date": "2026-12-08T01:17:12Z",
       "text": "Tracking: the distance board names the leader's next mark (DISTANCE TO MARK 1 / GATE 2 / FINISH) (#56)"
-    },
-    {
-      "version": "1.0.341",
-      "commit": "468644b",
-      "date": "2026-12-08T00:53:55Z",
-      "text": "Tracking: a pass not shown yet never puts a smaller gap under a bigger one (#55)"
     }
   ]
 }
