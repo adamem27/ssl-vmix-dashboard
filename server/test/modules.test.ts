@@ -17,10 +17,10 @@ describe('modules', () => {
     const racing = new Racing(db, { trackPort: port, trackHost: '127.0.0.1', log: () => {} }); racing.start();
     const app = await buildApp({ db, assetsDir: ctx.assetsDir, sync, racing }); undo.push(() => racing.stop(), () => app.close());
     const put = (tracking: unknown) => app.inject({ method: 'PUT', url: '/api/modules', payload: { tracking } });
-    expect((await app.inject('/api/meta')).json().modules).toEqual({ tracking: true });
+    expect((await app.inject('/api/meta')).json().modules).toEqual({ tracking: true, graphics: true });
     expect(await soon(true, () => opens(port))).toBe(true);
 
-    expect((await put(false)).json()).toEqual({ tracking: false });
+    expect((await put(false)).json()).toEqual({ tracking: false, graphics: true });
     expect(trackingOn(db)).toBe(false);
     expect(await soon(false, () => opens(port))).toBe(false);
     expect((await app.inject('/api/racing/overview')).json().receiver.port).toBeNull();

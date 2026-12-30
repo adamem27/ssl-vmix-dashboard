@@ -12,6 +12,7 @@ import {
   allRaces, CourseBuild, dayKey, dayName, eventDays, fmtTime, Group, Mark, Overview, ownMarks, Participant, RaceItem, realTrackers, setupPath, Stage, StepKey, Template,
   trackerFresh, trackerName, useAct, useEvents, useOverview,
 } from './data';
+import { HtmlStep } from './SetupHtml';
 import { ColoursStep, CrewsStep, GraphicsStep, useSetupSteps, VmixStep } from './SetupGraphics';
 
 const INTRO: Record<StepKey, string> = {
@@ -22,6 +23,7 @@ const INTRO: Record<StepKey, string> = {
   graphics: 'Flags, emblems, backgrounds, lower-third photos and sponsors of every team, as vMix shows them.',
   colours: 'The colours of every team, from which the PNG generator makes the team elements.',
   vmix: 'Whether vMix answers and has a title for each graphic of the dashboard.',
+  html: 'The graphics made here and shown by vMix as one web page: the show\'s playlist and the output.',
   trackers: 'Which tracker is on which boat. Races ahead follow; races already sailed keep theirs.',
   buoys: 'Committee boat, pin and buoys, each with a tracker or a fixed position.',
   course: 'The course every new race gets. A race can still have its own on its page.',
@@ -78,6 +80,7 @@ export function SetupPage() {
           {step === 'graphics' && <GraphicsStep ov={ov} />}
           {step === 'colours' && <ColoursStep ov={ov} />}
           {step === 'vmix' && <VmixStep />}
+          {step === 'html' && <HtmlStep />}
           {step === 'trackers' && <TrackersPanel ov={ov} />}
           {step === 'buoys' && <MarksPanel ov={ov} />}
           {step === 'course' && <CourseStep ov={ov} />}

@@ -5,7 +5,7 @@ import { api, Meta } from '../api';
 import { setTheme, Theme, useTheme } from '../theme';
 import { beforeGun, fmtAge, Overview, useOverview } from '../pages/racing/data';
 import { desktop, useModule3d } from '../desktop';
-import { useTrackingOn } from '../modules';
+import { useGraphicsOn, useTrackingOn } from '../modules';
 import { ThreeDControls } from '../pages/ThreeD';
 import { Eye, Logo } from './Brand';
 import { CommentatorLinkButton } from './CommentatorLink';
@@ -20,6 +20,7 @@ const NAV: { label: string; items: Item[] }[] = [
   // On air first: it is what is used during the show. Then, in the order of the work: the event, its teams and graphics, the races
   { label: 'On air', items: [
     { to: '/vmix/show', label: 'Show control', icon: 'live' },
+    { to: '/gfx/live', label: 'HTML graphics live', icon: 'layers' },
     { to: '/vmix/tracking', label: 'Tracking GFX', icon: 'general' },
     { to: '/vmix/tracking-map', label: 'Tracking map', icon: 'map' },
     ...(desktop ? [{ to: '/3d', label: '3D', icon: 'cube' as const }] : []),
@@ -37,6 +38,7 @@ const NAV: { label: string; items: Item[] }[] = [
     { to: '/vmix/results', label: 'Results', icon: 'results' },
   ] },
   { label: 'Graphics', items: [
+    { to: '/gfx/prepare', label: 'HTML graphics', icon: 'layers' },
     { to: '/vmix/general', label: 'General graphics', icon: 'general' },
     { to: '/vmix/generator', label: 'PNG generator', icon: 'png' },
     { to: '/vmix/gtzip', label: 'GTZIP generator', icon: 'gtzip' },
@@ -69,7 +71,7 @@ export function Shell() {
   const [find, setFind] = useState(false);
   const { pathname } = useLocation();
   // the commentator screen and the 3D panel need the width: the menu starts as icons there and the choice elsewhere is kept
-  const roomy = pathname.startsWith('/commentator') || pathname === '/3d';
+  const roomy = pathname.startsWith('/commentator') || pathname === '/3d' || pathname.startsWith('/gfx/edit') || pathname === '/gfx/live';
   const small = roomy ? !wide : smallState;
   const setSmall = (v: boolean) => {
     if (roomy) return setWide(!v);
@@ -120,7 +122,7 @@ const liveNow = (ov: Overview | undefined) => {
 };
 
 function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall: (v: boolean) => void; drawer: boolean; onFind: () => void }) {
-  const trackingOn = useTrackingOn();
+  const trackingOn = useTrackingOn(), graphicsOn = useGraphicsOn();
   const meta = useQuery({ queryKey: ['meta'], queryFn: () => api.get<Meta>('/api/meta'), staleTime: 60_000 });
   const ov = useOverview();
   const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return JSON.parse(store.get('nav-shut') || '{}'); } catch { return {}; } });
@@ -159,7 +161,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
         </button>
       </div>
       <nav className={cx('min-h-0 flex-1 overflow-y-auto pb-3', small ? 'px-2' : 'px-2.5')} aria-label="Pages">
-        {(trackingOn ? NAV : NAV_PLAIN).map((g, i) => (
+        {(trackingOn ? NAV : NAV_PLAIN).map((g) => graphicsOn ? g : { ...g, items: g.items.filter((i) => !i.to.startsWith('/gfx/')) }).map((g, i) => (
           <section key={g.label} className={cx(small ? i > 0 && 'mt-2 border-t border-ink-800 pt-2' : 'mt-2')}>
             {!small && <h2><button onClick={() => fold(g.label)} aria-expanded={!shut[g.label]} title={shut[g.label] ? `Show ${g.label}` : `Fold ${g.label}`} className="group flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-500 hover:text-ink-200">{g.label}<Icon name="chevron" size={12} className={cx('transition-transform', shut[g.label] ? '' : 'rotate-90 opacity-50 group-hover:opacity-100')} /></button></h2>}
             {(small || !shut[g.label]) && <ul className="space-y-px">{g.items.map(link)}</ul>}
@@ -229,17 +231,22 @@ interface Tally { vmix: boolean; onAir: { id: string; label: string; overlay: nu
 /** The state of the show on every page: what is on air, vMix, the trackers, the 3D. Each one leads to its page. */
 function Status() {
   const q = useQuery({ queryKey: ['tally'], queryFn: () => api.get<Tally>('/api/show/tally'), refetchInterval: 2000 });
+  const graphicsOn = useGraphicsOn();
+  const html = useQuery({ queryKey: ['gfx-names'], queryFn: () => api.get<{ token: string; name: string; layer: number }[]>('/api/gfx/live/names'), refetchInterval: 2000, enabled: graphicsOn });
+  const gfx = (graphicsOn && html.data) || [];
   const on = useTrackingOn(), ov = useOverview(), t = q.data, air = t?.onAir ?? [], rc = ov.data?.receiver, age = rc?.lastAt ? (Date.now() - rc.lastAt) / 1000 : null;
   const chip = (to: string, led: string, name: string, title: string) => <Link key={name} to={to} title={title} className="flex h-8 items-center gap-2 rounded-md px-2 text-[13px] text-ink-300 hover:bg-ink-800 hover:text-ink-50"><span className={cx('led', led)} /><span className="hidden xl:inline">{name}</span></Link>;
   if (!t) return null;
+  const count = air.length + gfx.length;
   return (
     <div className="ml-2 hidden items-center gap-1 md:flex" role="status" aria-label="State of the show">
       <Popover width={300} align="left" button={({ open, toggle }) => (
-        <button onClick={toggle} aria-expanded={open} className={cx('flex h-8 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold', air.length ? 'tally' : 'bg-ink-800 font-medium text-ink-400 hover:text-ink-50')}>{air.length ? `On air ${air.length}` : 'Nothing on air'}</button>
+        <button onClick={toggle} aria-expanded={open} className={cx('flex h-8 items-center gap-2 whitespace-nowrap rounded-md px-2.5 text-[13px] font-semibold', count ? 'tally' : 'bg-ink-800 font-medium text-ink-400 hover:text-ink-50')}>{count ? `On air ${count}` : 'Nothing on air'}</button>
       )}>
         {(close) => <div className="p-1">
           {air.map((g) => <Link key={g.id} onClick={close} to={g.id.startsWith('trk_') ? '/vmix/tracking' : '/vmix/show'} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-ink-100 hover:bg-ink-800"><span className="led bad" /><span className="min-w-0 flex-1 truncate">{g.label}</span><span className="text-xs text-ink-500">overlay {g.overlay}</span></Link>)}
-          {!air.length && <p className="px-2 py-1.5 text-ink-400">No graphic of the dashboard is on air.</p>}
+          {gfx.map((g) => <Link key={g.token} onClick={close} to="/gfx/live" className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-ink-100 hover:bg-ink-800"><span className="led bad" /><span className="min-w-0 flex-1 truncate">{g.name}</span><span className="text-xs text-ink-500">layer {g.layer}</span></Link>)}
+          {!count && <p className="px-2 py-1.5 text-ink-400">No graphic of the dashboard is on air.</p>}
         </div>}
       </Popover>
       {chip('/vmix/settings#paths', t.vmix ? 'ok' : 'bad', 'vMix', t.vmix ? 'vMix answers' : 'vMix does not answer: its address is in Settings')}
@@ -302,14 +309,14 @@ function RaceSwitch({ id }: { id: number }) {
 
 /** ⌘K: type a few letters of a page, a race or a team and press Enter. */
 function Finder({ onClose }: { onClose: () => void }) {
-  const on = useTrackingOn();
+  const on = useTrackingOn(), graphicsOn = useGraphicsOn();
   const ov = useOverview();
   const nav = useNavigate();
   const [q, setQ] = useState('');
   const [at, setAt] = useState(0);
   const list = useRef<HTMLUListElement>(null);
   const hits = useMemo(() => {
-    const pages = [...(on ? NAV : NAV_PLAIN).flatMap((g) => g.items.map((i) => ({ to: i.to, label: i.label, sub: g.label, icon: i.icon }))), { to: SETTINGS.to, label: SETTINGS.label, sub: '', icon: SETTINGS.icon }];
+    const pages = [...(on ? NAV : NAV_PLAIN).flatMap((g) => g.items.filter((i) => graphicsOn || !i.to.startsWith('/gfx/')).map((i) => ({ to: i.to, label: i.label, sub: g.label, icon: i.icon }))), { to: SETTINGS.to, label: SETTINGS.label, sub: '', icon: SETTINGS.icon }];
     const races = !on ? [] : [...(ov.data?.stages ?? []).flatMap((s) => s.groups.flatMap((g) => g.races.map((r) => ({ to: `/racing/race/${r.id}`, label: `${g.name} · Race ${r.raceNo}`, sub: `${s.name} · ${g.teams.map((t) => t.code).join(' ')}`, icon: 'races' as IconName })))),
       ...(ov.data?.otherRaces ?? []).map((r) => ({ to: `/racing/race/${r.id}`, label: r.name, sub: 'Not in a group', icon: 'races' as IconName }))];
     const teams = (ov.data?.teams ?? []).map((t) => ({ to: `/vmix/teams/${t.id}`, label: `${t.code} · ${t.name}`, sub: 'Team', icon: 'teams' as IconName }));
@@ -319,7 +326,7 @@ function Finder({ onClose }: { onClose: () => void }) {
     const rank = (label: string) => { const i = label.toLowerCase().indexOf(words[0]); return i === 0 ? 0 : i > 0 ? 1 : 2; };
     return [...pages, ...teams, ...races].filter((h) => { const t = `${h.label} ${h.sub}`.toLowerCase(); return words.every((w) => t.includes(w)); })
       .sort((a, b) => rank(a.label) - rank(b.label)).slice(0, 40);
-  }, [q, ov.data, on]);
+  }, [q, ov.data, on, graphicsOn]);
   useEffect(() => setAt(0), [q]);
   useEffect(() => { list.current?.children[at]?.scrollIntoView({ block: 'nearest' }); }, [at]);
   const go = (to: string) => { onClose(); nav(to); };

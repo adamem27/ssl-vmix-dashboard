@@ -183,7 +183,7 @@ export function parseDur(v: string): number | null {
 
 // ---------- setup of an event ----------
 
-export type StepKey = 'event' | 'participants' | 'groups' | 'crews' | 'graphics' | 'colours' | 'vmix' | 'trackers' | 'buoys' | 'course' | 'races';
+export type StepKey = 'event' | 'participants' | 'groups' | 'crews' | 'graphics' | 'colours' | 'vmix' | 'html' | 'trackers' | 'buoys' | 'course' | 'races';
 export interface SetupStep { key: StepKey; label: string; ok: boolean; note: string; part: 'event' | 'graphics' | 'tracking' }
 /** The steps that belong to the tracking module: with it off they are left out of the setup. */
 export const TRACKING_STEPS: StepKey[] = ['trackers', 'buoys', 'course', 'races'];

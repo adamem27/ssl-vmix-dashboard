@@ -7,7 +7,8 @@ import { api, Asset, Meta, Overview as TeamsOverview, OverviewTeam, SlotDef, Syn
 import { AssetSlot, BgToggle, PreviewBg } from '../../components/AssetSlot';
 import { Button, cx, Empty, Loading, Modal, todayIn, useToast } from '../../components/ui';
 import { Icon, Pill } from '../../components/kit';
-import { useTrackingOn } from '../../modules';
+import { useGraphicsOn, useTrackingOn } from '../../modules';
+import { useHtmlState } from './SetupHtml';
 import { Overview, Participant, setupSteps, SetupStep, TRACKING_STEPS } from './data';
 
 /** Without these four a team has no face on air: every board, lower third and the matchboard use them. */
@@ -44,7 +45,7 @@ const n = (x: number, one: string, many = `${one}s`) => `${x} ${x === 1 ? one : 
 /** Every step of the setup in the order of the work: the event and its teams, their crews and graphics, vMix, then the
  *  tracking (only with that module on). `ready` is false while the graphics data is still coming. */
 export function useSetupSteps(ov: Overview | undefined): { steps: SetupStep[]; ready: boolean } {
-  const tracking = useTrackingOn(), g = useRows(ov ?? ({ teams: [] } as unknown as Overview));
+  const tracking = useTrackingOn(), htmlOn = useGraphicsOn(), html = useHtmlState(htmlOn), g = useRows(ov ?? ({ teams: [] } as unknown as Overview));
   if (!ov) return { steps: [], ready: false };
   const base = setupSteps(ov), rows = g.rows, has = rows.length > 0, wait = (s: Omit<SetupStep, 'ok' | 'note'>, ok: boolean, note: string): SetupStep => ({ ...s, ok: g.ready && ok, note: g.ready ? note : 'Checking…' });
   const noCrew = rows.filter((r) => !r.t?.sailors.length).length, noPhoto = rows.reduce((k, r) => k + (r.t?.sailors.filter((s) => !s.photo).length ?? 0), 0);
@@ -56,6 +57,7 @@ export function useSetupSteps(ov: Overview | undefined): { steps: SetupStep[]; r
     wait({ key: 'graphics', part: 'graphics', label: 'Flags & emblems' }, has && !noKey, !has ? 'No teams yet' : noKey ? `${n(noKey, 'team')} missing some` : 'Every team has them'),
     wait({ key: 'colours', part: 'graphics', label: 'Colours & PNG' }, has && !noColour, !has ? 'No teams yet' : noColour ? `${n(noColour, 'team')} without colours` : 'Every team has them'),
     wait({ key: 'vmix', part: 'graphics', label: 'vMix titles' }, vmixOk && found > 0, !vmixOk ? 'vMix does not answer' : `${found} of ${titles.length} found`),
+    ...(htmlOn ? [{ key: 'html' as const, part: 'graphics' as const, label: 'HTML graphics', ok: html.ok, note: html.note }] : []),
   ];
   const at = base.findIndex((s) => s.key === 'groups') + 1;
   const all = [...base.slice(0, at), ...gfx, ...base.slice(at)];

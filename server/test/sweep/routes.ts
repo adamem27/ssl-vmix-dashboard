@@ -18,7 +18,8 @@ function good(url: string, ids: Record<string, string>) {
 
 export async function sweep(part: number, parts: number) {
   vi.stubGlobal('fetch', async () => { throw new Error('offline'); });
-  const w0 = await fullWorld(), all = routesOf(w0.app).filter(([, u]) => !/restart|shutdown/.test(u));
+  // the graphics stream stays open for good (its own test reads it in gfx.test.ts)
+  const w0 = await fullWorld(), all = routesOf(w0.app).filter(([, u]) => !/restart|shutdown|\/gfx\/api\/stream/.test(u));
   await w0.close();
   const mine = all.filter((_, i) => i % parts === part), names = fieldNames();
   const ask = async (w: World, method: string, url: string, body?: unknown) => {
