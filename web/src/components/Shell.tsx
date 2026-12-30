@@ -127,7 +127,7 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
   const ov = useOverview();
   const [shut, setShut] = useState<Record<string, boolean>>(() => { try { return JSON.parse(store.get('nav-shut') || '{}'); } catch { return {}; } });
   const fold = (k: string) => setShut((o) => { const n = { ...o, [k]: !o[k] }; store.set('nav-shut', JSON.stringify(n)); return n; });
-  const live = liveNow(ov.data), three = useModule3d();
+  const live = liveNow(ov.data), three = useModule3d(), { pathname } = useLocation();
   const rc = ov.data?.receiver, age = rc?.lastAt ? (Date.now() - rc.lastAt) / 1000 : null;
   const cloud = ov.data?.relay;
   const signal = !rc ? null : cloud?.on && cloud.state !== 'connected' ? { tone: 'bg-red-400', text: `Trackers through the cloud: ${cloud.error || 'connecting'}` } : rc.error ? { tone: 'bg-red-400', text: `Receiver: ${rc.error}` } : !rc.port ? { tone: 'bg-ink-600', text: 'Tracker receiver is off' }
@@ -162,9 +162,22 @@ function Sidebar({ small, setSmall, drawer, onFind }: { small: boolean; setSmall
       </div>
       <nav className={cx('min-h-0 flex-1 overflow-y-auto pb-3', small ? 'px-2' : 'px-2.5')} aria-label="Pages">
         {(trackingOn ? NAV : NAV_PLAIN).map((g) => graphicsOn ? g : { ...g, items: g.items.filter((i) => !i.to.startsWith('/gfx/')) }).map((g, i) => (
-          <section key={g.label} className={cx(small ? i > 0 && 'mt-2 border-t border-ink-800 pt-2' : 'mt-2')}>
-            {!small && <h2><button onClick={() => fold(g.label)} aria-expanded={!shut[g.label]} title={shut[g.label] ? `Show ${g.label}` : `Fold ${g.label}`} className="group flex h-7 w-full items-center gap-1 rounded-md px-2 text-xs font-medium text-ink-500 hover:text-ink-200">{g.label}<Icon name="chevron" size={12} className={cx('transition-transform', shut[g.label] ? '' : 'rotate-90 opacity-50 group-hover:opacity-100')} /></button></h2>}
-            {(small || !shut[g.label]) && <ul className="space-y-px">{g.items.map(link)}</ul>}
+          <section key={g.label} className={cx(i > 0 && 'mt-3 border-t border-ink-700/70 pt-3')}>
+            {(() => {
+              const open = !shut[g.label], here = g.items.filter((it) => (it.end ? pathname === it.to : pathname === it.to || pathname.startsWith(`${it.to}/`)));
+              return <>
+                <h2>{small
+                  ? <button onClick={() => fold(g.label)} aria-expanded={open} aria-label={open ? `Fold ${g.label}` : `Show ${g.label}`} title={open ? `Fold ${g.label}` : `Show ${g.label} (${g.items.length})`} className="flex h-5 w-full items-center justify-center gap-0.5 rounded text-ink-500 hover:bg-ink-800 hover:text-ink-100">
+                      <Icon name="chevron" size={11} className={cx('transition-transform', open && 'rotate-90')} />{!open && <span className="text-[10px] font-semibold tabular-nums">{g.items.length}</span>}
+                    </button>
+                  : <button onClick={() => fold(g.label)} aria-expanded={open} title={open ? `Fold ${g.label}` : `Show ${g.label}`} className="flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-[11px] font-semibold uppercase tracking-wider text-ink-400 hover:bg-ink-800 hover:text-ink-100">
+                      <span className="flex-1 text-left">{g.label}</span>{!open && <span className="font-medium normal-case tracking-normal text-ink-500">{g.items.length}</span>}
+                      <Icon name="chevron" size={12} className={cx('transition-transform', open && 'rotate-90')} />
+                    </button>}</h2>
+                {/* folded, a section still shows the page that is open */}
+                {(open ? g.items : here).length > 0 && <ul className="mt-0.5 space-y-px">{(open ? g.items : here).map(link)}</ul>}
+              </>;
+            })()}
           </section>
         ))}
       </nav>
