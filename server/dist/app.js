@@ -24,7 +24,8 @@ import { buildXlsx, zipStore } from './services/xlsx.js';
 import * as pngGen from './services/generator/generator.js';
 import { GtzipService } from './services/gtzip/gtzip.js';
 import { registerGtzipRoutes } from './services/gtzip/routes.js';
-import { registerModules, trackingOn } from './services/modules.js';
+import { graphicsOn, registerModules, trackingOn } from './services/modules.js';
+import { createGfx, isGfxPublicPath, registerGfxRoutes } from './services/gfx/routes.js';
 import { TrackingEngine } from './services/tracking/engine.js';
 import { registerTrackingRoutes } from './services/tracking/routes.js';
 import { Racing } from './services/racing/service.js';
@@ -45,6 +46,8 @@ import { overview } from './services/overview.js';
 import * as gen from './services/general.js';
 import { jsonCaptains, jsonFleetSet, jsonIndex, jsonPeople, jsonSailors, jsonSchedule, jsonTeams, jsonWeather } from './services/jsonExport.js';
 import { todayIn } from './services/dates.js';
+import { showDataFields } from './services/showData.js';
+import { tickerAuto } from './services/groups.js';
 import { versionInfo } from './version.js';
 import { applyGoldCupAll, PRESETS } from './services/presets.js';
 import { isWindowsPath, joinVmixPath, validateEnteredPath } from './services/paths.js';
@@ -64,7 +67,9 @@ export async function buildApp(deps) {
     const matchboard = deps.matchboard ?? new mb.MatchboardExporter({ db, assetsDir: deps.assetsDir });
     const app = Fastify({ logger: process.env.NODE_ENV === 'test' ? false : { level: process.env.LOG_LEVEL ?? 'info' }, bodyLimit: 5 * 1024 * 1024,
         // the commentator snapshot reads its own routes every 5 s: keep those out of the log
-        disableRequestLogging: (req) => req.headers['x-ssl-internal'] !== undefined });
+        disableRequestLogging: (req) => req.headers['x-ssl-internal'] !== undefined
+            // the HTML graphics' live page asks several times a second, and its outputs stay connected
+            || req.url.startsWith('/api/gfx/live') || req.url.startsWith('/gfx/') });
     await app.register(multipart, { limits: { fileSize: deps.maxUploadBytes ?? 40 * 1024 * 1024, files: 1 } });
     app.setErrorHandler((err, _req, reply) => {
         if (err instanceof HttpError)
@@ -94,7 +99,7 @@ export async function buildApp(deps) {
         if (pathname === '/api/health' || pathname === '/login' || pathname === '/vanto.svg')
             return;
         // the DRAW output page (vMix Browser input): its page, the app's own script files, its data and fonts, no login
-        if (req.method === 'GET' && (isDrawOutputPath(pathname) || /^\/assets\/[\w.-]+\.(js|css|woff2?|ttf|otf|svg|png)$/.test(pathname) || pathname.startsWith('/api/matchboard/fonts/')))
+        if (req.method === 'GET' && (isDrawOutputPath(pathname) || isGfxPublicPath(pathname) || /^\/assets\/[\w.-]+\.(js|css|woff2?|ttf|otf|svg|png)$/.test(pathname) || pathname.startsWith('/api/matchboard/fonts/')))
             return;
         if (req.headers['x-ssl-internal'] === INTERNAL_KEY)
             return;
@@ -148,7 +153,7 @@ export async function buildApp(deps) {
         teamSlots: TEAM_SLOTS,
         sailorSlots: SAILOR_SLOTS,
         hasDemo: hasDemo(ctx),
-        modules: { tracking: trackingOn(db) },
+        modules: { tracking: trackingOn(db), graphics: graphicsOn(db) },
     }));
     // ---------- teams ----------
     const teamBody = z.object({ name: str(120).min(1, 'Name is required'), code: str(20).min(1, 'Code is required'), nickname: str(120).optional(), aliases: z.array(str(120)).max(50).optional(), notes: str(2000).optional(), ranking: str(40).optional() });
@@ -604,12 +609,25 @@ export async function buildApp(deps) {
     const racing = deps.racing ?? new Racing(db);
     registerRacingRoutes(app, db, racing);
     app.racing = racing;
-    registerModules(app, db, [racing, tracking]);
+    // HTML graphics: graphics, playlists and the transparent output page for vMix, OBS or key & fill
+    const gfx = deps.gfx ?? createGfx(ctx, { stateFile: path.join(path.dirname(deps.assetsDir), 'gfx-live.json'), enabled: () => graphicsOn(db) });
+    gfx.data.extra = () => (trackingOn(db) ? tracking.sheets() : []);
+    gfx.data.titles = (id) => {
+        if (id.startsWith('trk_'))
+            return trackingOn(db) ? tracking.titleFields(id) : null;
+        const e = activeEvent(db);
+        return showDataFields(ctx, id, { eventId: e.id, today: todayIn(e.timezone), auto: tickerAuto(db, e), tickerText: show.tickerText() });
+    };
+    const gtzip = new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts());
+    gfx.live.start();
+    app.addHook('onClose', async () => gfx.live.stop());
+    registerGfxRoutes(app, ctx, gfx, deps.webDist, fetch, gtzip);
+    registerModules(app, db, [racing, tracking], () => { void gfx.live.recue(); });
     registerPublicSite(app, ctx, racing.live, deps.webDist);
     attachFeed(app.server, racing.live, (req) => !password || cookieOk(req.headers.cookie, password) || passwordOk(req.headers.authorization, password), () => Math.round(tracking.config.delayS * 1000));
     attachRelay(app.server, ctx, { password, command: (imei, text) => racing.passCommand(imei, text), copy: racing.isCopy ? () => racing.live.invalidate() : null });
     registerDrawRoutes(app, ctx, deps.draw ?? new Draw(ctx), fetch, matchboard);
-    registerGtzipRoutes(app, new GtzipService(ctx, () => getSetting(db, 'paths.vmixAssetsRoot') || null, () => matchboard.fonts()));
+    registerGtzipRoutes(app, gtzip);
     // ---------- mirror of the assets folder for the vMix machine (vmix-sync) ----------
     // The sync program polls the manifest every few seconds; its last visit is the vMix machine's heartbeat.
     let mirrorSeen = null;

@@ -14,6 +14,7 @@ import { getSetDetail, listSets } from '../fleets.js';
 import { currentStage } from '../workbookSheets.js';
 import { getResults, pointsOf } from '../results.js';
 import { groupLabel } from '../groups.js';
+import { trackingSheets } from './sheets.js';
 import { MAX_DELAY_S, TrackingFeed } from './feed.js';
 import { stations } from '../racing/stations.js';
 import { isOwnBase, liveSource, ownRaces, ownSource, recordingSource, ReplayClock, simSource } from './source.js';
@@ -521,6 +522,20 @@ export class TrackingEngine {
         const s = this.feed.snapshot();
         const ctx = { ...this.fieldContext(s), ...(this.marksKey ? { marksMark: this.marksKey } : {}) };
         return fieldsFor(id, s, this.shownBoard.rows.length ? { ...ctx, boardRows: this.shownBoard.rows } : ctx);
+    }
+    /** A title's fields for the HTML graphics; asking keeps the engine reading. */
+    titleFields(id) { this.viewedAt = Date.now(); return this.fields(id); }
+    lag = NaN;
+    /** The race as sheets for the HTML graphics (sheets.ts). Asking keeps the engine reading, with the switch OFF too. */
+    sheets() {
+        this.viewedAt = Date.now();
+        const s = this.feed.snapshot();
+        const lag = Date.now() - this.clockNow();
+        // held while it only trembles: a clock on air must not be set again every second
+        if (!(Math.abs(lag - this.lag) < 300))
+            this.lag = lag;
+        const ctx = this.last && this.last.s.race?.id === s.race?.id ? { ...this.fieldContext(s), wind: this.last.ctx.wind, boardRows: this.shownBoard.rows } : this.fieldContext(s);
+        return trackingSheets(s, ctx, this.lag);
     }
     // ---------- dashboard data ----------
     stageFleets() {

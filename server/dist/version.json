@@ -1,8 +1,14 @@
 {
-  "version": "1.0.431",
-  "commit": "6adb8ba",
-  "date": "2026-12-29T23:50:00Z",
+  "version": "1.0.432",
+  "commit": "e2879f5",
+  "date": "2026-12-30T13:21:16Z",
   "changes": [
+    {
+      "version": "1.0.432",
+      "commit": "e2879f5",
+      "date": "2026-12-30T13:21:16Z",
+      "text": "HTML graphics: own key & fill graphics module with editor, playlists and live page (#107)"
+    },
     {
       "version": "1.0.431",
       "commit": "6adb8ba",
@@ -476,12 +482,6 @@
       "commit": "468644b",
       "date": "2026-12-08T00:53:55Z",
       "text": "Tracking: a pass not shown yet never puts a smaller gap under a bigger one (#55)"
-    },
-    {
-      "version": "1.0.340",
-      "commit": "e5bd325",
-      "date": "2026-12-07T23:25:22Z",
-      "text": "Tracking: leaderboard place changes move only the rows that changed; row bars are the PNG generator's elements (#54)"
     }
   ]
 }
